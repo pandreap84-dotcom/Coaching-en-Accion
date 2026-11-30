@@ -124,3 +124,8 @@ body[data-screen]:not([data-screen="inicio"]) .hero::after { display:none; }
 .team-decision-list button { padding:5px 8px; }
 .coach-nav-links { display:flex; flex-wrap:wrap; gap:10px 18px; }
 .response-actions button:last-child { border-color:#ad6b80; }
+
+.receipt-meta { display:flex; flex-direction:column; gap:.25rem; text-align:right; }
+.receipt-meta time { white-space:nowrap; }
+.team-extremes { margin:16px 0; }
+.team-extremes p { margin-bottom:0; }

@@ -109,11 +109,12 @@ export async function api(request, db, settings = {}) {
       if (!owner) return denyCoach();
       const records = await db.all(`SELECT s.id AS sessionId, s.name AS team, s.archived_at AS archivedAt,
         p.participant_key, p.response FROM participants p JOIN sessions s ON s.id = p.session_id
-        WHERE s.coach_owned = 1 ORDER BY p.rowid DESC`);
-      const responses = await Promise.all(records.map(async row => ({
-        id: await responseId(row.sessionId, row.participant_key), sessionId: row.sessionId,
-        team: row.team, archivedAt: row.archivedAt, name: JSON.parse(row.response).name,
-      })));
+        WHERE s.coach_owned = 1 ORDER BY json_extract(p.response, '$.submittedAt') DESC, p.rowid DESC`);
+      const responses = await Promise.all(records.map(async row => {
+        const result = JSON.parse(row.response);
+        return { id: await responseId(row.sessionId, row.participant_key), sessionId: row.sessionId,
+          team: row.team, archivedAt: row.archivedAt, name: result.name, submittedAt: result.submittedAt ?? null };
+      }));
       return reply({ responses });
     }
 
@@ -396,13 +397,16 @@ export async function api(request, db, settings = {}) {
           !unique(strengths) || !optionalText(contribution) || !validExtraScores(extra, factors)) {
         return failure('Revisa las ocho calificaciones y selecciona cinco fortalezas distintas. La meta de cada área es 10.');
       }
-      return savedIfOpen(await db.run(`INSERT INTO participants (session_id, participant_key, response)
+      const submittedAt = Date.now();
+      const saved = await db.run(`INSERT INTO participants (session_id, participant_key, response)
         SELECT id, ?, ? FROM sessions WHERE id = ? AND archived_at IS NULL
           AND NOT EXISTS (SELECT 1 FROM room_results WHERE session_id = sessions.id)
           AND COALESCE((SELECT revision FROM response_revisions WHERE session_id = sessions.id AND participant_key = ?), '') = ?
         ON CONFLICT(session_id, participant_key) DO UPDATE SET response = excluded.response`,
-        participantKey, JSON.stringify({ name: name.trim(), scores, strengths, contribution,
-          extra: extra.map(row => ({ ...row, name: row.name.trim() })) }), id, participantKey, revision));
+        participantKey, JSON.stringify({ name: name.trim(), scores, strengths, contribution, submittedAt,
+          extra: extra.map(row => ({ ...row, name: row.name.trim() })) }), id, participantKey, revision);
+      if (!Number(saved.meta?.changes ?? saved.changes)) return closedSession();
+      return reply({ saved: true, submittedAt });
     }
 
     if (method === 'PUT' && section === 'group') {
