@@ -12,10 +12,23 @@ if (!storage.prepare('PRAGMA table_info(sessions)').all().some(column => column.
   storage.exec(await readFile(new URL('./drizzle/0001_coach_owner.sql', import.meta.url), 'utf8'));
 }
 storage.exec(await readFile(new URL('./drizzle/0002_team_room.sql', import.meta.url), 'utf8'));
+if (!storage.prepare('PRAGMA table_info(sessions)').all().some(column => column.name === 'archived_at')) {
+  storage.exec(await readFile(new URL('./drizzle/0003_coach_login.sql', import.meta.url), 'utf8'));
+}
 const db = {
   run: (sql, ...args) => storage.prepare(sql).run(...args),
   first: (sql, ...args) => storage.prepare(sql).get(...args),
   all: (sql, ...args) => storage.prepare(sql).all(...args),
+  batch(statements) {
+    storage.exec('BEGIN');
+    try {
+      statements.forEach(([sql, ...args]) => storage.prepare(sql).run(...args));
+      storage.exec('COMMIT');
+    } catch (error) {
+      storage.exec('ROLLBACK');
+      throw error;
+    }
+  },
 };
 
 const types = { '/': ['index.html', 'text/html; charset=utf-8'], '/style.css': ['style.css', 'text/css; charset=utf-8'],
@@ -24,14 +37,18 @@ const { values: flags } = parseArgs({ options: { host: { type: 'string' }, port:
 const port = Number(flags.port || process.env.PORT || 3000);
 createServer(async (incoming, outgoing) => {
   try {
-    const request = new Request(new URL(incoming.url, 'http://localhost'), {
+    const request = new Request(new URL(incoming.url, 'http://' + incoming.headers.host), {
       method: incoming.method, headers: incoming.headers,
       ...(incoming.method !== 'GET' && incoming.method !== 'HEAD' ? { body: incoming, duplex: 'half' } : {}),
     });
     const path = new URL(request.url).pathname;
     let response;
     if (path.startsWith('/api/')) {
-      response = await api(request, db);
+      response = await api(request, db, {
+        setupCode: process.env.COACH_SETUP_CODE,
+        pepper: process.env.COACH_PASSWORD_PEPPER,
+        secureCookies: false,
+      });
     } else if (types[path]) {
       const [file, type] = types[path];
       response = new Response(await readFile(new URL('./public/' + file, import.meta.url)), { headers: { 'Content-Type': type } });

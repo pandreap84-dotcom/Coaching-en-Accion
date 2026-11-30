@@ -1,3 +1,5 @@
+import { coachAuth, hasCoachSession } from './coach-auth.js';
+
 const keyPattern = /^[a-f0-9]{32}$/;
 const score = value => Number.isInteger(value) && value >= 1 && value <= 10;
 const textField = (value, limit) => typeof value === 'string' && value.trim().length > 0 && value.length <= limit;
@@ -27,10 +29,11 @@ async function coachParticipants(db, sessionId) {
 const token = () => crypto.randomUUID().replaceAll('-', '');
 const reply = (data, status = 200) => Response.json(data, { status, headers: { 'Cache-Control': 'no-store' } });
 const failure = (message, status = 400) => reply({ error: message }, status);
+const closedSession = () => failure('Esta sesión se cerró. Pide a tu coach el código de la ronda vigente.', 410);
+const savedIfOpen = result => Number(result.meta?.changes ?? result.changes) ? reply({ saved: true }) : closedSession();
 
-export async function api(request, db, { coachEmail = '', identity = null } = {}) {
-  const owner = Boolean(coachEmail && identity?.id && identity.email?.trim().toLowerCase() === coachEmail.trim().toLowerCase());
-  const denyCoach = () => failure(identity?.id ? 'El panel está reservado para la coach.' : 'Inicia sesión para acceder al panel del coach.', identity?.id ? 403 : 401);
+export async function api(request, db, settings = {}) {
+  const denyCoach = () => failure('Inicia sesión con tu usuario y contraseña.', 401);
   const url = new URL(request.url);
   const path = url.pathname;
   const method = request.method;
@@ -41,10 +44,19 @@ export async function api(request, db, { coachEmail = '', identity = null } = {}
   }
 
   try {
+    if (path === '/api/coach-auth') return await coachAuth(request, db, settings, body);
+    const coachRequest = path === '/api/coach' || path === '/api/sessions' ||
+      request.headers.get('X-Coach-Mode') === '1' || /\/(?:group|claim|archive|restart)$/.test(path);
+    const origin = request.headers.get('Origin');
+    if (coachRequest && method !== 'GET' && origin && origin !== url.origin) {
+      return failure('Solicitud del coach no válida.', 403);
+    }
+    const owner = coachRequest && await hasCoachSession(request, db, settings);
+
     if (path === '/api/join' && method === 'GET') {
       const code = (url.searchParams.get('codigo') || '').replace(/[-\s]/g, '').toLowerCase();
       if (!/^[a-f0-9]{16}$/.test(code)) return failure('Escribe el código de 16 caracteres que compartió tu coach.');
-      const matches = await db.all('SELECT id FROM sessions WHERE coach_owned = 1 AND id >= ? AND id < ? LIMIT 2',
+      const matches = await db.all('SELECT id FROM sessions WHERE coach_owned = 1 AND archived_at IS NULL AND id >= ? AND id < ? LIMIT 2',
         code, code + 'g');
       if (matches.length !== 1) return failure('No encontramos una sesión con ese código.', 404);
       return reply({ id: matches[0].id });
@@ -52,9 +64,9 @@ export async function api(request, db, { coachEmail = '', identity = null } = {}
 
     if (path === '/api/coach' && method === 'GET') {
       if (!owner) return denyCoach();
-      const sessions = await db.all(`SELECT s.id, s.name, COUNT(p.participant_key) AS responses
+      const sessions = await db.all(`SELECT s.id, s.name, s.archived_at AS archivedAt, COUNT(p.participant_key) AS responses
         FROM sessions s LEFT JOIN participants p ON p.session_id = s.id
-        WHERE s.coach_owned = 1 GROUP BY s.id, s.name ORDER BY s.rowid DESC`);
+        WHERE s.coach_owned = 1 GROUP BY s.id, s.name, s.archived_at ORDER BY s.rowid DESC`);
       return reply({ sessions });
     }
 
@@ -71,7 +83,7 @@ export async function api(request, db, { coachEmail = '', identity = null } = {}
       return reply({ id }, 201);
     }
 
-    const match = path.match(/^\/api\/sessions\/([a-f0-9]{32})(?:\/(participant|group|claim|room|room-ballot|room-cards))?$/);
+    const match = path.match(/^\/api\/sessions\/([a-f0-9]{32})(?:\/(participant|group|claim|room|room-ballot|room-cards|archive|restart))?$/);
     if (!match) return failure('La dirección solicitada no existe.', 404);
     const [, id, section] = match;
     const session = await db.first('SELECT * FROM sessions WHERE id = ?', id);
@@ -82,9 +94,29 @@ export async function api(request, db, { coachEmail = '', identity = null } = {}
       await db.run('UPDATE sessions SET coach_owned = 1 WHERE id = ?', id);
       return reply({ saved: true });
     }
-    const coachMode = request.headers.get('X-Coach-Mode') === '1' || section === 'group';
+    const coachMode = request.headers.get('X-Coach-Mode') === '1' || ['group', 'archive', 'restart'].includes(section);
     if (coachMode && !owner) return denyCoach();
     if (coachMode && !session.coach_owned) return failure('Abre el enlace original de coach para incorporar esta sesión a tu panel.', 403);
+    if (method === 'POST' && section === 'archive') {
+      await db.run('UPDATE sessions SET archived_at = COALESCE(archived_at, ?) WHERE id = ?', Date.now(), id);
+      return reply({ saved: true });
+    }
+    if (method === 'POST' && section === 'restart') {
+      const next = token();
+      await db.batch([
+        ['UPDATE sessions SET archived_at = COALESCE(archived_at, ?) WHERE id = ?', Date.now(), id],
+        [`INSERT INTO sessions (id, coach_key, name, factors, coach_owned, previous_id) VALUES (?, ?, ?, ?, 1, ?)
+          ON CONFLICT(previous_id) DO NOTHING`, next, token(), session.name, session.factors, id],
+        [`INSERT INTO rooms (session_id, extra_factors)
+          SELECT next.id, previous.extra_factors FROM sessions next JOIN rooms previous ON previous.session_id = ?
+          WHERE next.id = ? ON CONFLICT(session_id) DO NOTHING`, id, next],
+      ]);
+      const fresh = await db.first('SELECT id FROM sessions WHERE previous_id = ?', id);
+      return reply({ id: fresh.id }, 201);
+    }
+    if (session.archived_at && (!coachMode || method !== 'GET')) {
+      return closedSession();
+    }
     const participantKey = request.headers.get('X-Participant-Key') || '';
     const factors = JSON.parse(session.factors);
 
@@ -123,9 +155,9 @@ export async function api(request, db, { coachEmail = '', identity = null } = {}
       if (section === 'room' && method === 'PUT' && coachMode) {
         const { extra } = await body();
         if (!validNames(extra, factors)) return failure('Elige hasta dos factores nuevos y distintos.');
-        await db.run(`INSERT INTO rooms (session_id, extra_factors) VALUES (?, ?)
-          ON CONFLICT(session_id) DO UPDATE SET extra_factors = excluded.extra_factors`, id, JSON.stringify(extra.map(name => name.trim())));
-        return reply({ saved: true });
+        return savedIfOpen(await db.run(`INSERT INTO rooms (session_id, extra_factors)
+          SELECT id, ? FROM sessions WHERE id = ? AND archived_at IS NULL
+          ON CONFLICT(session_id) DO UPDATE SET extra_factors = excluded.extra_factors`, JSON.stringify(extra.map(name => name.trim())), id));
       }
 
       if (section === 'room-ballot' && method === 'PUT' && !coachMode) {
@@ -135,10 +167,10 @@ export async function api(request, db, { coachEmail = '', identity = null } = {}
             !validNames(proposals, factors) || !listOf(reflections, 6, optionalText)) {
           return failure('Completa los puntajes y revisa los factores de la sala. Si cambiaron, actualiza la sala e inténtalo otra vez.');
         }
-        await db.run(`INSERT INTO room_entries (session_id, participant_key, ballot) VALUES (?, ?, ?)
-          ON CONFLICT(session_id, participant_key) DO UPDATE SET ballot = excluded.ballot`, id, participantKey,
-          JSON.stringify({ scores, extra, proposals: proposals.map(name => name.trim()), reflections }));
-        return reply({ saved: true });
+        return savedIfOpen(await db.run(`INSERT INTO room_entries (session_id, participant_key, ballot)
+          SELECT id, ?, ? FROM sessions WHERE id = ? AND archived_at IS NULL
+          ON CONFLICT(session_id, participant_key) DO UPDATE SET ballot = excluded.ballot`, participantKey,
+          JSON.stringify({ scores, extra, proposals: proposals.map(name => name.trim()), reflections }), id));
       }
 
       if (section === 'room-cards' && method === 'PUT' && !coachMode) {
@@ -151,9 +183,9 @@ export async function api(request, db, { coachEmail = '', identity = null } = {}
             !unique(cards.map(card => JSON.stringify([card.factor, card.strength, card.use])))) {
           return failure('Usa tus propias fortalezas y las áreas vigentes de esta sala.');
         }
-        await db.run('UPDATE room_entries SET cards = ? WHERE session_id = ? AND participant_key = ?',
-          JSON.stringify(cards.map(({ factor, strength, use }) => ({ factor, strength, use }))), id, participantKey);
-        return reply({ saved: true });
+        return savedIfOpen(await db.run(`UPDATE room_entries SET cards = ? WHERE session_id = ? AND participant_key = ?
+          AND EXISTS (SELECT 1 FROM sessions WHERE id = room_entries.session_id AND archived_at IS NULL)`,
+          JSON.stringify(cards.map(({ factor, strength, use }) => ({ factor, strength, use }))), id, participantKey));
       }
       return failure('Operación no disponible.', 405);
     }
@@ -163,6 +195,7 @@ export async function api(request, db, { coachEmail = '', identity = null } = {}
       if (coachMode) {
         const { participants, legacyIds } = await coachParticipants(db, id);
         data.participants = participants;
+        data.archivedAt = session.archived_at;
         data.group = session.group_result ? JSON.parse(session.group_result) : null;
         if (data.group) {
           data.group.scores = fixedGoals(data.group.scores);
@@ -188,10 +221,11 @@ export async function api(request, db, { coachEmail = '', identity = null } = {}
           !unique(strengths) || !optionalText(contribution) || !validExtraScores(extra, factors)) {
         return failure('Revisa las ocho calificaciones y selecciona cinco fortalezas distintas. La meta de cada área es 10.');
       }
-      await db.run(`INSERT INTO participants (session_id, participant_key, response) VALUES (?, ?, ?)
+      return savedIfOpen(await db.run(`INSERT INTO participants (session_id, participant_key, response)
+        SELECT id, ?, ? FROM sessions WHERE id = ? AND archived_at IS NULL
         ON CONFLICT(session_id, participant_key) DO UPDATE SET response = excluded.response`,
-        id, participantKey, JSON.stringify({ name: name.trim(), scores, strengths, contribution, extra: extra.map(row => ({ ...row, name: row.name.trim() })) }));
-      return reply({ saved: true });
+        participantKey, JSON.stringify({ name: name.trim(), scores, strengths, contribution,
+          extra: extra.map(row => ({ ...row, name: row.name.trim() })) }), id));
     }
 
     if (method === 'PUT' && section === 'group') {
@@ -218,9 +252,8 @@ export async function api(request, db, { coachEmail = '', identity = null } = {}
           return failure('Actualiza las fortalezas del equipo antes de guardar las tarjetas.');
         }
       }
-      await db.run('UPDATE sessions SET group_result = ? WHERE id = ?',
-        JSON.stringify({ scores, extra, priorities, reflections, assignments }), id);
-      return reply({ saved: true });
+      return savedIfOpen(await db.run('UPDATE sessions SET group_result = ? WHERE id = ? AND archived_at IS NULL',
+        JSON.stringify({ scores, extra, priorities, reflections, assignments }), id));
     }
   } catch (error) {
     if (error instanceof SyntaxError || error instanceof RangeError || error instanceof TypeError) {

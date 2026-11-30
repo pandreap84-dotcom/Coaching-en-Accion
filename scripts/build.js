@@ -15,7 +15,9 @@ try {
 } catch (error) {
   if (error.code !== 'ENOENT') throw error;
 }
-await writeFile('dist/server/index.js', await readFile('api.js', 'utf8') + '\nconst assets = ' + JSON.stringify(assets) + ';\n' + `
+const auth = await readFile('coach-auth.js', 'utf8');
+const api = (await readFile('api.js', 'utf8')).replace("import { coachAuth, hasCoachSession } from './coach-auth.js';", '');
+await writeFile('dist/server/index.js', auth + api + '\nconst assets = ' + JSON.stringify(assets) + ';\n' + `
 export default {
   async fetch(request, env) {
     const path = new URL(request.url).pathname;
@@ -27,12 +29,10 @@ export default {
           run: (sql, ...args) => database.prepare(sql).bind(...args).run(),
           first: (sql, ...args) => database.prepare(sql).bind(...args).first(),
           all: async (sql, ...args) => (await database.prepare(sql).bind(...args).all()).results,
+          batch: statements => database.batch(statements.map(([sql, ...args]) => database.prepare(sql).bind(...args))),
         }, {
-          coachEmail: env.COACH_EMAIL,
-          identity: {
-            id: request.headers.get('oai-authenticated-user-id'),
-            email: request.headers.get('oai-authenticated-user-email'),
-          },
+          setupCode: env.COACH_SETUP_CODE,
+          pepper: env.COACH_PASSWORD_PEPPER,
         });
       } catch (error) {
         console.error(error);
