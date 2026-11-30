@@ -6,7 +6,8 @@ for (const [path, file, type] of [
   ['/app.js', 'app.js', 'text/javascript; charset=utf-8'],
   ['/consejo.webp', 'consejo.webp', 'image/webp'],
 ]) {
-  assets[path] = { body: (await readFile('public/' + file)).toString('base64'), type };
+  const binary = type.startsWith('image/');
+  assets[path] = { body: await readFile('public/' + file, binary ? 'base64' : 'utf8'), type, binary };
 }
 await mkdir('dist/server', { recursive: true });
 await mkdir('dist/.openai', { recursive: true });
@@ -41,7 +42,8 @@ export default {
     }
     const asset = assets[path === '/coach' ? '/' : path];
     if (!asset) return new Response('Página no encontrada.', { status: 404 });
-    return new Response(Uint8Array.from(atob(asset.body), character => character.charCodeAt(0)), {
+    const body = asset.binary ? Uint8Array.from(atob(asset.body), character => character.charCodeAt(0)) : asset.body;
+    return new Response(body, {
       headers: { 'Content-Type': asset.type, 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff' },
     });
   },
