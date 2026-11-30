@@ -8,6 +8,9 @@ const dataDir = new URL('./data/', import.meta.url);
 await mkdir(dataDir, { recursive: true });
 const storage = new DatabaseSync(new URL('sesiones.sqlite', dataDir));
 storage.exec(await readFile(new URL('./drizzle/0000_initial.sql', import.meta.url), 'utf8'));
+if (!storage.prepare('PRAGMA table_info(sessions)').all().some(column => column.name === 'coach_owned')) {
+  storage.exec(await readFile(new URL('./drizzle/0001_coach_owner.sql', import.meta.url), 'utf8'));
+}
 const db = {
   run: (sql, ...args) => storage.prepare(sql).run(...args),
   first: (sql, ...args) => storage.prepare(sql).get(...args),
@@ -15,7 +18,7 @@ const db = {
 };
 
 const types = { '/': ['index.html', 'text/html; charset=utf-8'], '/style.css': ['style.css', 'text/css; charset=utf-8'],
-  '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/equipo.webp': ['equipo.webp', 'image/webp'] };
+  '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/consejo.webp': ['consejo.webp', 'image/webp'], '/coach': ['index.html', 'text/html; charset=utf-8'] };
 const { values: flags } = parseArgs({ options: { host: { type: 'string' }, port: { type: 'string' }, strictPort: { type: 'boolean' } } });
 const port = Number(flags.port || process.env.PORT || 3000);
 createServer(async (incoming, outgoing) => {

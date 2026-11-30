@@ -4,7 +4,7 @@ for (const [path, file, type] of [
   ['/', 'index.html', 'text/html; charset=utf-8'],
   ['/style.css', 'style.css', 'text/css; charset=utf-8'],
   ['/app.js', 'app.js', 'text/javascript; charset=utf-8'],
-  ['/equipo.webp', 'equipo.webp', 'image/webp'],
+  ['/consejo.webp', 'consejo.webp', 'image/webp'],
 ]) {
   assets[path] = { body: (await readFile('public/' + file)).toString('base64'), type };
 }
@@ -27,13 +27,19 @@ export default {
           run: (sql, ...args) => database.prepare(sql).bind(...args).run(),
           first: (sql, ...args) => database.prepare(sql).bind(...args).first(),
           all: async (sql, ...args) => (await database.prepare(sql).bind(...args).all()).results,
+        }, {
+          coachEmail: env.COACH_EMAIL,
+          identity: {
+            id: request.headers.get('oai-authenticated-user-id'),
+            email: request.headers.get('oai-authenticated-user-email'),
+          },
         });
       } catch (error) {
         console.error(error);
         return Response.json({ error: 'No se pudo completar la solicitud.' }, { status: 500 });
       }
     }
-    const asset = assets[path];
+    const asset = assets[path === '/coach' ? '/' : path];
     if (!asset) return new Response('Página no encontrada.', { status: 404 });
     return new Response(Uint8Array.from(atob(asset.body), character => character.charCodeAt(0)), {
       headers: { 'Content-Type': asset.type, 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff' },
