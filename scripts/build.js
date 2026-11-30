@@ -1,0 +1,39 @@
+import { cp, mkdir, readFile, writeFile } from 'node:fs/promises';
+const assets = {};
+for (const [path, file, type] of [
+  ['/', 'index.html', 'text/html; charset=utf-8'],
+  ['/style.css', 'style.css', 'text/css; charset=utf-8'],
+  ['/app.js', 'app.js', 'text/javascript; charset=utf-8'],
+  ['/equipo.webp', 'equipo.webp', 'image/webp'],
+]) {
+  assets[path] = { body: (await readFile('public/' + file)).toString('base64'), type };
+}
+await mkdir('dist/server', { recursive: true });
+await mkdir('dist/.openai', { recursive: true });
+await cp('.openai/hosting.json', 'dist/.openai/hosting.json');
+await writeFile('dist/server/index.js', await readFile('api.js', 'utf8') + '\nconst assets = ' + JSON.stringify(assets) + ';\n' + `
+export default {
+  async fetch(request, env) {
+    const path = new URL(request.url).pathname;
+    if (path.startsWith('/api/')) {
+      try {
+        const database = env.DB;
+        if (!database) throw new Error('Missing D1 binding');
+        return await api(request, {
+          run: (sql, ...args) => database.prepare(sql).bind(...args).run(),
+          first: (sql, ...args) => database.prepare(sql).bind(...args).first(),
+          all: async (sql, ...args) => (await database.prepare(sql).bind(...args).all()).results,
+        });
+      } catch (error) {
+        console.error(error);
+        return Response.json({ error: 'No se pudo completar la solicitud.' }, { status: 500 });
+      }
+    }
+    const asset = assets[path];
+    if (!asset) return new Response('Página no encontrada.', { status: 404 });
+    return new Response(Uint8Array.from(atob(asset.body), character => character.charCodeAt(0)), {
+      headers: { 'Content-Type': asset.type, 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff' },
+    });
+  },
+};
+`);
