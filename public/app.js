@@ -21,6 +21,11 @@ const virtues = [
   ['Trascendencia', ['Apreciación de la belleza y la excelencia', 'Gratitud', 'Esperanza', 'Espiritualidad', 'Sentido del humor']],
 ];
 const strengths = virtues.flatMap(([, items]) => items);
+const strengthCount = strengths.length;
+const soloFactors = [...initialFactors.slice(0, 6), 'Propósito', 'Positividad'];
+const profileKey = 'rueda-perfil';
+const draftKey = 'rueda-diagnostico-' + (sessionId || 'individual');
+const flow = ['registro', 'fortalezas', 'rueda', 'resultado'];
 const questions = [
   '¿En qué difieren la percepción del equipo y las actitudes individuales?',
   '¿Cómo se relaciona el diagnóstico del equipo con las percepciones individuales?',
@@ -42,6 +47,8 @@ let participantKey = '';
 let session;
 let isCoach = false;
 let view = 'access';
+let localSaved = true;
+let hasStorage = true;
 let participant;
 let group;
 let groupDirty = false;
@@ -78,12 +85,65 @@ function ratingInput(key, value, label) {
   return '<input type="number" min="1" max="10" step="1" inputmode="numeric" required data-score="' + key + '" aria-label="' + html(label) + '" value="' + html(value) + '">';
 }
 
+function openLocal(key) {
+  try { return JSON.parse(localStorage.getItem(key)); }
+  catch { return null; }
+}
+
+function saveLocal(key, value) {
+  try { localStorage.setItem(key, JSON.stringify(value)); return true; }
+  catch { return false; }
+}
+
+function saveDraft() {
+  localSaved = saveLocal(draftKey, participant);
+  participantDirty = !localSaved;
+}
+
+function selectedStep() {
+  const step = location.hash.slice(1);
+  if (!flow.includes(step) && !(step === 'equipo' && !sessionId)) return 'inicio';
+  if (step === 'equipo' || step === 'registro') return step;
+  if (!participant.name.trim()) return 'registro';
+  if (step === 'fortalezas' || participant.strengths.length !== strengthCount) return 'fortalezas';
+  return step === 'resultado' && !participant.saved ? 'rueda' : step;
+}
+
+function showStep(step) {
+  history.pushState(null, '', '#' + step);
+  render();
+  app.querySelector('h2')?.focus();
+}
+
+function stepLink(step, label, primary = false) {
+  return '<a class="button' + (primary ? ' primary' : '') + '" href="#' + step + '">' + label + '</a>';
+}
+
+function landing() {
+  return '<div class="layout"><section class="panel"><h2 tabindex="-1">' + (sessionId ? html(session.name) : 'Explora cómo está tu equipo') +
+    '</h2><p>Evalúa ocho áreas de trabajo, compara cómo está tu equipo hoy con la meta que buscas y reconoce las fortalezas que pueden ayudarte a avanzar.</p>' +
+    '<div class="actions">' + stepLink('registro', 'Comenzar evaluación', true) +
+    (participant.saved && participant.strengths.length === strengthCount ? stepLink('resultado', 'Ver mi resultado') : '') +
+    (!sessionId ? stepLink('equipo', 'Crear sesión de equipo') : '') + '</div></section>' +
+    '<aside class="panel"><h3>Cómo funciona</h3><ol><li>Escribe tu nombre.</li><li>Selecciona las 24 fortalezas de carácter en el orden de tu perfil.</li><li>Califica cada área en la rueda y revisa tu resultado.</li></ol>' +
+    (sessionId ? '<p class="muted">Tu coach recibirá tu evaluación individual para la sesión de equipo.</p>' : '<p class="muted">Si recibiste una invitación de tu coach, abre ese enlace para que tu evaluación se sume a la del equipo.</p>') +
+    '</aside></div>';
+}
+
+function registration() {
+  return '<section class="panel flow-panel"><h2 tabindex="-1">Registro</h2><p>Escribe el nombre con el que quieres ver tus resultados. Se guardará en este navegador.</p>' +
+    (sessionId ? '<p class="muted">Al finalizar, tu nombre, tus fortalezas y tus respuestas se compartirán con el coach de esta sesión.</p>' : '') +
+    '<form id="register">' + field('Tu nombre', 'name="person" maxlength="100" required autocomplete="name"', participant.name) +
+    '<div class="actions"><button class="button primary" type="submit">Continuar a fortalezas</button>' + stepLink('inicio', 'Volver al inicio') +
+    '</div></form></section>';
+}
+
 function start() {
-  return '<div class="layout"><section class="panel"><h2>Crear una sesión</h2><p class="muted">Acuerden las ocho áreas que evaluarán. Pueden ajustar todas las propuestas.</p><form id="create">' +
+  return '<div class="layout"><section class="panel"><h2 tabindex="-1">Crear una sesión</h2><p class="muted">Acuerden las ocho áreas que evaluarán. Pueden ajustar todas las propuestas.</p><form id="create">' +
     field('Nombre del equipo', 'name="team" maxlength="100" required placeholder="Ej. Equipo comercial"') +
     '<h3 class="area-heading">Áreas de la rueda</h3><div class="factor-grid">' +
     initialFactors.map((factor, index) => field('Área ' + (index + 1), 'name="factor" maxlength="70" required placeholder="Área acordada"', factor)).join('') +
-    '</div><button type="submit" class="button primary">Crear sesión</button></form></section>' +
+    '</div><div class="actions"><button type="submit" class="button primary">Crear sesión</button>' + stepLink('inicio', 'Volver al inicio') + '</div></form></section>' +
     '<aside class="panel"><h3>Cómo se usa en sesión</h3><ol><li>Comparte el enlace para que cada integrante responda en silencio.</li><li>Revisa las ruedas individuales y los promedios. Acuerden las puntuaciones del equipo.</li><li>Elijan uno o dos focos y vinculen las fortalezas con acciones concretas.</li></ol><p class="muted">Si ya tienes una invitación, abre el enlace que te compartió tu coach.</p></aside></div>';
 }
 
@@ -156,7 +216,7 @@ function drawWheel() {
     if (lines.length > 3) labels[2] += '…';
     labels.forEach((label, row) => ctx.fillText(label, ax, ay + (row - (labels.length - 1) / 2) * 16 + 4, 112));
   }
-  const data = view === 'individual' ? participant.scores : view === 'results'
+  const data = (!isCoach && (view === 'rueda' || view === 'resultado')) ? participant.scores : view === 'results'
     ? (selectedPerson ? session.participants.find(person => person.id === selectedPerson)?.scores : averages()) : group?.scores;
   const mean = isCoach && view === 'group' ? averages() : null;
   for (const [key, values, tone, dash] of [['average', mean?.map(row => row.current), colors.average, [5, 4]],
@@ -185,23 +245,46 @@ function averages() {
 }
 
 function strengthPicker() {
-  return '<section class="panel stacked"><h3>Fortalezas de carácter</h3><p>Elige entre cinco y siete fortalezas que reconozcas en ti. Puedes usar el resultado de tu perfil VIA si lo tienes.</p>' +
-    '<p class="score-state" id="strength-count" aria-live="polite">' + participant.strengths.length + ' seleccionadas</p>' +
-    '<div class="virtues">' + virtues.map(([title, items]) => '<fieldset class="virtue"><legend>' + title + '</legend>' +
+  const selected = participant.strengths;
+  const rank = index => selected.indexOf(index) + 1;
+  return '<div class="layout"><section class="panel"><h2 tabindex="-1">Ordena tus 24 fortalezas</h2>' +
+    '<p>Si tienes tu perfil VIA, úsalo como guía. Haz clic en cada fortaleza en orden, empezando por la primera de tu perfil. Al pulsar una que ya elegiste, puedes quitarla y volver a ubicarla.</p>' +
+    '<p class="score-state" id="strength-count" role="status">' + selected.length + ' de ' + strengthCount + ' seleccionadas</p>' +
+    '<div class="virtues">' + virtues.map(([title, items]) => '<fieldset class="virtue"><legend>' + title + '</legend><div class="rank-choices">' +
       items.map(name => {
         const index = strengths.indexOf(name);
-        return '<label class="choice"><input type="checkbox" data-strength="' + index + '"' + (participant.strengths.includes(index) ? ' checked' : '') + '> ' + name + '</label>';
-      }).join('') + '</fieldset>').join('') + '</div>' +
-    '<label class="field">¿Qué acción concreta puedes aportar al equipo con una de tus fortalezas?<textarea maxlength="2000" data-contribution>' +
-    html(participant.contribution) + '</textarea></label>' + button('save-strengths', 'Guardar fortalezas y aporte', true) + '</section>';
+        return '<button type="button" class="chip rank-choice" data-action="rank-' + index + '" aria-pressed="' + Boolean(rank(index)) + '">' +
+          (rank(index) ? '<span class="rank-number" aria-label="Puesto ' + rank(index) + '">' + rank(index) + '</span> ' : '') + name + '</button>';
+      }).join('') + '</div></fieldset>').join('') + '</div>' +
+    '<div class="actions">' + button('finish-ranking', 'Ir a la rueda ejecutiva', true) + stepLink('registro', 'Volver al registro') + '</div></section>' +
+    '<aside class="panel"><h3>Tu orden de selección</h3>' +
+      (selected.length ? '<ol class="rank-list">' + selected.map(index => '<li>' + strengths[index] + '</li>').join('') + '</ol>' : '<p class="muted">Aquí aparecerán tus fortalezas a medida que las selecciones.</p>') +
+    '</aside></div>';
 }
 
 function individual() {
-  return '<div class="layout"><div><section class="panel"><h2>Evaluación individual</h2><p class="muted">' + html(session.name) +
-    '</p><p class="callout">Responde en silencio. Usa 1 para «totalmente insatisfactorio» y 10 para «absolutamente satisfactorio». Califica la situación actual y la meta que te gustaría alcanzar.</p>' +
-    '<form id="individual">' + field('Tu nombre', 'name="person" data-name maxlength="100" required autocomplete="name"', participant.name) +
-    scoreTable(participant.scores, true, session.factors, true) + '<div class="actions"><button class="button primary" type="submit">Guardar evaluación</button></div></form></section>' +
-    (participant.saved ? strengthPicker() : '') + '</div>' + wheelPanel('Tu rueda individual') + '</div>';
+  return '<div class="layout"><section class="panel"><h2 tabindex="-1">Evaluación individual</h2><p class="muted">' + html(participant.name) +
+    (sessionId ? ' · ' + html(session.name) : '') + '</p><p class="callout">Responde en silencio. Usa 1 para «totalmente insatisfactorio» y 10 para «absolutamente satisfactorio». Califica la situación actual y la meta que te gustaría alcanzar.</p>' +
+    '<form id="individual">' + scoreTable(participant.scores, true, session.factors, true) +
+    '<label class="field spaced">¿Qué acción concreta puedes aportar al equipo con una de tus fortalezas? (Opcional)' +
+    '<textarea maxlength="2000" data-contribution>' + html(participant.contribution) + '</textarea></label>' +
+    '<div class="actions"><button class="button primary" type="submit">Ver mi resultado</button>' +
+    stepLink('fortalezas', 'Editar orden de fortalezas') + '</div></form></section>' + wheelPanel('Tu rueda individual') + '</div>';
+}
+
+function individualResult() {
+  const largest = Math.max(...participant.scores.map(row => row.goal - row.current));
+  const priorities = participant.scores.flatMap((row, index) => row.goal - row.current === largest ? [html(session.factors[index])] : []);
+  return '<div class="layout"><section class="panel"><h2 tabindex="-1">Tu resultado, ' + html(participant.name) + '</h2>' +
+    scoreTable(participant.scores, false) + (largest > 0 ? '<p class="callout spaced"><strong>Mayor brecha hacia tu meta</strong><br>' +
+    priorities.join(', ') + ' · ' + fmt(largest) + ' puntos</p>' : '') +
+    '<h3 class="spaced">Tus principales fortalezas</h3><ol class="rank-list">' +
+    participant.strengths.slice(0, 7).map(index => '<li>' + strengths[index] + '</li>').join('') +
+    '</ol><details><summary>Ver las 24 fortalezas en orden</summary><ol class="rank-list">' +
+    participant.strengths.map(index => '<li>' + strengths[index] + '</li>').join('') + '</ol></details>' +
+    (participant.contribution ? '<h3 class="spaced">Tu aporte al equipo</h3><p>' + html(participant.contribution) + '</p>' : '') +
+    '<div class="actions">' + stepLink('rueda', 'Editar evaluación') + stepLink('inicio', 'Volver al inicio') + '</div></section>' +
+    wheelPanel('Tu rueda individual') + '</div>';
 }
 
 function access() {
@@ -266,10 +349,10 @@ function clickableCards() {
   const participants = session.participants.filter(entry => entry.strengths.length);
   if (!participants.length) return '<p class="callout">Las tarjetas aparecen cuando cada integrante guarda sus fortalezas.</p>';
   return participants.map(entry => '<div class="person-group"><h4>' + html(entry.name) + ' · Respuesta ' + entry.order + '</h4><div class="chips">' +
-    entry.strengths.map(index => {
+    entry.strengths.map((index, rank) => {
       const card = entry.id + ':' + index;
       return '<button type="button" class="chip" draggable="true" data-card="' + card + '" aria-pressed="' +
-        (selectedCard === card) + '">' + strengths[index] + '</button>';
+        (selectedCard === card) + '">' + (rank + 1) + '. ' + strengths[index] + '</button>';
     }).join('') + '</div></div>').join('');
 }
 
@@ -308,9 +391,14 @@ function strengthsView() {
 
 function render() {
   app.setAttribute('aria-busy', 'false');
-  if (!sessionId) { app.innerHTML = start(); return; }
   if (!session) return;
-  if (!isCoach) { app.innerHTML = individual(); drawWheel(); return; }
+  if (!isCoach) {
+    const screens = { inicio: landing, equipo: start, registro: registration, fortalezas: strengthPicker, rueda: individual, resultado: individualResult };
+    view = selectedStep();
+    app.innerHTML = screens[view]();
+    drawWheel();
+    return;
+  }
   const tabs = [['access', 'Sesión'], ['results', 'Resultados individuales'], ['group', 'Diagnóstico grupal'], ['strengths', 'Fortalezas y plan']];
   const screens = { access, results, group: groupView, strengths: strengthsView };
   app.innerHTML = '<nav class="tabs" aria-label="Etapas de la sesión">' + tabs.map(([id, label]) =>
@@ -360,21 +448,15 @@ function addAssignment(card, target) {
   notify(strengths[strength] + ' vinculada a ' + targets()[target] + '. Guarda el plan para conservarla.');
 }
 
-async function saveParticipant(withStrengths) {
-  if (withStrengths && (participant.strengths.length < 5 || participant.strengths.length > 7)) {
-    throw new Error('Elige entre cinco y siete fortalezas.');
-  }
-  const form = document.querySelector('#individual');
-  if (!form.reportValidity()) return;
-  const { name, scores, strengths: selected, contribution } = participant;
-  await request('/participant', 'PUT', { name, scores, strengths: withStrengths ? selected : (session.response?.strengths || []),
-    contribution: withStrengths ? contribution : (session.response?.contribution || '') });
-  session.response = { name, scores: structuredClone(scores), strengths: withStrengths ? [...selected] : (session.response?.strengths || []),
-    contribution: withStrengths ? contribution : (session.response?.contribution || '') };
+async function saveParticipant() {
+  const { name, scores, strengths: ranking, contribution } = participant;
+  if (ranking.length !== strengthCount) throw new Error('Ordena las 24 fortalezas antes de completar tu evaluación.');
+  if (sessionId) await request('/participant', 'PUT', { name, scores, strengths: ranking, contribution });
   participant.saved = true;
-  participantDirty = !withStrengths && (selected.join(',') !== session.response.strengths.join(',') || contribution !== session.response.contribution);
-  render();
-  notify(withStrengths ? 'Fortalezas y aporte guardados.' : 'Evaluación guardada. Ya puedes registrar tus fortalezas.');
+  saveDraft();
+  if (sessionId) participantDirty = false;
+  showStep('resultado');
+  notify(!localSaved && !sessionId ? 'Tu resultado se mantendrá disponible mientras esta pestaña siga abierta.' : 'Evaluación guardada.');
 }
 
 async function saveGroup(plan) {
@@ -397,7 +479,17 @@ app.addEventListener('submit', event => {
     const created = await request('', 'POST', { name: data.get('team'), factors: data.getAll('factor') });
     location.assign('/?sesion=' + created.id + '#coach=' + created.coachKey);
   }, event.submitter);
-  if (form.id === 'individual') perform(() => saveParticipant(false), event.submitter);
+  if (form.id === 'register') {
+    const name = new FormData(form).get('person').trim();
+    if (!name) { notify('Escribe tu nombre para continuar.', true); return; }
+    if (participant.name !== name) participant.saved = false;
+    participant.name = name;
+    hasStorage = saveLocal(profileKey, { name });
+    saveDraft();
+    notify(hasStorage ? '' : 'Tu navegador tiene desactivado el almacenamiento. Puedes continuar en esta pestaña.');
+    showStep('fortalezas');
+  }
+  if (form.id === 'individual') perform(saveParticipant, event.submitter);
   if (form.id === 'group') perform(() => saveGroup(false), event.submitter);
 });
 
@@ -409,12 +501,11 @@ app.addEventListener('input', event => {
     const row = isCoach ? (index < 8 ? group.scores[index] : group.extra[index - 8]) : participant.scores[index];
     row[kind] = Number.isNaN(input.valueAsNumber) ? '' : input.valueAsNumber;
     if (isCoach) groupDirty = true;
-    else participantDirty = true;
+    else { participant.saved = false; saveDraft(); }
     clearGap(index, row);
     drawWheel();
   }
-  if (input.matches('[data-name]')) { participant.name = input.value; participantDirty = true; }
-  if (input.matches('[data-contribution]')) { participant.contribution = input.value; participantDirty = true; }
+  if (input.matches('[data-contribution]')) { participant.contribution = input.value; participant.saved = false; saveDraft(); }
   if (input.matches('[data-reflection]')) {
     group.reflections[Number(input.dataset.reflection)] = input.value;
     groupDirty = true;
@@ -439,18 +530,7 @@ app.addEventListener('change', event => {
     groupDirty = true;
     notify();
   }
-  if (input.matches('[data-strength]')) {
-    const index = Number(input.dataset.strength);
-    if (input.checked && participant.strengths.length === 7) {
-      input.checked = false;
-      notify('Puedes seleccionar hasta siete fortalezas.', true);
-      return;
-    }
-    participant.strengths = input.checked ? [...participant.strengths, index] : participant.strengths.filter(item => item !== index);
-    participantDirty = true;
-    app.querySelector('#strength-count').textContent = participant.strengths.length + ' seleccionadas';
-    notify();
-  }
+
 });
 
 app.addEventListener('click', event => {
@@ -467,7 +547,26 @@ app.addEventListener('click', event => {
   if (action.startsWith('person-')) { selectedPerson = action.slice(7); render(); return; }
   if (action === 'select-average') { selectedPerson = ''; render(); return; }
   if (action === 'refresh') { perform(refresh, control); return; }
-  if (action === 'save-strengths') { perform(() => saveParticipant(true), control); return; }
+  if (action.startsWith('rank-')) {
+    const index = Number(action.slice(5));
+    const selected = participant.strengths;
+    participant.strengths = selected.includes(index) ? selected.filter(item => item !== index) : [...selected, index];
+    participant.saved = false;
+    saveDraft();
+    notify();
+    render();
+    app.querySelector('[data-action="' + action + '"]')?.focus({ preventScroll: true });
+    return;
+  }
+  if (action === 'finish-ranking') {
+    if (participant.strengths.length !== strengthCount) {
+      notify('Te faltan ' + (strengthCount - participant.strengths.length) + ' fortalezas por seleccionar.', true);
+      return;
+    }
+    notify();
+    showStep('rueda');
+    return;
+  }
   if (action === 'save-group') { perform(() => saveGroup(true), control); return; }
   if (action === 'copy-invite' || action === 'copy-coach') {
     const input = app.querySelector(action === 'copy-invite' ? '#invite' : '#coach-link');
@@ -528,9 +627,16 @@ window.addEventListener('beforeunload', event => {
   if (groupDirty || participantDirty) { event.preventDefault(); event.returnValue = ''; }
 });
 
+window.addEventListener('hashchange', () => {
+  if (session && !isCoach && participant) {
+    notify();
+    render();
+    app.querySelector('h2')?.focus();
+  }
+});
+
 async function init() {
-  if (!sessionId) { render(); return; }
-  if (!coachKey) {
+  if (sessionId && !coachKey) {
     const key = 'rueda-participante-' + sessionId;
     try {
       participantKey = localStorage.getItem(key) || token();
@@ -538,11 +644,22 @@ async function init() {
     } catch { participantKey = token(); }
   }
   try {
-    session = await request();
+    session = sessionId ? await request() : { name: '', factors: soloFactors };
     isCoach = Array.isArray(session.participants);
     if (coachKey && !isCoach) throw new Error('El enlace de coach no corresponde a esta sesión.');
     if (isCoach) group = session.group || emptyGroup();
-    else participant = { ...(session.response || { name: '', scores: emptyScores(), strengths: [], contribution: '' }), saved: Boolean(session.response) };
+    else {
+      const profile = openLocal(profileKey);
+      const draft = openLocal(draftKey);
+      participant = draft || {
+        name: profile?.name || '',
+        scores: emptyScores(),
+        strengths: [],
+        contribution: '',
+        ...session.response,
+        saved: Boolean(session.response),
+      };
+    }
     render();
   } catch (error) {
     app.setAttribute('aria-busy', 'false');

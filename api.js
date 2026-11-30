@@ -5,6 +5,17 @@ const optionalText = value => typeof value === 'string' && value.length <= 2000;
 const listOf = (values, count, accepts) => Array.isArray(values) && values.length === count && values.every(accepts);
 const ratings = values => listOf(values, 8, row => row && score(row.current) && score(row.goal));
 const unique = values => new Set(values).size === values.length;
+const strengthIndex = index => Number.isInteger(index) && index >= 0 && index < 24;
+
+async function coachParticipants(db, sessionId) {
+  const rows = await db.all('SELECT participant_key, response FROM participants WHERE session_id = ? ORDER BY rowid', sessionId);
+  const participants = await Promise.all(rows.map(async (row, index) => {
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(sessionId + ':' + row.participant_key));
+    const id = Array.from(new Uint8Array(digest).slice(0, 16), byte => byte.toString(16).padStart(2, '0')).join('');
+    return { ...JSON.parse(row.response), id, order: index + 1 };
+  }));
+  return { participants, legacyIds: new Map(rows.map((row, index) => [row.participant_key, participants[index].id])) };
+}
 const token = () => crypto.randomUUID().replaceAll('-', '');
 const reply = (data, status = 200) => Response.json(data, { status, headers: { 'Cache-Control': 'no-store' } });
 const failure = (message, status = 400) => reply({ error: message }, status);
@@ -44,9 +55,12 @@ export async function api(request, db) {
     if (method === 'GET' && !section) {
       const data = { name: session.name, factors };
       if (coach) {
-        const rows = await db.all('SELECT participant_key, response FROM participants WHERE session_id = ? ORDER BY rowid', id);
-        data.participants = rows.map((row, index) => ({ ...JSON.parse(row.response), id: row.participant_key, order: index + 1 }));
+        const { participants, legacyIds } = await coachParticipants(db, id);
+        data.participants = participants;
         data.group = session.group_result ? JSON.parse(session.group_result) : null;
+        if (data.group) {
+          data.group.assignments = data.group.assignments.map(row => ({ ...row, person: legacyIds.get(row.person) || row.person }));
+        }
       } else if (keyPattern.test(participantKey)) {
         const row = await db.first('SELECT response FROM participants WHERE session_id = ? AND participant_key = ?', id, participantKey);
         data.response = row ? JSON.parse(row.response) : null;
@@ -57,11 +71,9 @@ export async function api(request, db) {
     if (method === 'PUT' && section === 'participant') {
       if (!keyPattern.test(participantKey)) return failure('Falta el acceso individual.', 403);
       const { name, scores, strengths, contribution } = await body();
-      if (!textField(name, 100) || !ratings(scores) || !Array.isArray(strengths) ||
-          (strengths.length !== 0 && (strengths.length < 5 || strengths.length > 7)) ||
-          !strengths.every(index => Number.isInteger(index) && index >= 0 && index < 24) ||
+      if (!textField(name, 100) || !ratings(scores) || !listOf(strengths, 24, strengthIndex) ||
           !unique(strengths) || !optionalText(contribution)) {
-        return failure('Revisa las ocho calificaciones y la selección de fortalezas.');
+        return failure('Revisa las ocho calificaciones y ordena las 24 fortalezas sin repetirlas.');
       }
       await db.run(`INSERT INTO participants (session_id, participant_key, response) VALUES (?, ?, ?)
         ON CONFLICT(session_id, participant_key) DO UPDATE SET response = excluded.response`,
@@ -80,9 +92,19 @@ export async function api(request, db) {
           !listOf(reflections, 8, optionalText) ||
           !Array.isArray(assignments) || assignments.length > 560 || !assignments.every(row => row &&
             validTarget(row.target) && ['aplicada', 'mejora'].includes(row.use) && keyPattern.test(row.person || '') &&
-            Number.isInteger(row.strength) && row.strength >= 0 && row.strength < 24) ||
+            strengthIndex(row.strength)) ||
           !unique(assignments.map(row => [row.target, row.use, row.person, row.strength].join(':')))) {
         return failure('Revisa las calificaciones, los factores adicionales y las prioridades.');
+      }
+      if (assignments.length) {
+        const { participants, legacyIds } = await coachParticipants(db, id);
+        const byId = new Map(participants.map(person => [person.id, person]));
+        const previous = session.group_result ? JSON.parse(session.group_result).assignments : [];
+        const hasAssignment = row => previous.some(item =>
+          item.target === row.target && item.use === row.use && (legacyIds.get(item.person) || item.person) === row.person && item.strength === row.strength);
+        if (!assignments.every(row => byId.get(row.person)?.strengths.includes(row.strength) || hasAssignment(row))) {
+          return failure('Actualiza las fortalezas del equipo antes de guardar las tarjetas.');
+        }
       }
       await db.run('UPDATE sessions SET group_result = ? WHERE id = ?',
         JSON.stringify({ scores, extra, priorities, reflections, assignments }), id);
