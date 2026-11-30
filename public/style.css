@@ -115,6 +115,9 @@ body[data-screen]:not([data-screen="inicio"]) .hero::after { display:none; }
 }
 
 .inline-error { color:#ffdbc9; background:#552936; border-radius:5px; padding:10px 12px; margin:8px 0 12px; }
+.session-delete summary { cursor:pointer; font-weight:700; }
+.session-delete p { margin-top:12px; }
+.session-delete .button.danger { color:#fff4ee; background:#743747; border-color:#a56570; }
 .team-strength-list { display:flex; flex-wrap:wrap; gap:8px; list-style:none; padding:0; }
 .team-strength-list li { border:1px solid var(--line); border-radius:5px; padding:7px 9px; }
 .team-strength-list strong { color:var(--accent); margin-left:5px; }

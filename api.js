@@ -89,7 +89,7 @@ export async function api(request, db, settings = {}) {
   try {
     if (path === '/api/coach-auth') return await coachAuth(request, db, settings, body);
     const coachRequest = ['/api/coach', '/api/inbox', '/api/group-inbox', '/api/sessions'].includes(path) ||
-      request.headers.get('X-Coach-Mode') === '1' || /\/(?:group|claim|archive|restart|response-admin)$/.test(path);
+      request.headers.get('X-Coach-Mode') === '1' || /\/(?:group|claim|archive|restart|response-admin|delete-session)$/.test(path);
     const origin = request.headers.get('Origin');
     if (coachRequest && method !== 'GET' && origin && origin !== url.origin) {
       return failure('Solicitud del coach no válida.', 403);
@@ -147,7 +147,7 @@ export async function api(request, db, settings = {}) {
       return reply({ id }, 201);
     }
 
-    const match = path.match(/^\/api\/sessions\/([a-f0-9]{32})(?:\/(participant|group|claim|room|room-ballot|room-cards|room-team-cards|room-send|room-analysis|archive|restart|response-admin))?$/);
+    const match = path.match(/^\/api\/sessions\/([a-f0-9]{32})(?:\/(participant|group|claim|room|room-ballot|room-cards|room-team-cards|room-send|room-analysis|archive|restart|response-admin|delete-session))?$/);
     if (!match) return failure('La dirección solicitada no existe.', 404);
     const [, id, section] = match;
     const session = await db.first('SELECT * FROM sessions WHERE id = ?', id);
@@ -158,15 +158,30 @@ export async function api(request, db, settings = {}) {
       await db.run('UPDATE sessions SET coach_owned = 1 WHERE id = ?', id);
       return reply({ saved: true });
     }
-    const coachMode = request.headers.get('X-Coach-Mode') === '1' || ['group', 'archive', 'restart', 'response-admin'].includes(section);
+    const coachMode = request.headers.get('X-Coach-Mode') === '1' || ['group', 'archive', 'restart', 'response-admin', 'delete-session'].includes(section);
     if (coachMode && !owner) return denyCoach();
     if (coachMode && !session.coach_owned) return failure('Abre el enlace original de coach para incorporar esta sesión a tu panel.', 403);
-    if (id === individualIntake && (section?.startsWith('room') || ['group', 'archive', 'restart'].includes(section))) {
+    if (id === individualIntake && (section?.startsWith('room') || ['group', 'archive', 'restart', 'delete-session'].includes(section))) {
       return failure('Esta invitación es para una evaluación individual.', 404);
     }
     if (method === 'POST' && section === 'archive') {
       await db.run('UPDATE sessions SET archived_at = COALESCE(archived_at, ?) WHERE id = ?', Date.now(), id);
       return reply({ saved: true });
+    }
+    if (method === 'DELETE' && section === 'delete-session') {
+      const confirmation = await body();
+      if (confirmation?.confirm !== 'ELIMINAR') return failure('Escribe ELIMINAR para confirmar el borrado.');
+      await db.batch([
+        ['DELETE FROM room_entries WHERE session_id = ?', id],
+        ['DELETE FROM room_team_cards WHERE session_id = ?', id],
+        ['DELETE FROM room_results WHERE session_id = ?', id],
+        ['DELETE FROM response_revisions WHERE session_id = ?', id],
+        ['DELETE FROM rooms WHERE session_id = ?', id],
+        ['DELETE FROM participants WHERE session_id = ?', id],
+        ['UPDATE sessions SET previous_id = NULL WHERE previous_id = ?', id],
+        ['DELETE FROM sessions WHERE id = ?', id],
+      ]);
+      return reply({ deleted: true });
     }
     if (method === 'POST' && section === 'restart') {
       const next = token();

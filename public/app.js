@@ -327,7 +327,13 @@ function access() {
     '<div class="actions">' + button('view-sala', 'Abrir sala grupal') + '</div></section>' +
     '<section class="panel stacked"><h3>Historial y nueva ronda</h3><p>Archivar conserva las respuestas y cierra el código. Una nueva ronda copia el nombre y las áreas del equipo, genera otro código y deja los resultados en blanco.</p>' +
     '<div class="actions">' + (!archived ? button('archive-session', 'Guardar y archivar') : '') +
-    button('restart-session', 'Iniciar nueva ronda') + '</div></section></div>' +
+    button('restart-session', 'Iniciar nueva ronda') + '</div></section>' +
+    '<details class="panel stacked session-delete"><summary>Eliminar sesión definitivamente</summary>' +
+    '<p>Se borrarán el código y todos los resultados individuales y grupales de esta sesión, incluidas las fortalezas y reflexiones. El borrado es irreversible.</p>' +
+    '<form id="delete-session">' +
+    field('Escribe ELIMINAR para confirmar', 'name="confirmation" required maxlength="8" autocomplete="off" spellcheck="false"') +
+    '<p class="inline-error" role="alert" hidden></p>' +
+    '<button type="submit" class="button danger">Eliminar definitivamente</button></form></details></div>' +
     '<aside class="panel"><h3>Respuestas recibidas</h3><p class="score-state">' + session.participants.length + ' ' +
     (session.participants.length === 1 ? 'evaluación individual' : 'evaluaciones individuales') + '</p><div class="actions">' +
     button('refresh', 'Actualizar respuestas') + button('view-results', 'Ver resultados') + '</div></aside></div>';
@@ -953,6 +959,19 @@ app.addEventListener('submit', event => {
     try { await saveParticipant(); }
     catch (problem) { error.textContent = problem.message; error.hidden = false; }
   }, event.submitter);
+  if (form.id === 'delete-session') perform(async () => {
+    const error = form.querySelector('.inline-error');
+    error.hidden = true;
+    try {
+      await request('/delete-session', 'DELETE', { confirm: new FormData(form).get('confirmation').trim() });
+    } catch (problem) {
+      error.textContent = problem.message;
+      error.hidden = false;
+      return;
+    }
+    groupDirty = participantDirty = roomDirty = analysisDirty = false;
+    location.assign('/coach?eliminada=1');
+  }, event.submitter);
   if (form.id === 'group') perform(() => saveGroup(false), event.submitter);
 });
 
@@ -1384,6 +1403,10 @@ async function init() {
         const [inbox, groupInbox] = await Promise.all([request('/inbox'), request('/group-inbox')]);
         app.innerHTML = coachDashboard(dashboard.sessions, inbox.responses, groupInbox.rooms);
         app.setAttribute('aria-busy', 'false');
+        if (params.get('eliminada') === '1') {
+          history.replaceState(null, '', '/coach' + location.hash);
+          notify('Sesión eliminada definitivamente.');
+        }
         if (['#coach-inbox', '#group-inbox'].includes(location.hash)) app.querySelector(location.hash).scrollIntoView();
         return;
       }
