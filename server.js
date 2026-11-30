@@ -1,6 +1,7 @@
 import { createServer } from 'node:http';
 import { readFile, mkdir } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
+import { parseArgs } from 'node:util';
 import { api } from './api.js';
 
 const dataDir = new URL('./data/', import.meta.url);
@@ -15,7 +16,8 @@ const db = {
 
 const types = { '/': ['index.html', 'text/html; charset=utf-8'], '/style.css': ['style.css', 'text/css; charset=utf-8'],
   '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/equipo.webp': ['equipo.webp', 'image/webp'] };
-const port = Number(process.env.PORT || 3000);
+const { values: flags } = parseArgs({ options: { host: { type: 'string' }, port: { type: 'string' }, strictPort: { type: 'boolean' } } });
+const port = Number(flags.port || process.env.PORT || 3000);
 createServer(async (incoming, outgoing) => {
   try {
     const request = new Request(new URL(incoming.url, 'http://localhost'), {
@@ -38,4 +40,4 @@ createServer(async (incoming, outgoing) => {
     console.error(error);
     outgoing.writeHead(500, { 'Content-Type': 'application/json' }).end(JSON.stringify({ error: 'No se pudo completar la solicitud.' }));
   }
-}).listen(port, '0.0.0.0', () => console.log('Rueda Ejecutiva en http://localhost:' + port));
+}).listen(port, flags.host || '0.0.0.0', () => console.log('Rueda Ejecutiva en http://localhost:' + port));

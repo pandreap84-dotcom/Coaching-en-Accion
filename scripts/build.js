@@ -10,7 +10,11 @@ for (const [path, file, type] of [
 }
 await mkdir('dist/server', { recursive: true });
 await mkdir('dist/.openai', { recursive: true });
-await cp('.openai/hosting.json', 'dist/.openai/hosting.json');
+try {
+  await cp('.openai/hosting.json', 'dist/.openai/hosting.json');
+} catch (error) {
+  if (error.code !== 'ENOENT') throw error;
+}
 await writeFile('dist/server/index.js', await readFile('api.js', 'utf8') + '\nconst assets = ' + JSON.stringify(assets) + ';\n' + `
 export default {
   async fetch(request, env) {
