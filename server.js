@@ -11,6 +11,7 @@ storage.exec(await readFile(new URL('./drizzle/0000_initial.sql', import.meta.ur
 if (!storage.prepare('PRAGMA table_info(sessions)').all().some(column => column.name === 'coach_owned')) {
   storage.exec(await readFile(new URL('./drizzle/0001_coach_owner.sql', import.meta.url), 'utf8'));
 }
+storage.exec(await readFile(new URL('./drizzle/0002_team_room.sql', import.meta.url), 'utf8'));
 const db = {
   run: (sql, ...args) => storage.prepare(sql).run(...args),
   first: (sql, ...args) => storage.prepare(sql).get(...args),

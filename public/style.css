@@ -83,3 +83,14 @@ input[readonly] { background: #1a142a; }
   h1 { color:#111; text-shadow:none; }
   .fixed-goal { color:#111; }
 }
+
+.room-title{display:flex;align-items:center;flex-wrap:wrap;gap:10px 16px;margin-bottom:18px}
+.room-title h2{margin:0}.room-code{font-family:ui-monospace,monospace;color:var(--gold);overflow-wrap:anywhere}
+.room-extremes p{margin:.35em 0}.room-extremes{margin-bottom:10px}
+[data-room-drop].dragover{outline:2px solid var(--accent)}
+#join-room{margin-top:16px}#room-ballot details{margin:12px 0}
+
+.room-card-panel{margin-bottom:20px}
+[data-room-card]{touch-action:none;cursor:grab;user-select:none}
+[data-room-card]:active{cursor:grabbing}
+.room-drag-preview{position:fixed;top:0;left:0;pointer-events:none;z-index:20;background:var(--gold);color:#21142a;box-shadow:var(--shadow)}

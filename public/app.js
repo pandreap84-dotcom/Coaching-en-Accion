@@ -27,7 +27,7 @@ const strengthCount = 5;
 const soloFactors = [...initialFactors.slice(0, 6), 'Propósito', 'Positividad'];
 const profileKey = 'rueda-perfil';
 const draftKey = 'rueda-diagnostico-' + (sessionId || 'individual');
-const flow = ['registro', 'fortalezas', 'rueda', 'resultado'];
+const flow = ['registro', 'fortalezas', 'rueda', 'resultado', 'sala'];
 const questions = [
   '¿En qué difieren la percepción del equipo y las actitudes individuales?',
   '¿Cómo se relaciona el diagnóstico del equipo con las percepciones individuales?',
@@ -111,9 +111,10 @@ function selectedStep() {
   const step = location.hash.slice(1);
   if (!flow.includes(step)) return 'inicio';
   if (step === 'registro') return step;
+  if (step === 'sala' && !sessionId) return 'inicio';
   if (!participant.name.trim()) return 'registro';
   if (step === 'fortalezas' || participant.strengths.length !== strengthCount) return 'fortalezas';
-  return step === 'resultado' && !participant.saved ? 'rueda' : step;
+  return ['resultado', 'sala'].includes(step) && !participant.saved ? 'rueda' : step;
 }
 
 function showStep(step) {
@@ -129,9 +130,9 @@ function stepLink(step, label, primary = false) {
 function landing() {
   return '<div class="layout"><section class="panel"><h2 tabindex="-1">' + (sessionId ? html(session.name) : 'Explora cómo está tu equipo') +
     '</h2><p>Evalúa ocho áreas de trabajo, compara cómo está tu equipo hoy con la meta de 10 y reconoce las fortalezas que pueden ayudarte a avanzar.</p>' +
-    (participant.saved ? '<div class="actions">' + stepLink('resultado', 'Ver mi resultado') + '</div>' : '') + '</section>' +
+    (participant.saved ? '<div class="actions">' + stepLink('resultado', 'Ver mi resultado') + joinLink() + '</div>' : '') + '</section>' +
     '<aside class="panel"><h3>Cómo funciona</h3><ol><li>Escribe tu nombre.</li><li>Elige tus cinco fortalezas principales en orden.</li><li>Califica cada área y compara tu resultado con la meta de 10.</li></ol>' +
-    (sessionId ? '<p class="muted">Tu coach recibirá tu evaluación individual para la sesión de equipo.</p>' : '<p class="muted">Si recibiste una invitación de tu coach, abre ese enlace para que tu evaluación se sume a la del equipo.</p>') +
+    (sessionId ? '<p class="muted">Tu coach recibirá tu evaluación individual para la sesión de equipo.</p>' : '<p class="muted">Si recibiste un código de tu coach, úsalo para entrar a la sesión de equipo.</p>' + joinForm()) +
     '</aside></div>';
 }
 
@@ -168,7 +169,7 @@ function scoreTable(scores, editable, names = session.factors, showQuestions = f
 }
 
 function wheelPanel(title, showAverage = false, assign = false) {
-  return '<section class="panel"><h3>' + title + '</h3><canvas class="wheel' + (assign ? ' drop-wheel' : '') + '" width="1040" height="880" role="img" aria-label="Rueda de ocho áreas. Las puntuaciones exactas están en la tabla."></canvas>' +
+  return '<section class="panel"><h3>' + title + '</h3><canvas class="wheel' + (assign ? ' drop-wheel' : '') + '" width="1040" height="880" role="img" aria-label="Rueda de evaluación. Los puntajes exactos están en la tabla."></canvas>' +
     '<div class="legend"><span><i style="--color:' + colors.current + '"></i> Actual</span><span><i style="--color:' + colors.goal + '"></i> Meta</span>' +
     (showAverage ? '<span><i style="--color:' + colors.average + '"></i> Promedio individual actual</span>' : '') + '</div></section>';
 }
@@ -180,9 +181,14 @@ function drawWheel() {
   ctx.clearRect(0, 0, 1040, 880);
   ctx.save();
   ctx.scale(2, 2);
-  const x = 260, y = 220, radius = 137;
+  const x = 260, y = 220, radius = 136;
+  const person = isCoach && view === 'results' ? session.participants.find(entry => entry.id === selectedPerson) : null;
+  const personal = !isCoach && ['rueda', 'resultado'].includes(view) ? participant : person;
+  const extra = personal?.extra || (isCoach && ['group', 'strengths'].includes(view) ? group.extra : []);
+  const names = view === 'sala' ? room.factors : [...session.factors, ...extra.map(row => row.name || 'Factor adicional')];
+  const angleStep = Math.PI * 2 / names.length;
   const at = (index, value) => {
-    const angle = index * Math.PI / 4 - Math.PI / 2;
+    const angle = index * angleStep - Math.PI / 2;
     return [x + Math.cos(angle) * radius * value / 10, y + Math.sin(angle) * radius * value / 10];
   };
   function line(points, color, width, close = false, fill = '') {
@@ -197,9 +203,9 @@ function drawWheel() {
     ctx.stroke();
   }
   for (let level = 1; level <= 10; level++) {
-    line(session.factors.map((_, index) => at(index, level)), level % 5 === 0 ? '#62597e' : '#352d50', 1, true);
+    line(names.map((_, index) => at(index, level)), level % 5 === 0 ? '#62597e' : '#352d50', 1, true);
   }
-  for (let index = 0; index < 8; index++) line([[x, y], at(index, 10)], '#51476a', 1);
+  for (let index = 0; index < names.length; index++) line([[x, y], at(index, 10)], '#51476a', 1);
   ctx.fillStyle = '#c0b6d6';
   ctx.font = '11px system-ui';
   ctx.textAlign = 'left';
@@ -207,7 +213,7 @@ function drawWheel() {
   ctx.fillStyle = '#f4ecff';
   ctx.font = '600 15px system-ui';
   ctx.textAlign = 'center';
-  for (const [index, name] of session.factors.entries()) {
+  for (const [index, name] of names.entries()) {
     const [ax, ay] = at(index, 12);
     const words = name.split(/\s+/);
     const lines = [];
@@ -220,15 +226,15 @@ function drawWheel() {
     if (lines.length > 3) labels[2] += '…';
     labels.forEach((label, row) => ctx.fillText(label, ax, ay + (row - (labels.length - 1) / 2) * 16 + 4, 112));
   }
-  const data = (!isCoach && (view === 'rueda' || view === 'resultado')) ? participant.scores : view === 'results'
-    ? (selectedPerson ? session.participants.find(person => person.id === selectedPerson)?.scores : averages()) : group?.scores;
+  const data = view === 'sala' ? room.summary : personal ? [...personal.scores, ...(personal.extra || [])] :
+    view === 'results' ? averages() : group && [...group.scores, ...extra];
   const mean = isCoach && view === 'group' ? averages() : null;
   for (const [key, values, tone, dash] of [['average', mean?.map(row => row.current), colors.average, [5, 4]],
     ['goal', data?.map(row => row.goal), colors.goal, [5, 4]], ['current', data?.map(row => row.current), colors.current, []]]) {
     if (!values) continue;
     const points = values.flatMap((value, index) => typeof value === 'number' ? [at(index, value)] : []);
     ctx.setLineDash(dash);
-    if (points.length === 8) line(points, tone, 2.7, true, key === 'current' ? '#70dfc426' : '');
+    if (points.length === names.length) line(points, tone, 2.7, true, key === 'current' ? '#70dfc426' : '');
     ctx.setLineDash([]);
     ctx.fillStyle = tone;
     for (const point of points) {
@@ -269,7 +275,7 @@ function strengthPicker() {
 function individual() {
   return '<div class="layout"><section class="panel"><h2 tabindex="-1">Evaluación individual</h2><p class="muted">' + html(participant.name) +
     (sessionId ? ' · ' + html(session.name) : '') + '</p><p class="callout">Responde en silencio. Usa 1 para «totalmente insatisfactorio» y 10 para «absolutamente satisfactorio». Califica la situación actual de cada área. La meta es 10 para todas.</p>' +
-    '<form id="individual">' + scoreTable(participant.scores, true, session.factors, true) +
+    '<form id="individual">' + scoreTable(participant.scores, true, session.factors, true) + personalExtras() +
     '<label class="field spaced">¿Qué acción concreta puedes aportar al equipo con una de tus fortalezas? (Opcional)' +
     '<textarea maxlength="2000" data-contribution>' + html(participant.contribution) + '</textarea></label>' +
     '<div class="actions"><button class="button primary" type="submit">Ver mi resultado</button>' +
@@ -277,22 +283,25 @@ function individual() {
 }
 
 function individualResult() {
-  const largest = Math.max(...participant.scores.map(row => row.goal - row.current));
-  const priorities = participant.scores.flatMap((row, index) => row.goal - row.current === largest ? [html(session.factors[index])] : []);
+  const rows = [...participant.scores, ...participant.extra];
+  const names = [...session.factors, ...participant.extra.map(row => row.name)];
+  const largest = Math.max(...rows.map(row => row.goal - row.current));
+  const priorities = rows.flatMap((row, index) => row.goal - row.current === largest ? [html(names[index])] : []);
   return '<div class="layout"><section class="panel"><h2 tabindex="-1">Tu resultado, ' + html(participant.name) + '</h2>' +
-    scoreTable(participant.scores, false) + (largest > 0 ? '<p class="callout spaced"><strong>Mayor brecha hacia tu meta</strong><br>' +
+    scoreTable(rows, false, names) + (largest > 0 ? '<p class="callout spaced"><strong>Mayor brecha hacia tu meta</strong><br>' +
     priorities.join(', ') + ' · ' + fmt(largest) + ' puntos</p>' : '') +
     '<h3 class="spaced">Tus principales fortalezas</h3><ol class="rank-list">' +
     participant.strengths.map(index => '<li>' + strengths[index] + '</li>').join('') + '</ol>' +
     (participant.contribution ? '<h3 class="spaced">Tu aporte al equipo</h3><p>' + html(participant.contribution) + '</p>' : '') +
-    '<div class="actions">' + stepLink('rueda', 'Editar evaluación') + stepLink('inicio', 'Volver al inicio') + '</div></section>' +
+    '<div class="actions">' + joinLink() + stepLink('rueda', 'Editar evaluación') + stepLink('inicio', 'Volver al inicio') + '</div></section>' +
     wheelPanel('Tu rueda individual') + '</div>';
 }
 
 function access() {
   const link = new URL('/?sesion=' + sessionId, location.origin).href;
   return '<div class="layout"><section class="panel"><h2>' + html(session.name) + '</h2><p>Comparte este enlace con el equipo para que cada persona abra su evaluación individual.</p>' +
-    field('Enlace para participantes', 'id="invite" readonly', link) + '<div class="actions">' + button('copy-invite', 'Copiar invitación', true) + '</div>' +
+    field('Código para participantes', 'id="invite-code" readonly', invitationCode()) +
+    field('Enlace para participantes', 'id="invite" readonly', link) + '<div class="actions">' + button('copy-invite', 'Copiar invitación', true) + button('copy-code', 'Copiar código') + button('view-sala', 'Abrir sala grupal') + '</div>' +
     '<p class="muted data-note">Puedes volver a abrir esta sesión desde tu panel del coach.</p></section>' +
     '<aside class="panel"><h3>Respuestas recibidas</h3><p class="score-state">' + session.participants.length + ' ' +
     (session.participants.length === 1 ? 'evaluación individual' : 'evaluaciones individuales') + '</p><div class="actions">' +
@@ -306,7 +315,7 @@ function results() {
     '</div><ul class="participants"><li>' + button('select-average', 'Promedio de las evaluaciones (' + session.participants.length + ')', !person) + '</li>' +
     session.participants.map(entry => '<li>' + button('person-' + entry.id, html(entry.name) + ' · Respuesta ' + entry.order, entry.id === selectedPerson) + '</li>').join('') +
     '</ul>' + (!mean ? '<p class="callout">Cuando los integrantes guarden sus evaluaciones, aquí podrás compararlas.</p>' :
-      scoreTable(person ? person.scores : mean, false)) +
+      scoreTable(person ? [...person.scores, ...(person.extra || [])] : mean, false, person ? [...session.factors, ...(person.extra || []).map(row => row.name)] : session.factors)) +
     (person?.strengths.length ? '<h3 class="spaced">Fortalezas de ' + html(person.name) + '</h3><p>' + person.strengths.map(index => strengths[index]).join(', ') + '</p>' : '') +
     (person?.contribution ? '<h3>Aporte individual</h3><p>' + html(person.contribution) + '</p>' : '') +
     '</section>' + wheelPanel(person ? 'Rueda de ' + html(person.name) : 'Rueda del promedio individual') + '</div>';
@@ -389,24 +398,223 @@ function strengthsView() {
     wheelPanel('Rueda de fortalezas', false, true) + '<section class="panel stacked"><h3>Fortalezas por área</h3><div class="targets">' + linkedCards() + '</div></section></div></div>';
 }
 
+const roomQuestions = [
+  '¿Qué diferencias ven entre la percepción del equipo y las actitudes individuales?',
+  '¿Qué relación encuentran entre el desempeño del equipo y sus percepciones individuales?',
+  '¿Cuál es la situación actual del equipo?',
+  '¿Cuál es la situación de cada integrante?',
+  '¿Qué área es más importante trabajar en este momento?',
+  '¿Cuál es el área más fuerte del equipo?',
+];
+let room;
+let roomFactors;
+let roomBallot;
+let roomCards = [];
+let roomStrength = null;
+let roomUse = 'mejora';
+let roomTimer;
+let roomLoading = 0;
+let roomDirty = false;
+
+function invitationCode() {
+  return sessionId.slice(0, 16).match(/.{1,4}/g).join('-').toUpperCase();
+}
+
+function joinForm() {
+  return '<form id="join-room"><label class="field">Código de la sesión' +
+    '<input name="code" required maxlength="24" placeholder="AB12-CD34-EF56-7890" autocomplete="off" autocapitalize="characters"></label>' +
+    '<button class="button" type="submit">Entrar con código</button></form>';
+}
+
+function joinLink() {
+  return sessionId && participant.saved ? stepLink('sala', 'Entrar a la sala grupal', true) : '';
+}
+
+function personalExtras() {
+  return '<section class="spaced"><h3>Factores propios</h3><p class="muted">Agrega hasta dos áreas que consideres importantes. Aparecerán en tu rueda y podrás proponerlas al equipo.</p>' +
+    participant.extra.map((row, index) => '<div class="extra-row">' +
+      '<label class="field name">Factor propio ' + (index + 1) + '<input required maxlength="70" data-personal-name="' + index + '" value="' + html(row.name) + '"></label>' +
+      '<label class="field">Actual' + ratingInput((index + 8) + ':current', row.current, 'Actual del factor propio ' + (index + 1)) + '</label>' +
+      '<div class="field">Meta<span class="fixed-goal">10</span></div>' + button('personal-remove-' + index, 'Quitar') + '</div>').join('') +
+    (participant.extra.length < 2 ? button('personal-add', 'Agregar factor propio') : '') + '</section>';
+}
+
+function syncRoom(data, keepDraft = false) {
+  const draft = keepDraft && roomDirty && roomBallot ? roomBallot : null;
+  const previousScores = new Map(roomFactors?.map((name, index) => [name, draft?.scores[index]]) || []);
+  room = data;
+  roomFactors = data.factors;
+  roomCards = (data.own?.cards || []).filter(card => roomFactors.includes(card.factor));
+  const saved = data.own?.ballot;
+  roomBallot = {
+    scores: roomFactors.map((name, index) => ({ current: (index < 8 ? saved?.scores[index] : saved?.extra.find(row => row.name === name)?.current) ?? '', goal: 10 })),
+    proposals: saved?.proposals || participant?.extra.map(row => row.name.trim()).filter(Boolean) || [],
+    reflections: saved?.reflections || roomQuestions.map(() => ''),
+  };
+  if (draft) {
+    roomBallot.scores = roomFactors.map((name, index) => previousScores.get(name) || roomBallot.scores[index]);
+    roomBallot.proposals = draft.proposals;
+    roomBallot.reflections = draft.reflections;
+  }
+}
+
+function roomSummary() {
+  const values = room.summary.map(row => row.current).filter(value => value !== null);
+  const namesAt = value => room.factors.filter((_, index) => room.summary[index].current === value).map(html).join(', ');
+  return '<p class="score-state">' + room.responseCount + (room.responseCount === 1 ? ' calificación grupal recibida' : ' calificaciones grupales recibidas') + '</p>' +
+    (values.length ? '<div class="room-extremes"><p><strong>Para mejorar:</strong> ' + namesAt(Math.min(...values)) +
+      '</p><p><strong>Áreas más fuertes:</strong> ' + namesAt(Math.max(...values)) + '</p></div>' : '<p class="muted">El promedio aparecerá al recibir la primera calificación.</p>') +
+    scoreTable(room.summary, false, room.factors);
+}
+
+function roomBoards() {
+  return roomFactors.map((name, index) => {
+    const cards = room.cards.filter(card => card.factor === name);
+    const tags = cards.map(card => '<span class="chip">' + strengths[card.strength] + ' · ' + useLabel(card.use) + '</span>');
+    return '<div class="target" data-room-drop="' + index + '"><p><strong>' + html(name) + '</strong></p>' +
+      (tags.length ? '<div class="chips">' + tags.join('') + '</div>' : '<span class="small muted">Sin fortalezas vinculadas</span>') + '</div>';
+  }).join('');
+}
+
+function roomDiscussions() {
+  return '<details><summary>Aportes a la conversación</summary>' + roomQuestions.map((question, index) =>
+    '<h4 class="spaced">' + question + '</h4>' +
+    (room.discussions[index].length ? '<ul>' + room.discussions[index].map(answer => '<li>' + html(answer) + '</li>').join('') + '</ul>' :
+      '<p class="small muted">Sin aportes todavía.</p>')).join('') + '</details>';
+}
+
+function roomProposalList() {
+  return room.proposals.length ? '<ul>' + room.proposals.map(item =>
+    '<li>' + html(item.name) + ' <span class="muted">(' + item.count + ')</span></li>').join('') + '</ul>' :
+    '<p class="muted">Aún no hay propuestas.</p>';
+}
+
+function roomCardControls() {
+  if (!room.own?.ballot) return '<p class="callout">Envía tu calificación para activar tus tarjetas.</p>';
+  return '<p>Selecciona una tarjeta o arrástrala a la rueda. Elige «Para mejorar» en un factor bajo o «Ya aplicada» en uno fuerte.</p>' +
+    '<div class="chips">' + participant.strengths.map(index =>
+      '<button type="button" class="chip" data-room-card="' + index + '" aria-pressed="' + (roomStrength === index) + '">' + strengths[index] + '</button>').join('') +
+    '</div><div class="assignment-fields"><label class="field">Área<select id="room-target">' + roomFactors.map((name, index) =>
+      '<option value="' + index + '">' + html(name) + '</option>').join('') +
+    '</select></label><label class="field">Cómo se usa<select id="room-use"><option value="mejora">Para mejorar</option><option value="aplicada"' +
+    (roomUse === 'aplicada' ? ' selected' : '') + '>Ya aplicada</option></select></label></div>' +
+    '<div class="actions">' + button('room-assign', 'Vincular fortaleza', true) + '</div>' +
+    (roomCards.length ? '<h4 class="spaced">Tus tarjetas vinculadas</h4><div class="chips">' + roomCards.map((card, index) =>
+      button('room-unlink-' + index, html(card.factor) + ' · ' + strengths[card.strength] + ' · ' + useLabel(card.use) + ' ×')).join('') + '</div>' : '');
+}
+
+function teamRoom() {
+  if (!room) return '<section class="panel"><h2>Sala grupal</h2><p class="muted">Cargando la sala…</p>' + button('room-refresh', 'Actualizar sala') + '</section>';
+  const coachTools = '<section class="panel"><h3>Factores elegidos por el equipo</h3><p>Revisa las propuestas y escribe hasta dos factores acordados. Aparecerán en la rueda de todos.</p>' +
+    '<div id="room-proposals">' + roomProposalList() + '</div><form id="room-settings">' +
+    [0, 1].map(index => field('Factor del equipo ' + (index + 1), 'name="factor" maxlength="70"', roomFactors[index + 8])).join('') +
+    '<button class="button primary" type="submit">Publicar factores del equipo</button></form></section>';
+  const ballot = '<section class="panel"><h3>Tu calificación grupal</h3><p>Califica la situación del equipo de 1 a 10. La sala muestra el promedio conforme llegan las respuestas.</p>' +
+    '<form id="room-ballot">' + scoreTable(roomBallot.scores, true, roomFactors, true) +
+    '<h4 class="spaced">Propón hasta dos factores para el equipo</h4>' +
+    [0, 1].map(index => field('Propuesta ' + (index + 1), 'data-room-proposal="' + index + '" maxlength="70"', roomBallot.proposals[index])).join('') +
+    '<details><summary>Preguntas para conversar en equipo</summary><p class="muted">Tus aportes escritos se mostrarán en la sala. Puedes dejarlos en blanco.</p>' +
+    roomQuestions.map((question, index) => '<label class="field">' + question +
+      '<textarea maxlength="2000" data-room-question="' + index + '">' + html(roomBallot.reflections[index]) + '</textarea></label>').join('') +
+    '</details><p class="small muted">Basadas en la rueda de equipos efectivos de ICL, páginas 9 y 10.</p>' +
+    '<button class="button primary" type="submit">Enviar calificación grupal</button></form></section>';
+  return '<div class="room-title"><h2 tabindex="-1">Sala grupal · ' + html(session.name) + '</h2><span class="room-code">Código ' + invitationCode() + '</span>' +
+    button('room-refresh', 'Actualizar sala') + '</div><p id="room-change" class="callout" hidden></p>' +
+    '<div class="layout"><div>' + (isCoach ? coachTools : ballot) + '</div><div>' +
+    (!isCoach ? '<section class="panel room-card-panel"><h3>Conecta tus fortalezas</h3>' + roomCardControls() + '</section>' : '') +
+    wheelPanel('Rueda grupal en vivo', false, !isCoach) + '<section class="panel stacked" id="room-live">' + roomSummary() +
+    '</section><section class="panel stacked"><h3>Fortalezas del equipo por área</h3><div id="room-boards" class="targets">' + roomBoards() +
+    '</div></section><section class="panel stacked" id="room-discussions">' + roomDiscussions() + '</section></div></div>';
+}
+
+let roomRequestId = 0;
+
+async function refreshRoom(full = false, keepDraft = false) {
+  if (roomLoading && !full) return;
+  const generation = ++roomRequestId;
+  roomLoading = generation;
+  try {
+    const data = await request('/room');
+    if (view !== 'sala' || generation !== roomRequestId) return;
+    if (full || !room) {
+      syncRoom(data, keepDraft);
+      render();
+      return;
+    }
+    if (JSON.stringify(data.factors) !== JSON.stringify(roomFactors)) {
+      const message = app.querySelector('#room-change');
+      message.hidden = false;
+      message.textContent = 'El coach actualizó los factores. Pulsa «Actualizar sala» para verlos. Tus calificaciones de las áreas que se conservan se mantendrán.';
+      return;
+    }
+    if (JSON.stringify(data) === JSON.stringify(room)) return;
+    room = data;
+    app.querySelector('#room-live').innerHTML = roomSummary();
+    app.querySelector('#room-boards').innerHTML = roomBoards();
+    const discussion = app.querySelector('#room-discussions');
+    const expanded = discussion.querySelector('details').open;
+    discussion.innerHTML = roomDiscussions();
+    discussion.querySelector('details').open = expanded;
+    const proposals = app.querySelector('#room-proposals');
+    if (proposals) proposals.innerHTML = roomProposalList();
+    drawWheel();
+  } finally {
+    if (roomLoading === generation) roomLoading = 0;
+  }
+}
+
+function startRoomPolling() {
+  if (view !== 'sala') {
+    clearInterval(roomTimer);
+    roomTimer = null;
+    return;
+  }
+  if (roomTimer) return;
+  roomTimer = setInterval(() => {
+    if (!busy && !document.hidden) refreshRoom().catch(() => {});
+  }, 4500);
+  if (!room) refreshRoom(true).catch(error => notify(error.message, true));
+}
+
+async function saveRoomCards(cards) {
+  await request('/room-cards', 'PUT', { cards });
+  roomCards = cards;
+  roomStrength = null;
+  await refreshRoom(true, true);
+  notify('Fortalezas actualizadas.');
+}
+
+function addRoomCard(strength, index) {
+  const factor = roomFactors?.[index];
+  if (!participant.strengths.includes(strength) || !factor || !room.own?.ballot) {
+    notify('Selecciona una de tus fortalezas y un área de la rueda.', true);
+    return;
+  }
+  const use = app.querySelector('#room-use').value;
+  if (roomCards.some(card => card.factor === factor && card.strength === strength && card.use === use)) return;
+  perform(() => saveRoomCards([...roomCards, { factor, strength, use }]));
+}
+
 function render() {
   app.setAttribute('aria-busy', 'false');
   if (!session) return;
   if (!isCoach) {
-    const screens = { inicio: landing, registro: registration, fortalezas: strengthPicker, rueda: individual, resultado: individualResult };
+    const screens = { inicio: landing, registro: registration, fortalezas: strengthPicker, rueda: individual, resultado: individualResult, sala: teamRoom };
     view = selectedStep();
     document.body.dataset.screen = view;
     app.innerHTML = screens[view]();
     drawWheel();
+    startRoomPolling();
     return;
   }
   document.body.dataset.screen = 'coach';
-  const tabs = [['access', 'Sesión'], ['results', 'Resultados individuales'], ['group', 'Diagnóstico grupal'], ['strengths', 'Fortalezas y plan']];
-  const screens = { access, results, group: groupView, strengths: strengthsView };
+  const tabs = [['access', 'Sesión'], ['results', 'Resultados individuales'], ['sala', 'Sala grupal'], ['group', 'Diagnóstico grupal'], ['strengths', 'Fortalezas y plan']];
+  const screens = { access, results, group: groupView, strengths: strengthsView, sala: teamRoom };
   app.innerHTML = '<div class="coach-back"><a href="/coach">Todas las sesiones</a></div><nav class="tabs" aria-label="Etapas de la sesión">' + tabs.map(([id, label]) =>
     '<button class="tab' + (view === id ? ' active' : '') + '" type="button" data-action="view-' + id + '"' + (view === id ? ' aria-current="page"' : '') + '>' + label + '</button>').join('') +
     '</nav>' + screens[view]();
   drawWheel();
+  startRoomPolling();
 }
 
 async function perform(task, control) {
@@ -451,9 +659,12 @@ function addAssignment(card, target) {
 }
 
 async function saveParticipant() {
-  const { name, scores, strengths: ranking, contribution } = participant;
+  const { name, scores, strengths: ranking, contribution, extra } = participant;
+  const normalized = value => value.trim().normalize('NFC').toLowerCase();
+  const names = [...session.factors, ...extra.map(row => row.name)].map(normalized);
+  if (names.includes('') || new Set(names).size !== names.length) throw new Error('Escribe nombres distintos para los factores propios.');
   if (ranking.length !== strengthCount) throw new Error('Selecciona tus cinco fortalezas antes de completar tu evaluación.');
-  if (sessionId) await request('/participant', 'PUT', { name, scores, strengths: ranking, contribution });
+  if (sessionId) await request('/participant', 'PUT', { name, scores, strengths: ranking, contribution, extra });
   participant.saved = true;
   saveDraft();
   if (sessionId) participantDirty = false;
@@ -481,6 +692,28 @@ app.addEventListener('submit', event => {
     const created = await request('', 'POST', { name: data.get('team'), factors: data.getAll('factor') });
     location.assign('/coach?sesion=' + created.id);
   }, event.submitter);
+  if (form.id === 'join-room') perform(async () => {
+    const code = new FormData(form).get('code').trim();
+    const response = await fetch('/api/join?codigo=' + encodeURIComponent(code));
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error);
+    location.assign('/?sesion=' + encodeURIComponent(data.id) + '#sala');
+  }, event.submitter);
+  if (form.id === 'room-settings') perform(async () => {
+    const extra = new FormData(form).getAll('factor').map(name => name.trim()).filter(Boolean);
+    await request('/room', 'PUT', { extra });
+    await refreshRoom(true);
+    notify('Los factores ya están disponibles en la rueda grupal.');
+  }, event.submitter);
+  if (form.id === 'room-ballot') perform(async () => {
+    const scores = roomBallot.scores.slice(0, 8).map(row => row.current);
+    const extra = roomBallot.scores.slice(8).map((row, index) => ({ ...row, name: roomFactors[index + 8] }));
+    const proposals = roomBallot.proposals.map(name => name.trim()).filter(Boolean);
+    await request('/room-ballot', 'PUT', { scores, extra, proposals, reflections: roomBallot.reflections });
+    roomDirty = false;
+    await refreshRoom(true);
+    notify('Calificación grupal enviada.');
+  }, event.submitter);
   if (form.id === 'register') {
     const name = new FormData(form).get('person').trim();
     if (!name) { notify('Escribe tu nombre para continuar.', true); return; }
@@ -500,11 +733,23 @@ app.addEventListener('input', event => {
   if (input.matches('[data-score]')) {
     const [raw, kind] = input.dataset.score.split(':');
     const index = Number(raw);
-    const row = isCoach ? (index < 8 ? group.scores[index] : group.extra[index - 8]) : participant.scores[index];
+    const owner = isCoach ? group : participant;
+    const row = view === 'sala' ? roomBallot.scores[index] : index < 8 ? owner.scores[index] : owner.extra[index - 8];
     row[kind] = Number.isNaN(input.valueAsNumber) ? '' : input.valueAsNumber;
-    if (isCoach) groupDirty = true;
-    else { participant.saved = false; saveDraft(); }
+    if (view === 'sala') roomDirty = true;
+    else {
+      if (isCoach) groupDirty = true;
+      else { participant.saved = false; saveDraft(); }
+    }
     clearGap(index, row);
+    drawWheel();
+  }
+  if (input.matches('[data-room-proposal]')) { roomBallot.proposals[Number(input.dataset.roomProposal)] = input.value; roomDirty = true; }
+  if (input.matches('[data-room-question]')) { roomBallot.reflections[Number(input.dataset.roomQuestion)] = input.value; roomDirty = true; }
+  if (input.matches('[data-personal-name]')) {
+    participant.extra[Number(input.dataset.personalName)].name = input.value;
+    participant.saved = false;
+    saveDraft();
     drawWheel();
   }
   if (input.matches('[data-contribution]')) { participant.contribution = input.value; participant.saved = false; saveDraft(); }
@@ -521,6 +766,7 @@ app.addEventListener('input', event => {
 
 app.addEventListener('change', event => {
   const input = event.target;
+  if (input.id === 'room-use') roomUse = input.value;
   if (input.matches('[data-priority]')) {
     const index = Number(input.dataset.priority);
     if (input.checked && group.priorities.length === 2) {
@@ -536,6 +782,14 @@ app.addEventListener('change', event => {
 });
 
 app.addEventListener('click', event => {
+  const ownCard = event.target.closest('[data-room-card]');
+  if (ownCard) {
+    if (blockedRoomClick && event.detail !== 0 && performance.now() < blockedRoomClick) return;
+    const index = Number(ownCard.dataset.roomCard);
+    roomStrength = roomStrength === index ? null : index;
+    app.querySelectorAll('[data-room-card]').forEach(item => item.setAttribute('aria-pressed', String(Number(item.dataset.roomCard) === roomStrength)));
+    return;
+  }
   const card = event.target.closest('[data-card]');
   if (card) {
     selectedCard = selectedCard === card.dataset.card ? null : card.dataset.card;
@@ -545,7 +799,7 @@ app.addEventListener('click', event => {
   const control = event.target.closest('[data-action]');
   if (!control) return;
   const action = control.dataset.action;
-  if (action.startsWith('view-')) { view = action.slice(5); notify(); render(); app.querySelector('[aria-current=page]').focus(); return; }
+  if (action.startsWith('view-')) { view = action.slice(5); notify(); render(); app.querySelector('[aria-current=page]')?.focus(); return; }
   if (action.startsWith('person-')) { selectedPerson = action.slice(7); render(); return; }
   if (action === 'select-average') { selectedPerson = ''; render(); return; }
   if (action === 'refresh') { perform(refresh, control); return; }
@@ -571,9 +825,24 @@ app.addEventListener('click', event => {
     return;
   }
   if (action === 'save-group') { perform(() => saveGroup(true), control); return; }
-  if (action === 'copy-invite') {
-    const input = app.querySelector('#invite');
-    try { navigator.clipboard.writeText(input.value).then(() => notify('Enlace copiado.'), () => input.select()); }
+  if (action === 'room-refresh') { perform(() => refreshRoom(true, true), control); return; }
+  if (action === 'room-assign') { addRoomCard(roomStrength, Number(app.querySelector('#room-target').value)); return; }
+  if (action.startsWith('room-unlink-')) {
+    perform(() => saveRoomCards(roomCards.filter((_, index) => index !== Number(action.slice(12)))), control);
+    return;
+  }
+  if (action === 'personal-add' || action.startsWith('personal-remove-')) {
+    if (action === 'personal-add') participant.extra.push({ name: '', current: '', goal: 10 });
+    else participant.extra.splice(Number(action.slice(16)), 1);
+    participant.saved = false;
+    saveDraft();
+    render();
+    app.querySelector('[data-personal-name]:last-of-type')?.focus();
+    return;
+  }
+  if (action === 'copy-invite' || action === 'copy-code') {
+    const input = app.querySelector(action === 'copy-code' ? '#invite-code' : '#invite');
+    try { navigator.clipboard.writeText(input.value).then(() => notify(action === 'copy-code' ? 'Código copiado.' : 'Enlace copiado.'), () => input.select()); }
     catch { input.select(); }
     return;
   }
@@ -596,6 +865,63 @@ app.addEventListener('click', event => {
   }
 });
 
+function wheelDropIndex(canvas, clientX, clientY, count) {
+  const rect = canvas.getBoundingClientRect();
+  const dx = (clientX - rect.left) / rect.width - .5;
+  const dy = (clientY - rect.top) / rect.height - .5;
+  if (Math.hypot(dx, dy) < .05) return -1;
+  return (Math.round((Math.atan2(dy * 440, dx * 520) + Math.PI / 2) / (Math.PI * 2 / count)) + count) % count;
+}
+
+let roomPointer;
+let blockedRoomClick = 0;
+function roomDropTarget(event) {
+  return document.elementFromPoint(event.clientX, event.clientY)?.closest('[data-room-drop], .drop-wheel');
+}
+function clearRoomPointer() {
+  roomPointer?.target?.classList.remove('dragover');
+  roomPointer?.preview?.remove();
+  roomPointer = null;
+}
+
+app.addEventListener('pointerdown', event => {
+  const card = event.target.closest('[data-room-card]');
+  if (!card || !event.isPrimary || event.button !== 0) return;
+  card.setPointerCapture(event.pointerId);
+  roomPointer = { id: event.pointerId, card, x: event.clientX, y: event.clientY };
+});
+app.addEventListener('pointermove', event => {
+  if (roomPointer?.id !== event.pointerId ||
+      Math.hypot(event.clientX - roomPointer.x, event.clientY - roomPointer.y) < 8) return;
+  if (!roomPointer.preview) {
+    const preview = document.createElement('span');
+    preview.className = 'chip room-drag-preview';
+    preview.textContent = roomPointer.card.textContent;
+    document.body.append(preview);
+    roomPointer.preview = preview;
+  }
+  roomPointer.preview.style.transform = 'translate(' + (event.clientX + 12) + 'px,' + (event.clientY + 12) + 'px)';
+  roomPointer.target?.classList.remove('dragover');
+  roomPointer.target = roomDropTarget(event);
+  roomPointer.target?.classList.add('dragover');
+});
+app.addEventListener('pointerup', event => {
+  if (roomPointer?.id !== event.pointerId) return;
+  const { card, x, y } = roomPointer;
+  const target = roomDropTarget(event);
+  clearRoomPointer();
+  if (Math.hypot(event.clientX - x, event.clientY - y) < 8) return;
+  blockedRoomClick = performance.now() + 300;
+  if (!target) return;
+  const index = target.matches('canvas') ?
+    wheelDropIndex(target, event.clientX, event.clientY, roomFactors.length) : Number(target.dataset.roomDrop);
+  if (index < 0) { notify('Suelta la tarjeta cerca del radio del área elegida.', true); return; }
+  addRoomCard(Number(card.dataset.roomCard), index);
+});
+app.addEventListener('pointercancel', event => {
+  if (roomPointer?.id === event.pointerId) clearRoomPointer();
+});
+
 app.addEventListener('dragstart', event => {
   const card = event.target.closest('[data-card]');
   if (!card) return;
@@ -603,31 +929,27 @@ app.addEventListener('dragstart', event => {
   event.dataTransfer.effectAllowed = 'copy';
 });
 app.addEventListener('dragover', event => {
-  const target = event.target.closest('[data-drop], .drop-wheel');
+  const target = event.target.closest('[data-drop], [data-room-drop], .drop-wheel');
   if (!target) return;
   event.preventDefault();
   event.dataTransfer.dropEffect = 'copy';
   target.classList.add('dragover');
 });
-app.addEventListener('dragleave', event => event.target.closest('[data-drop], .drop-wheel')?.classList.remove('dragover'));
+app.addEventListener('dragleave', event => event.target.closest('[data-drop], [data-room-drop], .drop-wheel')?.classList.remove('dragover'));
 app.addEventListener('drop', event => {
-  const target = event.target.closest('[data-drop], .drop-wheel');
+  const target = event.target.closest('[data-drop], [data-room-drop], .drop-wheel');
   if (!target) return;
   event.preventDefault();
   target.classList.remove('dragover');
-  let index = Number(target.dataset.drop);
-  if (target.matches('canvas')) {
-    const rect = target.getBoundingClientRect();
-    const dx = (event.clientX - rect.left) / rect.width - .5;
-    const dy = (event.clientY - rect.top) / rect.height - .5;
-    if (Math.hypot(dx, dy) < .05) { notify('Suelta la tarjeta cerca del radio del área elegida.', true); return; }
-    index = (Math.round((Math.atan2(dy * 440, dx * 520) + Math.PI / 2) / (Math.PI / 4)) + 8) % 8;
-  }
+  if (view === 'sala') return;
+  const index = target.matches('canvas') ?
+    wheelDropIndex(target, event.clientX, event.clientY, targets().length) : Number(target.dataset.drop);
+  if (index < 0) { notify('Suelta la tarjeta cerca del radio del área elegida.', true); return; }
   addAssignment(event.dataTransfer.getData('text/plain'), index);
 });
 
 window.addEventListener('beforeunload', event => {
-  if (groupDirty || participantDirty) { event.preventDefault(); event.returnValue = ''; }
+  if (groupDirty || participantDirty || roomDirty) { event.preventDefault(); event.returnValue = ''; }
 });
 
 window.addEventListener('hashchange', () => {
@@ -704,6 +1026,7 @@ async function init() {
         ...session.response,
         saved: Boolean(session.response),
       };
+      participant.extra = participant.extra || [];
       participant.scores = participant.scores.map(row => ({ ...row, goal: 10 }));
       participant.strengths = participant.strengths.slice(0, strengthCount);
     }
