@@ -15,6 +15,7 @@ storage.exec(await readFile(new URL('./drizzle/0002_team_room.sql', import.meta.
 if (!storage.prepare('PRAGMA table_info(sessions)').all().some(column => column.name === 'archived_at')) {
   storage.exec(await readFile(new URL('./drizzle/0003_coach_login.sql', import.meta.url), 'utf8'));
 }
+storage.exec(await readFile(new URL('./drizzle/0004_response_inbox.sql', import.meta.url), 'utf8'));
 const db = {
   run: (sql, ...args) => storage.prepare(sql).run(...args),
   first: (sql, ...args) => storage.prepare(sql).get(...args),

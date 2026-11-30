@@ -16,11 +16,26 @@ const validExtraScores = (rows, factors) => Array.isArray(rows) &&
   validNames(rows.map(row => row.name), factors);
 const strengthIndex = index => Number.isInteger(index) && index >= 0 && index < 24;
 
+async function responseId(sessionId, participantKey) {
+  const value = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(sessionId + ':' + participantKey));
+  return Array.from(new Uint8Array(value).slice(0, 16), byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
+function teamStrengths(entries) {
+  const counts = new Map();
+  for (const row of entries) {
+    for (const strength of JSON.parse(row.response).strengths.slice(0, 5)) {
+      counts.set(strength, (counts.get(strength) || 0) + 1);
+    }
+  }
+  return [...counts].map(([strength, count]) => ({ strength, count }))
+    .sort((a, b) => b.count - a.count || a.strength - b.strength);
+}
+
 async function coachParticipants(db, sessionId) {
   const rows = await db.all('SELECT participant_key, response FROM participants WHERE session_id = ? ORDER BY rowid', sessionId);
   const participants = await Promise.all(rows.map(async (row, index) => {
-    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(sessionId + ':' + row.participant_key));
-    const id = Array.from(new Uint8Array(digest).slice(0, 16), byte => byte.toString(16).padStart(2, '0')).join('');
+    const id = await responseId(sessionId, row.participant_key);
     const response = JSON.parse(row.response);
     return { ...response, scores: fixedGoals(response.scores), strengths: response.strengths.slice(0, 5), id, order: index + 1 };
   }));
@@ -45,8 +60,8 @@ export async function api(request, db, settings = {}) {
 
   try {
     if (path === '/api/coach-auth') return await coachAuth(request, db, settings, body);
-    const coachRequest = path === '/api/coach' || path === '/api/sessions' ||
-      request.headers.get('X-Coach-Mode') === '1' || /\/(?:group|claim|archive|restart)$/.test(path);
+    const coachRequest = ['/api/coach', '/api/inbox', '/api/sessions'].includes(path) ||
+      request.headers.get('X-Coach-Mode') === '1' || /\/(?:group|claim|archive|restart|response-admin)$/.test(path);
     const origin = request.headers.get('Origin');
     if (coachRequest && method !== 'GET' && origin && origin !== url.origin) {
       return failure('Solicitud del coach no válida.', 403);
@@ -60,6 +75,18 @@ export async function api(request, db, settings = {}) {
         code, code + 'g');
       if (matches.length !== 1) return failure('No encontramos una sesión con ese código.', 404);
       return reply({ id: matches[0].id });
+    }
+
+    if (path === '/api/inbox' && method === 'GET') {
+      if (!owner) return denyCoach();
+      const records = await db.all(`SELECT s.id AS sessionId, s.name AS team, s.archived_at AS archivedAt,
+        p.participant_key, p.response FROM participants p JOIN sessions s ON s.id = p.session_id
+        WHERE s.coach_owned = 1 ORDER BY p.rowid DESC`);
+      const responses = await Promise.all(records.map(async row => ({
+        id: await responseId(row.sessionId, row.participant_key), sessionId: row.sessionId,
+        team: row.team, archivedAt: row.archivedAt, name: JSON.parse(row.response).name,
+      })));
+      return reply({ responses });
     }
 
     if (path === '/api/coach' && method === 'GET') {
@@ -83,7 +110,7 @@ export async function api(request, db, settings = {}) {
       return reply({ id }, 201);
     }
 
-    const match = path.match(/^\/api\/sessions\/([a-f0-9]{32})(?:\/(participant|group|claim|room|room-ballot|room-cards|archive|restart))?$/);
+    const match = path.match(/^\/api\/sessions\/([a-f0-9]{32})(?:\/(participant|group|claim|room|room-ballot|room-cards|room-team-cards|archive|restart|response-admin))?$/);
     if (!match) return failure('La dirección solicitada no existe.', 404);
     const [, id, section] = match;
     const session = await db.first('SELECT * FROM sessions WHERE id = ?', id);
@@ -94,7 +121,7 @@ export async function api(request, db, settings = {}) {
       await db.run('UPDATE sessions SET coach_owned = 1 WHERE id = ?', id);
       return reply({ saved: true });
     }
-    const coachMode = request.headers.get('X-Coach-Mode') === '1' || ['group', 'archive', 'restart'].includes(section);
+    const coachMode = request.headers.get('X-Coach-Mode') === '1' || ['group', 'archive', 'restart', 'response-admin'].includes(section);
     if (coachMode && !owner) return denyCoach();
     if (coachMode && !session.coach_owned) return failure('Abre el enlace original de coach para incorporar esta sesión a tu panel.', 403);
     if (method === 'POST' && section === 'archive') {
@@ -114,6 +141,29 @@ export async function api(request, db, settings = {}) {
       const fresh = await db.first('SELECT id FROM sessions WHERE previous_id = ?', id);
       return reply({ id: fresh.id }, 201);
     }
+    if (section === 'response-admin' && method === 'POST') {
+      const { response, action } = await body();
+      if (!keyPattern.test(response || '') || !['reset', 'delete'].includes(action)) {
+        return failure('Selecciona una respuesta y una operación válidas.');
+      }
+      if (action === 'reset' && session.archived_at) return failure('Crea una nueva ronda para volver a evaluar un equipo archivado.', 409);
+      const { legacyIds } = await coachParticipants(db, id);
+      const participant = [...legacyIds].find(([, publicId]) => publicId === response)?.[0];
+      if (!participant) return failure('La respuesta individual ya no está disponible.', 404);
+      await db.batch([
+        [`INSERT INTO response_revisions (session_id, participant_key, revision, removed) VALUES (?, ?, ?, ?)
+          ON CONFLICT(session_id, participant_key) DO UPDATE SET revision = excluded.revision, removed = excluded.removed`,
+          id, participant, token(), action === 'delete' ? 1 : 0],
+        ['DELETE FROM room_entries WHERE session_id = ? AND participant_key = ?', id, participant],
+        ['DELETE FROM participants WHERE session_id = ? AND participant_key = ?', id, participant],
+        [`UPDATE sessions SET group_result = json_set(group_result, '$.assignments', json(
+          (SELECT json_group_array(json(value)) FROM json_each(group_result, '$.assignments')
+            WHERE json_extract(value, '$.person') NOT IN (?, ?))))
+          WHERE id = ? AND group_result IS NOT NULL`, response, participant, id],
+      ]);
+      return reply({ saved: true });
+    }
+
     if (session.archived_at && (!coachMode || method !== 'GET')) {
       return closedSession();
     }
@@ -132,6 +182,8 @@ export async function api(request, db, settings = {}) {
         const entries = await db.all('SELECT participant_key, ballot, cards FROM room_entries WHERE session_id = ?', id);
         const ballots = entries.filter(entry => entry.ballot).map(entry => JSON.parse(entry.ballot));
         const own = entries.find(entry => entry.participant_key === participantKey);
+        const roster = await db.all('SELECT response FROM participants WHERE session_id = ?', id);
+        const agreed = await db.all('SELECT factor, strength, use FROM room_team_cards WHERE session_id = ?', id);
         const cards = entries.flatMap(entry => JSON.parse(entry.cards).filter(card => activeFactors.includes(card.factor)));
         const proposals = new Map();
         for (const ballot of ballots) {
@@ -148,13 +200,15 @@ export async function api(request, db, settings = {}) {
           return { current: values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null, goal: 10, count: values.length };
         });
         return reply({ factors: activeFactors, summary, responseCount: ballots.length, proposals: [...proposals.values()], cards,
+          teamStrengths: teamStrengths(roster), participantCount: roster.length,
+          teamCards: agreed.filter(card => activeFactors.includes(card.factor)),
           discussions: Array.from({ length: 6 }, (_, index) => ballots.map(ballot => ballot.reflections[index]).filter(Boolean)),
           own: own ? { ballot: own.ballot ? JSON.parse(own.ballot) : null, cards: JSON.parse(own.cards) } : null });
       }
 
       if (section === 'room' && method === 'PUT' && coachMode) {
         const { extra } = await body();
-        if (!validNames(extra, factors)) return failure('Elige hasta dos factores nuevos y distintos.');
+        if (!validNames(extra, factors) || extra.length !== 2) return failure('Escribe los dos factores acordados, distintos entre sí y de los ocho iniciales.');
         return savedIfOpen(await db.run(`INSERT INTO rooms (session_id, extra_factors)
           SELECT id, ? FROM sessions WHERE id = ? AND archived_at IS NULL
           ON CONFLICT(session_id) DO UPDATE SET extra_factors = excluded.extra_factors`, JSON.stringify(extra.map(name => name.trim())), id));
@@ -171,6 +225,28 @@ export async function api(request, db, settings = {}) {
           SELECT id, ?, ? FROM sessions WHERE id = ? AND archived_at IS NULL
           ON CONFLICT(session_id, participant_key) DO UPDATE SET ballot = excluded.ballot`, participantKey,
           JSON.stringify({ scores, extra, proposals: proposals.map(name => name.trim()), reflections }), id));
+      }
+
+      if (section === 'room-team-cards' && ['PUT', 'DELETE'].includes(method)) {
+        const { factor, strength, use } = await body();
+        if (!activeFactors.includes(factor) || !strengthIndex(strength) || !['aplicada', 'mejora'].includes(use)) {
+          return failure('Elige un factor y una fortaleza del equipo.');
+        }
+        if (!await db.first('SELECT 1 FROM room_entries WHERE session_id = ? AND ballot IS NOT NULL LIMIT 1', id)) {
+          return failure('Envía las calificaciones del equipo antes de acordar sus fortalezas.', 409);
+        }
+        if (method === 'DELETE') {
+          await db.run(`DELETE FROM room_team_cards WHERE session_id = ? AND factor = ? AND strength = ? AND use = ?
+            AND EXISTS (SELECT 1 FROM sessions WHERE id = ? AND archived_at IS NULL)`, id, factor, strength, use, id);
+        } else {
+          const roster = await db.all('SELECT response FROM participants WHERE session_id = ?', id);
+          if (!teamStrengths(roster).some(item => item.strength === strength)) {
+            return failure('Esa fortaleza aún no aparece en los perfiles del equipo.');
+          }
+          await db.run(`INSERT OR IGNORE INTO room_team_cards (session_id, factor, strength, use)
+            SELECT id, ?, ?, ? FROM sessions WHERE id = ? AND archived_at IS NULL`, factor, strength, use, id);
+        }
+        return reply({ saved: true });
       }
 
       if (section === 'room-cards' && method === 'PUT' && !coachMode) {
@@ -205,6 +281,9 @@ export async function api(request, db, settings = {}) {
       } else if (keyPattern.test(participantKey)) {
         const row = await db.first('SELECT response FROM participants WHERE session_id = ? AND participant_key = ?', id, participantKey);
         data.response = row ? JSON.parse(row.response) : null;
+        const control = await db.first('SELECT revision, removed FROM response_revisions WHERE session_id = ? AND participant_key = ?', id, participantKey);
+        data.revision = control?.revision || '';
+        data.responseRemoved = Boolean(control?.removed);
         if (data.response) {
           data.response.scores = fixedGoals(data.response.scores);
           data.response.strengths = data.response.strengths.slice(0, 5);
@@ -216,16 +295,21 @@ export async function api(request, db, settings = {}) {
 
     if (method === 'PUT' && section === 'participant') {
       if (!keyPattern.test(participantKey)) return failure('Falta el acceso individual.', 403);
-      const { name, scores, strengths, contribution, extra = [] } = await body();
+      const { name, scores, strengths, contribution, extra = [], revision = '' } = await body();
+      const control = await db.first('SELECT revision, removed FROM response_revisions WHERE session_id = ? AND participant_key = ?', id, participantKey);
+      if (control?.removed || revision !== (control?.revision || '')) {
+        return failure('Tu coach reinició o eliminó esta respuesta. Recarga la página para comenzar de nuevo.', 409);
+      }
       if (!textField(name, 100) || !ratings(scores) || !listOf(strengths, 5, strengthIndex) ||
           !unique(strengths) || !optionalText(contribution) || !validExtraScores(extra, factors)) {
         return failure('Revisa las ocho calificaciones y selecciona cinco fortalezas distintas. La meta de cada área es 10.');
       }
       return savedIfOpen(await db.run(`INSERT INTO participants (session_id, participant_key, response)
         SELECT id, ?, ? FROM sessions WHERE id = ? AND archived_at IS NULL
+          AND COALESCE((SELECT revision FROM response_revisions WHERE session_id = sessions.id AND participant_key = ?), '') = ?
         ON CONFLICT(session_id, participant_key) DO UPDATE SET response = excluded.response`,
         participantKey, JSON.stringify({ name: name.trim(), scores, strengths, contribution,
-          extra: extra.map(row => ({ ...row, name: row.name.trim() })) }), id));
+          extra: extra.map(row => ({ ...row, name: row.name.trim() })) }), id, participantKey, revision));
     }
 
     if (method === 'PUT' && section === 'group') {
