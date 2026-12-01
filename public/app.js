@@ -462,6 +462,10 @@ let roomUse = 'mejora';
 let roomTimer;
 let roomLoading = 0;
 let roomDirty = false;
+const teamSelectionDraft = {
+  mejora: { factors: [], strengths: [] },
+  aplicada: { factors: [], strengths: [] },
+};
 
 function invitationCode() {
   return sessionId.slice(0, 16).match(/.{1,4}/g).join('-').toUpperCase();
@@ -532,10 +536,14 @@ function roomSummary() {
 
 function roomBoards() {
   return roomFactors.map((name, index) => {
-    const cards = room.cards.filter(card => card.factor === name);
-    const tags = cards.map(card => '<span class="chip">' + strengths[card.strength] + ' · ' + useLabel(card.use) + '</span>');
+    const group = (cards, label) => {
+      const tags = new Set(cards.filter(card => card.factor === name).map(card =>
+        '<span class="chip">' + strengths[card.strength] + ' · ' + useLabel(card.use) + '</span>'));
+      return tags.size ? '<div class="room-board-links"><p class="small muted">' + label + '</p><div class="chips">' + [...tags].join('') + '</div></div>' : '';
+    };
+    const links = group(room.teamCards, 'Acuerdos del equipo') + group(room.cards, 'Aportes individuales');
     return '<div class="target" data-room-drop="' + index + '"><p><strong>' + html(name) + '</strong></p>' +
-      (tags.length ? '<div class="chips">' + tags.join('') + '</div>' : '<span class="small muted">Sin fortalezas vinculadas</span>') + '</div>';
+      (links || '<span class="small muted">Sin fortalezas vinculadas</span>') + '</div>';
   }).join('');
 }
 
@@ -604,7 +612,8 @@ function teamRoom() {
       '</div></form>' + (room.receipt.finishedAt ? '<p class="callout spaced">Sesión finalizada. El Coach puede consultar los resultados y el análisis.</p>' : '') +
       '</section></div><div>' + (!isCoach && !closed ? '<section class="panel room-card-panel"><h3>Conecta tus fortalezas</h3>' + roomCardControls() + '</section>' : '') +
       wheelPanel('Rueda grupal enviada', false, !isCoach && !closed) +
-      '<section class="panel stacked"><h3>Fortalezas vinculadas por área</h3><div id="room-boards" class="targets">' + roomBoards() + '</div></section></div></div>';
+      '<section class="panel stacked"><h3>Fortalezas vinculadas por área</h3><p class="small muted">Consulta qué fortalezas se quieren usar para mejorar cada área y cuáles ya dieron resultado. Aquí aparecen los acuerdos del equipo y los aportes individuales.</p>' +
+      '<div id="room-boards" class="targets">' + roomBoards() + '</div></section></div></div>';
   }
   const coachTools = roomFactors.length === 10 && !session.archivedAt ? '<section class="panel" id="room-consensus" tabindex="-1">' +
       '<h3>Calificar por consenso</h3><p>Registra los diez puntajes acordados por el equipo. La meta es 10 para todos.</p>' +
@@ -669,11 +678,15 @@ function teamSelectionFields(use) {
     const score = room.summary[index].current;
     return typeof score === 'number' ? [{ factor, score }] : [];
   }).sort((a, b) => high ? b.score - a.score : a.score - b.score);
-  return '<form data-team-selection="' + use + '"><label class="field">Factor<select name="factor" required>' +
-    factors.map(item => '<option value="' + html(item.factor) + '">' + html(item.factor) + ' · ' + fmt(item.score) + '</option>').join('') +
-    '</select></label><label class="field">Fortaleza del equipo<select name="strength" required>' + room.teamStrengths.map(item =>
-      '<option value="' + item.strength + '">' + strengths[item.strength] + ' (' + item.count + ')</option>').join('') +
-    '</select></label><button type="submit" class="button primary">Guardar selección del equipo</button></form>';
+  const draft = teamSelectionDraft[use];
+  const checkbox = (name, value, label, checked) => '<label class="choice"><input type="checkbox" name="' + name +
+    '" value="' + html(value) + '"' + (checked ? ' checked' : '') + '> ' + label + '</label>';
+  return '<form data-team-selection="' + use + '"><fieldset class="virtue"><legend>Factores críticos</legend><div class="team-selection-options">' +
+    factors.map(item => checkbox('factor', item.factor, html(item.factor) + ' · ' + fmt(item.score), draft.factors.includes(item.factor))).join('') +
+    '</div></fieldset><fieldset class="virtue spaced"><legend>Fortalezas del equipo</legend><div class="team-selection-options">' +
+    room.teamStrengths.map(item => checkbox('strength', item.strength, strengths[item.strength] + ' (' + item.count + ')',
+      draft.strengths.includes(item.strength))).join('') +
+    '</div></fieldset><p class="inline-error" role="alert" hidden></p><div class="actions"><button type="submit" class="button primary">Guardar vínculos</button></div></form>';
 }
 
 function teamExtremes() {
@@ -691,24 +704,18 @@ function collectiveStrengths() {
   const column = (use, title, description) => '<section class="virtue"><h3>' + title + '</h3><p class="muted">' + description + '</p>' +
     '<div id="team-fields-' + use + '">' + teamSelectionFields(use) + '</div><div class="spaced" id="team-choices-' + use + '">' + teamChoices(use) + '</div></section>';
   return '<section class="panel stacked" id="team-strengths" tabindex="-1"><h2>Fortalezas del equipo</h2>' +
-    '<p>El recuento muestra cuántas personas eligieron cada fortaleza entre sus cinco principales. Acuerden en equipo cuáles vincular con el resultado grupal.</p>' +
+    '<p>Marca los factores y fortalezas que necesiten. Al guardar, cada fortaleza marcada se vincula con cada factor marcado. Pueden guardar otros grupos de vínculos después.</p>' +
+    '<p class="small muted">El número junto a cada fortaleza indica cuántas personas la eligieron entre sus cinco principales.</p>' +
     teamExtremes() + '<div id="team-pool">' + teamPool() + '</div><div class="layout team-decisions">' +
     column('mejora', 'Para mejorar los factores con menor puntaje', 'Los factores aparecen del puntaje más bajo al más alto.') +
     column('aplicada', 'Aplicadas en los factores con mayor puntaje', 'Los factores aparecen del puntaje más alto al más bajo.') + '</div></section>';
 }
 
-function updateCollectiveStrengths() {
-  app.querySelector('#team-pool').innerHTML = teamPool();
+function updateCollectiveStrengths(poolChanged) {
+  if (poolChanged) app.querySelector('#team-pool').innerHTML = teamPool();
   for (const use of ['mejora', 'aplicada']) {
     app.querySelector('#team-choices-' + use).innerHTML = teamChoices(use);
-    const fields = app.querySelector('#team-fields-' + use);
-    const old = fields.querySelector('form');
-    const values = old ? new FormData(old) : null;
-    fields.innerHTML = teamSelectionFields(use);
-    const updated = fields.querySelector('form');
-    if (values && updated) for (const key of ['factor', 'strength']) {
-      if (Array.from(updated.elements[key].options).some(option => option.value === values.get(key))) updated.elements[key].value = values.get(key);
-    }
+    if (poolChanged) app.querySelector('#team-fields-' + use).innerHTML = teamSelectionFields(use);
   }
 }
 
@@ -746,6 +753,8 @@ async function refreshRoom(full = false, keepDraft = false) {
     }
     else if (JSON.stringify(data) === JSON.stringify(room)) return;
     const latestAnalysis = data.receipt?.version !== room.receipt?.version;
+    const poolChanged = data.participantCount !== room.participantCount ||
+      JSON.stringify(data.teamStrengths) !== JSON.stringify(room.teamStrengths);
     room = data;
     const consensus = app.querySelector('#room-coach-ballot button[type="submit"]');
     if (consensus && !busy) {
@@ -765,7 +774,7 @@ async function refreshRoom(full = false, keepDraft = false) {
       discussion.querySelector('details').open = expanded;
     }
     if (app.querySelector('#team-pool')) {
-      updateCollectiveStrengths();
+      updateCollectiveStrengths(poolChanged);
       const unlocked = room.receipt.finishedAt || session.archivedAt || ['mejora', 'aplicada'].every(use => room.teamCards.some(card => card.use === use));
       app.querySelector('#analysis-wait').hidden = Boolean(unlocked);
       const fields = app.querySelector('#analysis-fields');
@@ -979,10 +988,25 @@ app.addEventListener('submit', event => {
     }
   }, event.submitter);
   if (form.matches('[data-team-selection]')) perform(async () => {
-    const data = new FormData(form);
-    await request('/room-team-cards', 'PUT', { factor: data.get('factor'), strength: Number(data.get('strength')), use: form.dataset.teamSelection });
-    await refreshRoom(false);
-    notify('Selección del equipo guardada.');
+    const use = form.dataset.teamSelection;
+    const { factors, strengths } = teamSelectionDraft[use];
+    const error = form.querySelector('.inline-error');
+    error.hidden = true;
+    if (!factors.length || !strengths.length) {
+      error.textContent = 'Marca al menos un factor y una fortaleza.';
+      error.hidden = false;
+      return;
+    }
+    try {
+      await request('/room-team-cards', 'PUT', { factors, strengths, use });
+    } catch (problem) {
+      error.textContent = problem.message;
+      error.hidden = false;
+      return;
+    }
+    teamSelectionDraft[use] = { factors: [], strengths: [] };
+    await refreshRoom(true, true);
+    notify('Vínculos guardados. Puedes verlos en Fortalezas vinculadas por área.');
   }, event.submitter);
   if (form.id === 'join-room') perform(async () => {
     const code = new FormData(form).get('code').trim();
@@ -1107,6 +1131,16 @@ app.addEventListener('input', event => {
 
 app.addEventListener('change', event => {
   const input = event.target;
+  const selection = input.closest('[data-team-selection]');
+  if (selection) {
+    const data = new FormData(selection);
+    teamSelectionDraft[selection.dataset.teamSelection] = {
+      factors: data.getAll('factor'),
+      strengths: data.getAll('strength').map(Number),
+    };
+    selection.querySelector('.inline-error').hidden = true;
+    return;
+  }
   if (input.id === 'room-use') roomUse = input.value;
   if (input.matches('[data-priority]')) {
     const index = Number(input.dataset.priority);

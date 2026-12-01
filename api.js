@@ -364,23 +364,34 @@ export async function api(request, db, settings = {}) {
       }
 
       if (section === 'room-team-cards' && ['PUT', 'DELETE'].includes(method)) {
-        const { factor, strength, use } = await body();
-        if (!activeFactors.includes(factor) || !strengthIndex(strength) || !['aplicada', 'mejora'].includes(use)) {
-          return failure('Elige un factor y una fortaleza del equipo.');
-        }
+        const selection = await body();
+        const { factor, strength, use } = selection;
+        if (!['aplicada', 'mejora'].includes(use)) return failure('Indica cómo usarán las fortalezas.');
         if (!receipt) return failure('Envía primero los resultados de la rueda grupal.', 409);
         if (method === 'DELETE') {
+          if (!activeFactors.includes(factor) || !strengthIndex(strength)) return failure('Elige un vínculo del equipo.');
           await db.run(`DELETE FROM room_team_cards WHERE session_id = ? AND factor = ? AND strength = ? AND use = ?
             AND EXISTS (SELECT 1 FROM sessions WHERE id = ? AND archived_at IS NULL)
             AND EXISTS (SELECT 1 FROM room_results WHERE session_id = room_team_cards.session_id AND finished_at IS NULL)`, id, factor, strength, use, id);
         } else {
+          const { factors: selectedFactors = [factor], strengths: selectedStrengths = [strength] } = selection;
+          if (!Array.isArray(selectedFactors) || !selectedFactors.length || selectedFactors.length > activeFactors.length ||
+              !selectedFactors.every(name => activeFactors.includes(name)) || !unique(selectedFactors) ||
+              !Array.isArray(selectedStrengths) || !selectedStrengths.length || selectedStrengths.length > 24 ||
+              !selectedStrengths.every(strengthIndex) || !unique(selectedStrengths)) {
+            return failure('Selecciona al menos un factor y una fortaleza del equipo.');
+          }
           const roster = await db.all('SELECT response FROM participants WHERE session_id = ?', id);
-          if (!teamStrengths(roster).some(item => item.strength === strength)) {
-            return failure('Esa fortaleza aún no aparece en los perfiles del equipo.');
+          const available = new Set(teamStrengths(roster).map(item => item.strength));
+          if (!selectedStrengths.every(value => available.has(value))) {
+            return failure('Elige fortalezas que aparezcan en los perfiles del equipo.');
           }
           await db.run(`INSERT OR IGNORE INTO room_team_cards (session_id, factor, strength, use)
-            SELECT id, ?, ?, ? FROM sessions WHERE id = ? AND archived_at IS NULL
-              AND EXISTS (SELECT 1 FROM room_results WHERE session_id = sessions.id AND finished_at IS NULL)`, factor, strength, use, id);
+            SELECT s.id, f.value, k.value, ? FROM sessions s
+            CROSS JOIN json_each(?) f CROSS JOIN json_each(?) k
+            WHERE s.id = ? AND s.archived_at IS NULL
+              AND EXISTS (SELECT 1 FROM room_results WHERE session_id = s.id AND finished_at IS NULL)`,
+            use, JSON.stringify(selectedFactors), JSON.stringify(selectedStrengths), id);
         }
         return reply({ saved: true });
       }
