@@ -1,4 +1,5 @@
 import { cp, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { readSiteHtml } from '../site-html.js';
 const assets = {};
 for (const [path, file, type] of [
   ['/', 'index.html', 'text/html; charset=utf-8'],
@@ -7,7 +8,8 @@ for (const [path, file, type] of [
   ['/consejo.webp', 'consejo.webp', 'image/webp'],
 ]) {
   const binary = type.startsWith('image/');
-  assets[path] = { body: await readFile('public/' + file, binary ? 'base64' : 'utf8'), type, binary };
+  const body = file === 'index.html' ? await readSiteHtml() : await readFile('public/' + file, binary ? 'base64' : 'utf8');
+  assets[path] = { body, type, binary };
 }
 await mkdir('dist/server', { recursive: true });
 await mkdir('dist/.openai', { recursive: true });

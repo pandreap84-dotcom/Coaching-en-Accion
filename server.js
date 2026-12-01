@@ -3,6 +3,7 @@ import { readFile, mkdir } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
 import { parseArgs } from 'node:util';
 import { api } from './api.js';
+import { readSiteHtml } from './site-html.js';
 
 const dataDir = new URL('./data/', import.meta.url);
 await mkdir(dataDir, { recursive: true });
@@ -53,7 +54,8 @@ createServer(async (incoming, outgoing) => {
       });
     } else if (types[path]) {
       const [file, type] = types[path];
-      response = new Response(await readFile(new URL('./public/' + file, import.meta.url)), { headers: { 'Content-Type': type } });
+      const body = file === 'index.html' ? await readSiteHtml() : await readFile(new URL('./public/' + file, import.meta.url));
+      response = new Response(body, { headers: { 'Content-Type': type } });
     } else {
       response = new Response('Página no encontrada.', { status: 404 });
     }

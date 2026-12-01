@@ -161,9 +161,9 @@ function start() {
     '</div><p id="create-error" class="inline-error" role="alert" hidden></p><button type="submit" class="button primary">Crear sesión y generar código</button></form></section>';
 }
 
-function scoreTable(scores, editable, names = session.factors, showQuestions = false) {
-  const headers = '<thead><tr><th scope="col">Área</th><th scope="col">Actual</th><th scope="col">Meta</th><th class="value" scope="col">Brecha</th></tr></thead>';
-  const rows = names.map((name, index) => {
+function scoreRows(scores, editable, names, showQuestions, offset = 0) {
+  return names.map((name, position) => {
+    const index = position + offset;
     const row = scores?.[index] || { goal: 10 };
     const prompt = initialFactors.indexOf(name);
     const question = prompt < 0 ? '¿Qué tan satisfecho estás con el equipo en esta área?' : factorQuestions[prompt];
@@ -174,7 +174,12 @@ function scoreTable(scores, editable, names = session.factors, showQuestions = f
         : '<td>' + fmt(row.current) + '</td><td>' + fmt(row.goal) + '</td>') +
       '<td class="value" data-gap="' + index + '">' + fmt(gap) + '</td></tr>';
   }).join('');
-  return '<div class="score-wrap"><table class="rating-table">' + headers + '<tbody>' + rows + '</tbody></table></div>';
+}
+
+function scoreTable(scores, editable, names = session.factors, showQuestions = false) {
+  const headers = '<thead><tr><th scope="col">Área</th><th scope="col">Actual</th><th scope="col">Meta</th><th class="value" scope="col">Brecha</th></tr></thead>';
+  return '<div class="score-wrap"><table class="rating-table">' + headers + '<tbody>' +
+    scoreRows(scores, editable, names, showQuestions) + '</tbody></table></div>';
 }
 
 function wheelPanel(title, showAverage = false, assign = false) {
@@ -534,9 +539,15 @@ function roomDiscussions() {
 }
 
 function roomProposalList() {
-  return room.proposals.length ? '<ul>' + room.proposals.map(item =>
-    '<li>' + html(item.name) + ' <span class="muted">(' + item.count + ')</span></li>').join('') + '</ul>' :
+  return room.proposals.length ? '<ul class="participants">' + room.proposals.map((item, index) =>
+    '<li>' + button('room-proposal-' + index, 'Usar «' + html(item.name) + '» (' + item.count + ')') + '</li>').join('') + '</ul>' :
     '<p class="muted">Aún no hay propuestas.</p>';
+}
+
+function roomFactorStatus() {
+  return roomFactors.length === 10 ?
+    'Ya puedes calificar los dos factores acordados al final de la tabla. La meta es 10 para los diez factores.' :
+    'Guarda tus propuestas con los ocho puntajes iniciales. Cuando el Coach publique los dos factores acordados, aparecerán aquí para que también los califiques.';
 }
 
 function roomCardControls() {
@@ -557,7 +568,7 @@ function roomCardControls() {
 function teamRoom() {
   if (!room) return '<section class="panel"><h2>Rueda ejecutiva grupal</h2><p class="muted">Cargando la sala…</p>' + button('room-refresh', 'Actualizar sala') + '</section>';
   const title = '<div class="room-title"><h2 tabindex="-1">' + (analysisMode && room.receipt ? 'Análisis de fortalezas' : 'Rueda ejecutiva grupal') + ' · ' +
-    html(session.name) + '</h2>' + button('room-refresh', 'Actualizar sala') + '</div><p id="room-change" class="callout" hidden></p>';
+    html(session.name) + '</h2>' + button('room-refresh', 'Actualizar sala') + '</div>';
   if (room.receipt && analysisMode) {
     const closed = session.archivedAt || room.receipt.finishedAt;
     const ready = ['mejora', 'aplicada'].every(use => room.teamCards.some(card => card.use === use));
@@ -582,11 +593,11 @@ function teamRoom() {
     [0, 1].map(index => field('Factor ' + (index + 9) + ' · acordado por el equipo', 'name="factor" maxlength="70" required', roomFactors[index + 8])).join('') +
     '<p id="room-settings-error" class="inline-error" role="alert" hidden></p>' +
     '<button class="button primary" type="submit">Publicar los dos factores</button></fieldset></form></section>';
-  const ballot = '<section class="panel"><h3>Tu calificación grupal</h3><p>Califica los ocho factores iniciales. Durante el diálogo, propongan dos más para completar diez. La meta es 10.</p>' +
+  const ballot = '<section class="panel"><h3>Tu calificación grupal</h3><p id="room-factor-status" role="status">' + roomFactorStatus() + '</p>' +
     '<form id="room-ballot">' + scoreTable(roomBallot.scores, true, roomFactors, true) +
-    '<h4 class="spaced">Propón hasta dos factores para el equipo</h4>' +
+    '<div id="room-proposal-fields"' + (roomFactors.length === 10 ? ' hidden' : '') + '><h4 class="spaced">Propón hasta dos factores para el equipo</h4>' +
     [0, 1].map(index => field('Propuesta ' + (index + 1), 'data-room-proposal="' + index + '" maxlength="70"', roomBallot.proposals[index])).join('') +
-    '<div class="actions">' + stepLink('resultado', 'Anterior') + button('save-room-draft', 'Guardar borrador') +
+    '</div><div class="actions">' + stepLink('resultado', 'Anterior') + button('save-room-draft', 'Guardar borrador') +
     '<button class="button primary" type="submit">Guardar</button></div></form></section>';
   const sent = '<section class="panel"><h3>Resultados grupales enviados</h3><p>El Coach ya puede consultar la consolidación en su bandeja grupal.</p>' +
     '<div class="actions">' + (!isCoach ? stepLink('resultado', 'Anterior') : '') + button('continue-analysis', 'Continuar con Fortalezas de Carácter', true) + '</div></section>';
@@ -687,12 +698,23 @@ async function refreshRoom(full = false, keepDraft = false) {
       return;
     }
     if (JSON.stringify(data.factors) !== JSON.stringify(roomFactors)) {
-      const message = app.querySelector('#room-change');
-      message.hidden = false;
-      message.textContent = 'El coach actualizó los factores. Pulsa «Actualizar sala» para verlos. Tus calificaciones de las áreas que se conservan se mantendrán.';
-      return;
+      if (isCoach) {
+        syncRoom(data);
+        render();
+        return;
+      }
+      syncRoom(data, true);
+      const table = app.querySelector('#room-ballot tbody');
+      for (const row of Array.from(table.rows).slice(8)) row.remove();
+      table.insertAdjacentHTML('beforeend', scoreRows(roomBallot.scores, true, roomFactors.slice(8), true, 8));
+      const proposals = app.querySelector('#room-proposal-fields');
+      if (proposals.contains(document.activeElement) && roomFactors.length === 10) {
+        table.querySelector('[data-score="8:current"]').focus();
+      }
+      proposals.hidden = roomFactors.length === 10;
+      app.querySelector('#room-factor-status').textContent = roomFactorStatus();
     }
-    if (JSON.stringify(data) === JSON.stringify(room)) return;
+    else if (JSON.stringify(data) === JSON.stringify(room)) return;
     const latestAnalysis = data.receipt?.version !== room.receipt?.version;
     room = data;
     const live = app.querySelector('#room-live');
@@ -935,7 +957,8 @@ app.addEventListener('submit', event => {
     roomDirty = false;
     saveLocal(roomDraftKey, null);
     await refreshRoom(true);
-    notify('Calificación grupal guardada.');
+    notify(extra.length === 2 && room.ownReady ? 'Calificación de los diez factores guardada.' :
+      'Puntajes iniciales y propuestas guardados. La sala mostrará los dos factores acordados cuando se publiquen.');
   }, event.submitter);
   if (form.id === 'room-analysis') perform(async () => {
     const final = event.submitter?.value === 'finish';
@@ -1063,6 +1086,16 @@ app.addEventListener('click', event => {
     return;
   }
   if (action === 'send-individual') { perform(saveParticipant, control); return; }
+  if (action.startsWith('room-proposal-')) {
+    const proposal = room.proposals[Number(action.slice('room-proposal-'.length))];
+    const fields = [...app.querySelectorAll('#room-settings input[name="factor"]')];
+    if (!proposal || fields.some(input => input.value === proposal.name)) return;
+    const field = fields.find(input => !input.value.trim());
+    if (!field) { notify('Borra uno de los factores del formulario para sustituirlo.', true); return; }
+    field.value = proposal.name;
+    field.focus();
+    return;
+  }
   if (action === 'enter-group') {
     if (sessionId && participant.sent) showStep('sala');
     return;

@@ -280,11 +280,14 @@ export async function api(request, db, settings = {}) {
             !validNames(proposals, factors) || !listOf(reflections, 6, optionalText)) {
           return failure('Completa los puntajes y revisa los factores de la sala. Si cambiaron, actualiza la sala e inténtalo otra vez.');
         }
-        return savedIfOpen(await db.run(`INSERT INTO room_entries (session_id, participant_key, ballot)
+        const saved = await db.run(`INSERT INTO room_entries (session_id, participant_key, ballot)
           SELECT id, ?, ? FROM sessions WHERE id = ? AND archived_at IS NULL
             AND NOT EXISTS (SELECT 1 FROM room_results WHERE session_id = sessions.id)
+            AND (${roomFactorQuery}) = ?
           ON CONFLICT(session_id, participant_key) DO UPDATE SET ballot = excluded.ballot`, participantKey,
-          JSON.stringify({ scores, extra, proposals: proposals.map(name => name.trim()), reflections }), id));
+          JSON.stringify({ scores, extra, proposals: proposals.map(name => name.trim()), reflections }), id, id, settings?.extra_factors ?? '[]');
+        if (Number(saved.meta?.changes ?? saved.changes)) return reply({ saved: true });
+        return failure('La sala cambió antes de guardar. Actualiza la sala y revisa los puntajes.', 409);
       }
 
       if (section === 'room-send' && method === 'POST') {
