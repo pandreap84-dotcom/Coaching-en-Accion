@@ -269,30 +269,28 @@ export async function api(request, db, settings = {}) {
           own: own ? { ballot: own.ballot ? JSON.parse(own.ballot) : null, cards: JSON.parse(own.cards) } : null });
       }
 
-      if (section === 'room' && method === 'PUT' && coachMode) {
-        const { extra } = await body();
-        if (!validNames(extra, factors) || extra.length !== 2) return failure('Escribe los dos factores acordados, distintos entre sí y de los ocho iniciales.');
-        return savedIfOpen(await db.run(`INSERT INTO rooms (session_id, extra_factors)
-          SELECT id, ? FROM sessions WHERE id = ? AND archived_at IS NULL
-            AND NOT EXISTS (SELECT 1 FROM room_results WHERE session_id = sessions.id)
-          ON CONFLICT(session_id) DO UPDATE SET extra_factors = excluded.extra_factors`, JSON.stringify(extra.map(name => name.trim())), id));
-      }
-
       if (section === 'room-ballot' && method === 'PUT' && !coachMode) {
         const { scores, extra, proposals, reflections } = await body();
-        if (!listOf(scores, 8, score) || !validExtraScores(extra, factors) ||
-            extra.length !== extraFactors.length || !extraFactors.every(name => extra.some(row => row.name === name)) ||
+        if (!listOf(scores, 8, score) || !validExtraScores(extra, factors) || extra.length !== 2 ||
             !validNames(proposals, factors) || !listOf(reflections, 6, optionalText)) {
-          return failure('Completa los puntajes y revisa los factores de la sala. Si cambiaron, actualiza la sala e inténtalo otra vez.');
+          return failure('Califica los diez factores y escribe dos nombres distintos que no repitan las áreas iniciales.');
         }
-        const saved = await db.run(`INSERT INTO room_entries (session_id, participant_key, ballot)
-          SELECT id, ?, ? FROM sessions WHERE id = ? AND archived_at IS NULL
-            AND NOT EXISTS (SELECT 1 FROM room_results WHERE session_id = sessions.id)
-            AND (${roomFactorQuery}) = ?
-          ON CONFLICT(session_id, participant_key) DO UPDATE SET ballot = excluded.ballot`, participantKey,
-          JSON.stringify({ scores, extra, proposals: proposals.map(name => name.trim()), reflections }), id, id, settings?.extra_factors ?? '[]');
+        const normalized = extra.map(row => ({ name: row.name.trim(), current: row.current, goal: 10 }));
+        const chosen = JSON.stringify(normalized.map(row => row.name));
+        const ballot = JSON.stringify({ scores, extra: normalized, proposals, reflections });
+        const openRoom = `FROM participants p JOIN sessions s ON s.id = p.session_id
+          WHERE p.session_id = ? AND p.participant_key = ? AND s.archived_at IS NULL
+            AND NOT EXISTS (SELECT 1 FROM room_results WHERE session_id = s.id)`;
+        const [, saved] = await db.batch([
+          [`INSERT INTO rooms (session_id, extra_factors) SELECT p.session_id, ? ${openRoom}
+            ON CONFLICT(session_id) DO UPDATE SET extra_factors = excluded.extra_factors
+            WHERE rooms.extra_factors = '[]'`, chosen, id, participantKey],
+          [`INSERT INTO room_entries (session_id, participant_key, ballot)
+            SELECT p.session_id, p.participant_key, ? ${openRoom} AND (${roomFactorQuery}) = ?
+            ON CONFLICT(session_id, participant_key) DO UPDATE SET ballot = excluded.ballot`, ballot, id, participantKey, id, chosen],
+        ]);
         if (Number(saved.meta?.changes ?? saved.changes)) return reply({ saved: true });
-        return failure('La sala cambió antes de guardar. Actualiza la sala y revisa los puntajes.', 409);
+        return failure('La sala cambió. Revisa los dos factores acordados y guarda tu calificación.', 409);
       }
 
       if (section === 'room-send' && method === 'POST') {
@@ -306,7 +304,7 @@ export async function api(request, db, settings = {}) {
         const memberBallots = memberKeys.map(key => rows.get(key));
         const names = [...factors, ...currentExtras];
         if (currentExtras.length !== 2 || !memberKeys.length) {
-          return failure('Publica los dos factores acordados y espera a recibir al menos un perfil individual.', 409);
+          return failure('El equipo debe guardar los dos factores acordados y enviar al menos un perfil individual.', 409);
         }
         const raw = await request.text();
         if (raw.length > 40000) throw new RangeError();

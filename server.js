@@ -25,8 +25,9 @@ const db = {
   batch(statements) {
     storage.exec('BEGIN');
     try {
-      statements.forEach(([sql, ...args]) => storage.prepare(sql).run(...args));
+      const results = statements.map(([sql, ...args]) => storage.prepare(sql).run(...args));
       storage.exec('COMMIT');
+      return results;
     } catch (error) {
       storage.exec('ROLLBACK');
       throw error;

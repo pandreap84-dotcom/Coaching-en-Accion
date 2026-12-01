@@ -492,6 +492,8 @@ function syncRoom(data, keepDraft = false) {
   const localDraft = !data.receipt ? openLocal(isCoach ? roomDraftKey + '-consenso' : roomDraftKey) : null;
   const draft = !data.receipt && keepDraft && roomDirty && roomBallot ? { ...roomBallot, factors: roomFactors } : localDraft;
   const previousScores = new Map(draft?.factors.map((name, index) => [name, draft.scores[index]]) || []);
+  const pendingScores = new Map((draft?.custom || []).filter(row => numericScore(row.current))
+    .map(row => [row.name.trim().normalize('NFC').toLowerCase(), { current: row.current, goal: 10 }]));
   room = data;
   session.groupSent = Boolean(data.receipt);
   roomFactors = data.factors;
@@ -504,14 +506,15 @@ function syncRoom(data, keepDraft = false) {
   }
   roomCards = (data.own?.cards || []).filter(card => roomFactors.includes(card.factor));
   const saved = data.own?.ballot;
+  const suggestions = draft?.proposals || saved?.proposals || participant?.extra.map(row => row.name) || [];
   roomBallot = {
     scores: roomFactors.map((name, index) => ({ current: (index < 8 ? saved?.scores[index] : saved?.extra.find(row => row.name === name)?.current) ?? '', goal: 10 })),
-    proposals: saved?.proposals || participant?.extra.map(row => row.name.trim()).filter(Boolean) || [],
+    custom: draft?.custom || [0, 1].map(index => ({ name: suggestions[index] || '', current: '', goal: 10 })),
     reflections: saved?.reflections || roomQuestions.map(() => ''),
   };
   if (draft) {
-    roomBallot.scores = roomFactors.map((name, index) => previousScores.get(name) || roomBallot.scores[index]);
-    roomBallot.proposals = draft.proposals;
+    roomBallot.scores = roomFactors.map((name, index) => previousScores.get(name) ||
+      (index >= 8 ? pendingScores.get(name.normalize('NFC').toLowerCase()) : null) || roomBallot.scores[index]);
     roomBallot.reflections = draft.reflections;
   }
 }
@@ -543,16 +546,21 @@ function roomDiscussions() {
       '<p class="small muted">Sin aportes todavía.</p>')).join('') + '</details>';
 }
 
-function roomProposalList() {
-  return room.proposals.length ? '<ul class="participants">' + room.proposals.map((item, index) =>
-    '<li>' + button('room-proposal-' + index, 'Usar «' + html(item.name) + '» (' + item.count + ')') + '</li>').join('') + '</ul>' :
-    '<p class="muted">Aún no hay propuestas.</p>';
-}
-
 function roomFactorStatus() {
   return roomFactors.length === 10 ?
     'Ya puedes calificar los dos factores acordados al final de la tabla. La meta es 10 para los diez factores.' :
-    'Guarda tus propuestas con los ocho puntajes iniciales. Cuando el Coach publique los dos factores acordados, aparecerán aquí para que también los califiques.';
+    'Acuerden dos factores como equipo. Una persona escribe sus nombres, los califica junto con los ocho iniciales y guarda. Los demás verán esos mismos factores en su rueda.';
+}
+
+function roomAdditionalFactors() {
+  if (roomFactors.length === 10) return '';
+  return '<h4 class="spaced">Dos factores acordados por el equipo</h4>' +
+    roomBallot.custom.map((row, index) => '<div class="extra-row">' +
+      '<label class="field name">Factor ' + (index + 9) + '<input data-room-extra-name="' + index +
+      '" maxlength="70" required value="' + html(row.name) + '"></label>' +
+      '<label class="field">Actual<input type="number" min="1" max="10" step="1" inputmode="numeric" required data-room-extra-score="' + index +
+      '" aria-label="Puntaje del factor ' + (index + 9) + '" value="' + html(row.current) + '"></label>' +
+      '<div class="field">Meta<span class="fixed-goal">10</span></div></div>').join('');
 }
 
 function roomCardControls() {
@@ -598,23 +606,17 @@ function teamRoom() {
       wheelPanel('Rueda grupal enviada', false, !isCoach && !closed) +
       '<section class="panel stacked"><h3>Fortalezas vinculadas por área</h3><div id="room-boards" class="targets">' + roomBoards() + '</div></section></div></div>';
   }
-  const coachTools = '<section class="panel" id="room-factor-editor" tabindex="-1"><h3>Diálogo · dos factores del equipo</h3><p>Revisa las propuestas y escribe los dos factores acordados para completar los diez.</p>' +
-    '<div id="room-proposals">' + roomProposalList() + '</div><form id="room-settings"><fieldset class="unframed"' + (session.archivedAt ? ' disabled' : '') + '>' +
-    [0, 1].map(index => field('Factor ' + (index + 9) + ' · acordado por el equipo', 'name="factor" maxlength="70" required', roomFactors[index + 8])).join('') +
-    '<p id="room-settings-error" class="inline-error" role="alert" hidden></p>' +
-    '<button class="button primary" type="submit">Publicar los dos factores</button></fieldset></form></section>' +
-    (roomFactors.length === 10 && !session.archivedAt ? '<section class="panel stacked" id="room-consensus" tabindex="-1">' +
+  const coachTools = roomFactors.length === 10 && !session.archivedAt ? '<section class="panel" id="room-consensus" tabindex="-1">' +
       '<h3>Calificar por consenso</h3><p>Registra los diez puntajes acordados por el equipo. La meta es 10 para todos.</p>' +
       '<form id="room-coach-ballot">' + scoreTable(roomBallot.scores, true, roomFactors, true) +
       '<div class="actions">' + button('save-room-draft', 'Guardar borrador') +
       '<button type="submit" class="button primary"' + (room.participantCount ? '' : ' disabled') + '>Publicar resultado grupal</button></div></form>' +
-      '<p id="room-consensus-wait" class="callout spaced"' + (room.participantCount ? ' hidden' : '') + '>Recibe al menos un perfil individual para publicar el resultado y trabajar con las fortalezas del equipo.</p></section>' : '');
+      '<p id="room-consensus-wait" class="callout spaced"' + (room.participantCount ? ' hidden' : '') + '>Recibe al menos un perfil individual para publicar el resultado y trabajar con las fortalezas del equipo.</p></section>' : '';
   const ballot = '<section class="panel" id="room-participant-rating" tabindex="-1"><h3>Tu calificación grupal</h3><p id="room-factor-status" role="status">' + roomFactorStatus() + '</p>' +
     '<form id="room-ballot">' + scoreTable(roomBallot.scores, true, roomFactors, true) +
-    '<div id="room-proposal-fields"' + (roomFactors.length === 10 ? ' hidden' : '') + '><h4 class="spaced">Propón hasta dos factores para el equipo</h4>' +
-    [0, 1].map(index => field('Propuesta ' + (index + 1), 'data-room-proposal="' + index + '" maxlength="70"', roomBallot.proposals[index])).join('') +
-    '</div><div class="actions">' + stepLink('resultado', 'Anterior') + button('save-room-draft', 'Guardar borrador') +
-    '<button id="room-ballot-save" class="button primary" type="submit">' + (roomFactors.length === 10 ? 'Guardar calificación grupal' : 'Guardar puntajes y propuestas') + '</button></div></form></section>';
+    '<div id="room-custom-fields">' + roomAdditionalFactors() + '</div><p id="room-ballot-error" class="inline-error" role="alert" hidden></p>' +
+    '<div class="actions">' + stepLink('resultado', 'Anterior') + button('save-room-draft', 'Guardar borrador') +
+    '<button class="button primary" type="submit">Guardar calificación grupal</button></div></form></section>';
   const sent = '<section class="panel" id="room-results-next" tabindex="-1"><h3>Resultados grupales enviados</h3><p>Ahora vinculen las fortalezas con los factores evaluados y acuerden su plan de acción.</p>' +
     '<div class="actions">' + (!isCoach ? stepLink('resultado', 'Anterior') : '') + button('continue-analysis', 'Continuar con Fortalezas de Carácter', true) + '</div></section>';
   return title + '<div class="layout"><div>' + (room.receipt ? sent : isCoach ? coachTools : ballot) +
@@ -627,9 +629,9 @@ function teamRoom() {
 function groupSendPanel() {
   const heading = '<h3>Resultado grupal y Fortalezas de Carácter</h3>';
   if (room.factors.length < 10) {
-    return heading + '<p class="score-state">Pendiente: publicar los dos factores del equipo</p>' +
-      '<p>El Coach todavía debe publicar los dos factores acordados. Después, cada participante podrá calificarlos.</p>' +
-      (isCoach ? button('go-room-factors', 'Ir a publicar los dos factores', true) : button('room-refresh', 'Comprobar si ya están publicados'));
+    return heading + '<p class="score-state">Pendiente: guardar los dos factores acordados</p>' +
+      '<p>El equipo puede definir y calificar sus dos factores directamente en la rueda grupal de los participantes.</p>' +
+      (isCoach ? '' : button('go-room-rating', 'Ir a mi calificación', true));
   }
   const progress = '<p class="score-state">' + room.readyCount + ' de ' + room.participantCount + ' evaluaciones grupales completas (10 puntajes)</p>';
   if (!isCoach && (!room.ownReady || roomDirty)) {
@@ -735,13 +737,12 @@ async function refreshRoom(full = false, keepDraft = false) {
       const table = app.querySelector('#room-ballot tbody');
       for (const row of Array.from(table.rows).slice(8)) row.remove();
       table.insertAdjacentHTML('beforeend', scoreRows(roomBallot.scores, true, roomFactors.slice(8), true, 8));
-      const proposals = app.querySelector('#room-proposal-fields');
-      if (proposals.contains(document.activeElement) && roomFactors.length === 10) {
+      const custom = app.querySelector('#room-custom-fields');
+      if (custom.contains(document.activeElement) && roomFactors.length === 10) {
         table.querySelector('[data-score="8:current"]').focus();
       }
-      proposals.hidden = roomFactors.length === 10;
+      custom.innerHTML = roomAdditionalFactors();
       app.querySelector('#room-factor-status').textContent = roomFactorStatus();
-      app.querySelector('#room-ballot-save').textContent = roomFactors.length === 10 ? 'Guardar calificación grupal' : 'Guardar puntajes y propuestas';
     }
     else if (JSON.stringify(data) === JSON.stringify(room)) return;
     const latestAnalysis = data.receipt?.version !== room.receipt?.version;
@@ -763,8 +764,6 @@ async function refreshRoom(full = false, keepDraft = false) {
       discussion.innerHTML = roomDiscussions();
       discussion.querySelector('details').open = expanded;
     }
-    const proposals = app.querySelector('#room-proposals');
-    if (proposals) proposals.innerHTML = roomProposalList();
     if (app.querySelector('#team-pool')) {
       updateCollectiveStrengths();
       const unlocked = room.receipt.finishedAt || session.archivedAt || ['mejora', 'aplicada'].every(use => room.teamCards.some(card => card.use === use));
@@ -992,35 +991,31 @@ app.addEventListener('submit', event => {
     if (!response.ok) throw new Error(data.error);
     location.assign('/?sesion=' + encodeURIComponent(data.id) + '#sala');
   }, event.submitter);
-  if (form.id === 'room-settings') perform(async () => {
-    const error = form.querySelector('#room-settings-error');
-    error.hidden = true;
-    try {
-      const extra = new FormData(form).getAll('factor').map(name => name.trim());
-      await request('/room', 'PUT', { extra });
-      await refreshRoom(true, true);
-      notify('Ya están disponibles los diez factores de la rueda grupal.');
-      app.querySelector('#room-consensus')?.focus();
-    } catch (problem) {
-      error.textContent = problem.message;
-      error.hidden = false;
-    }
-  }, event.submitter);
   if (form.id === 'room-coach-ballot') perform(async () => {
     if (!window.confirm('¿Publicar los puntajes acordados como resultado final? Se cerrará la calificación grupal y el equipo podrá continuar a Fortalezas.')) return;
     await publishRoom({ factors: roomFactors, scores: roomBallot.scores.map(row => row.current) }, event.submitter);
     saveLocal(roomDraftKey + '-consenso', null);
   }, event.submitter);
   if (form.id === 'room-ballot') perform(async () => {
+    form.querySelector('#room-ballot-error').hidden = true;
     const scores = roomBallot.scores.slice(0, 8).map(row => row.current);
-    const extra = roomBallot.scores.slice(8).map((row, index) => ({ ...row, name: roomFactors[index + 8] }));
-    const proposals = roomBallot.proposals.map(name => name.trim()).filter(Boolean);
-    await request('/room-ballot', 'PUT', { scores, extra, proposals, reflections: roomBallot.reflections });
+    const extra = roomFactors.length === 10 ?
+      roomBallot.scores.slice(8).map((row, index) => ({ ...row, name: roomFactors[index + 8] })) : roomBallot.custom;
+    try {
+      await request('/room-ballot', 'PUT', { scores, extra, proposals: [], reflections: roomBallot.reflections });
+    } catch (problem) {
+      if (problem.status === 409) await refreshRoom(true, true);
+      const error = app.querySelector('#room-ballot-error');
+      if (!error) throw problem;
+      error.textContent = problem.message;
+      error.hidden = false;
+      return;
+    }
     roomDirty = false;
     saveLocal(roomDraftKey, null);
     await refreshRoom(true);
-    notify(extra.length === 2 && room.ownReady ? 'Calificación de los diez factores guardada.' :
-      'Puntajes iniciales y propuestas guardados. La sala mostrará los dos factores acordados cuando se publiquen.');
+    notify('Calificación de los diez factores guardada. El equipo ya puede usar los factores acordados.');
+    app.querySelector('#group-send-panel')?.scrollIntoView({ block: 'nearest' });
   }, event.submitter);
   if (form.id === 'room-analysis') perform(async () => {
     const final = event.submitter?.value === 'finish';
@@ -1080,7 +1075,14 @@ app.addEventListener('input', event => {
     clearGap(index, row);
     drawWheel();
   }
-  if (input.matches('[data-room-proposal]')) { roomBallot.proposals[Number(input.dataset.roomProposal)] = input.value; roomDirty = true; }
+  if (input.matches('[data-room-extra-name]')) {
+    roomBallot.custom[Number(input.dataset.roomExtraName)].name = input.value;
+    roomDirty = true;
+  }
+  if (input.matches('[data-room-extra-score]')) {
+    roomBallot.custom[Number(input.dataset.roomExtraScore)].current = input.value === '' ? '' : input.valueAsNumber;
+    roomDirty = true;
+  }
   if (input.matches('[data-analysis-reflection]')) { analysisDraft[Number(input.dataset.analysisReflection)] = input.value; analysisDirty = true; }
   if (input.matches('[data-plan-answer]')) { planDraft[Number(input.dataset.planAnswer)] = input.value; analysisDirty = true; }
   if (input.matches('[data-room-question]')) { roomBallot.reflections[Number(input.dataset.roomQuestion)] = input.value; roomDirty = true; }
@@ -1149,22 +1151,12 @@ app.addEventListener('click', event => {
     return;
   }
   if (action === 'send-individual') { perform(saveParticipant, control); return; }
-  if (action.startsWith('room-proposal-')) {
-    const proposal = room.proposals[Number(action.slice('room-proposal-'.length))];
-    const fields = [...app.querySelectorAll('#room-settings input[name="factor"]')];
-    if (!proposal || fields.some(input => input.value === proposal.name)) return;
-    const field = fields.find(input => !input.value.trim());
-    if (!field) { notify('Borra uno de los factores del formulario para sustituirlo.', true); return; }
-    field.value = proposal.name;
-    field.focus();
-    return;
-  }
   if (action === 'enter-group') {
     if (sessionId && participant.sent) showStep('sala');
     return;
   }
-  if (action === 'go-room-factors' || action === 'go-room-rating') {
-    app.querySelector(action === 'go-room-factors' ? '#room-factor-editor' : '#room-participant-rating')?.focus();
+  if (action === 'go-room-rating') {
+    app.querySelector('#room-participant-rating')?.focus();
     return;
   }
   if (action === 'send-room') { perform(() => publishRoom(undefined, control), control); return; }
