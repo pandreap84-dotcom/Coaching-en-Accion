@@ -55,7 +55,7 @@ const roomRoster = `SELECT json_group_array(participant_key) AS roster
 const roomFactorQuery = "SELECT COALESCE((SELECT extra_factors FROM rooms WHERE session_id = ?), '[]') AS extra";
 
 function ballotComplete(ballot, extraFactors) {
-  return ballot && listOf(ballot.scores, 8, score) &&
+  return extraFactors.length === 2 && ballot && listOf(ballot.scores, 8, score) &&
     extraFactors.every(name => ballot.extra.some(row => row.name === name && score(row.current)));
 }
 
@@ -242,11 +242,13 @@ export async function api(request, db, settings = {}) {
       if (lockedBallot) return failure('Los resultados grupales ya fueron enviados. Continúen con el análisis.', 409);
       if (receipt?.finishedAt && method !== 'GET') return failure('La sesión ya se finalizó. Sus resultados están disponibles para consulta.', 409);
       if (section === 'room' && method === 'GET') {
-        const entries = await db.all('SELECT participant_key, ballot, cards FROM room_entries WHERE session_id = ?', id);
+        const [entries, roster, agreed] = await Promise.all([
+          db.all('SELECT participant_key, ballot, cards FROM room_entries WHERE session_id = ?', id),
+          db.all('SELECT response FROM participants WHERE session_id = ?', id),
+          db.all('SELECT factor, strength, use FROM room_team_cards WHERE session_id = ?', id),
+        ]);
         const ballots = entries.filter(entry => entry.ballot).map(entry => JSON.parse(entry.ballot));
         const own = entries.find(entry => entry.participant_key === participantKey);
-        const roster = await db.all('SELECT response FROM participants WHERE session_id = ?', id);
-        const agreed = await db.all('SELECT factor, strength, use FROM room_team_cards WHERE session_id = ?', id);
         const cards = entries.flatMap(entry => JSON.parse(entry.cards).filter(card => activeFactors.includes(card.factor)));
         const proposals = new Map();
         for (const ballot of ballots) {
@@ -294,7 +296,7 @@ export async function api(request, db, settings = {}) {
       }
 
       if (section === 'room-send' && method === 'POST') {
-        if (receipt) return reply({ sent: true });
+        if (receipt) return reply({ sent: true, receipt });
         const [ballotState, rosterState, factorState] = await Promise.all([
           db.first(roomBallots, id), db.first(roomRoster, id), db.first(roomFactorQuery, id),
         ]);
@@ -324,15 +326,18 @@ export async function api(request, db, settings = {}) {
           }
           summary = resultSummary(names, memberBallots);
         }
-        const payload = JSON.stringify({ factors: names, summary, responseCount: consensus ? 1 : memberBallots.length,
-          method: consensus ? 'consenso' : 'promedio' });
+        const outcome = { factors: names, summary, responseCount: consensus ? 1 : memberBallots.length,
+          method: consensus ? 'consenso' : 'promedio' };
+        const sentAt = Date.now();
         const result = await db.run(`INSERT OR IGNORE INTO room_results (session_id, sent_at, payload)
           SELECT id, ?, ? FROM sessions WHERE id = ? AND archived_at IS NULL
             AND (${roomBallots}) = ? AND (${roomRoster}) = ? AND (${roomFactorQuery}) = ?`,
-          Date.now(), payload, id, id, ballotState.ballots, id, rosterState.roster, id, factorState.extra);
-        if (Number(result.meta?.changes ?? result.changes) || await db.first('SELECT 1 FROM room_results WHERE session_id = ?', id)) {
-          return reply({ sent: true });
+          sentAt, JSON.stringify(outcome), id, id, ballotState.ballots, id, rosterState.roster, id, factorState.extra);
+        if (Number(result.meta?.changes ?? result.changes)) {
+          return reply({ sent: true, receipt: { ...outcome, sentAt, finishedAt: null, reflections: [], plan: null, version: 0 } });
         }
+        const concurrent = roomReceipt(await db.first('SELECT * FROM room_results WHERE session_id = ?', id));
+        if (concurrent) return reply({ sent: true, receipt: concurrent });
         return failure('La sala cambió mientras se enviaba. Actualiza y vuelve a intentarlo.', 409);
       }
 
