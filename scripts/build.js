@@ -42,7 +42,8 @@ export default {
         return Response.json({ error: 'No se pudo completar la solicitud.' }, { status: 500 });
       }
     }
-    const asset = assets[['/coach', '/rueda-de-equipos', '/rueda-de-equipos/'].includes(path) ? '/' : path];
+    const pageRoutes = ['/coach', '/coaching-de-equipos', '/coaching-de-equipos/', '/rueda-de-equipos', '/rueda-de-equipos/'];
+    const asset = assets[pageRoutes.includes(path) ? '/' : path];
     if (!asset) return new Response('Página no encontrada.', { status: 404 });
     const body = asset.binary ? Uint8Array.from(atob(asset.body), character => character.charCodeAt(0)) : asset.body;
     return new Response(body, {

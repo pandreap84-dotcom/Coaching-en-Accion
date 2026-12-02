@@ -37,6 +37,7 @@ const db = {
 
 const types = { '/': ['index.html', 'text/html; charset=utf-8'], '/style.css': ['style.css', 'text/css; charset=utf-8'],
   '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/consejo.webp': ['consejo.webp', 'image/webp'], '/coach': ['index.html', 'text/html; charset=utf-8'] };
+const toolRoutes = ['/coaching-de-equipos', '/coaching-de-equipos/', '/rueda-de-equipos', '/rueda-de-equipos/'];
 const { values: flags } = parseArgs({ options: { host: { type: 'string' }, port: { type: 'string' }, strictPort: { type: 'boolean' } } });
 const port = Number(flags.port || process.env.PORT || 3000);
 createServer(async (incoming, outgoing) => {
@@ -53,7 +54,7 @@ createServer(async (incoming, outgoing) => {
         pepper: process.env.COACH_PASSWORD_PEPPER,
         secureCookies: false,
       });
-    } else if (types[path] || ['/rueda-de-equipos', '/rueda-de-equipos/'].includes(path)) {
+    } else if (types[path] || toolRoutes.includes(path)) {
       const [file, type] = types[path] || types['/'];
       const body = file === 'index.html' ? await readSiteHtml() : await readFile(new URL('./public/' + file, import.meta.url));
       response = new Response(body, { headers: { 'Content-Type': type } });

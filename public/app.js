@@ -30,6 +30,7 @@ const draftKey = 'rueda-diagnostico-' + (sessionId || 'individual');
 const roomDraftKey = 'rueda-grupo-borrador-' + sessionId;
 const flow = ['registro', 'fortalezas', 'rueda', 'resultado', 'sala', 'analisis'];
 const wheelPath = '/rueda-de-equipos';
+const teamsRoute = ['/coaching-de-equipos', '/coaching-de-equipos/'].includes(location.pathname);
 const catalogRoute = location.pathname === '/' && !sessionId && !oldCoachKey &&
   location.hash !== '#equipo' && !flow.includes(location.hash.slice(1));
 const questions = [
@@ -144,8 +145,8 @@ function landing() {
     (participant.saved ? '<div class="actions">' + stepLink('resultado', 'Ver mi resultado') + joinLink() + '</div>' :
       participant.name ? '<div class="actions">' + stepLink('rueda', 'Continuar borrador') + '</div>' : '') + '</section>' +
     '<aside class="panel"><h3>Cómo funciona</h3><ol><li>Escribe tu nombre.</li><li>Elige tus cinco fortalezas principales en orden.</li><li>Califica cada área y compara tu resultado con la meta de 10.</li></ol>' +
-    (sessionId ? '<p class="muted">Tu coach recibirá tu evaluación individual para la sesión de equipo.</p>' : '<p class="muted">Si recibiste un código de tu coach, úsalo para entrar a la sesión de equipo.</p>' + joinForm()) +
-    '</aside></div>';
+    (sessionId ? '<p class="muted">Tu coach recibirá tu evaluación individual para la sesión de equipo.</p>' : '') +
+    '</aside></div>' + (!sessionId ? '<section class="panel wheel-join" id="codigo"><h2>Entrar a una sesión de equipo</h2>' + joinForm() + '</section>' : '');
 }
 
 function registration() {
@@ -328,7 +329,7 @@ function access() {
   const archived = session.archivedAt;
   return '<div class="layout"><div><section class="panel"><h2>' + html(session.name) + '</h2>' +
     (archived ? '<p class="callout">Sesión archivada. Puedes consultar sus respuestas y resultados.</p>' :
-      '<h3>Código del equipo</h3><p>Compártelo con los participantes. En la portada, deben escribirlo en <strong>Código de la sesión</strong> y pulsar <strong>Entrar con código</strong>.</p>' +
+      '<h3>Código del equipo</h3><p>Compártelo con los participantes. Dentro de <strong>Rueda de Equipos</strong>, deben escribirlo en <strong>Código de la sesión</strong> y pulsar <strong>Entrar con código</strong>.</p>' +
       '<div class="invite-code-block"><output id="invite-code">' + invitationCode() + '</output>' + button('copy-code', 'Copiar código', true) + '</div>' +
       field('Enlace directo para participantes', 'id="invite" readonly', link) +
       '<div class="actions">' + button('copy-invite', 'Copiar enlace') + '</div>') +
@@ -477,7 +478,7 @@ function invitationCode() {
 function joinForm() {
   return '<form id="join-room"><label class="field">Código de la sesión' +
     '<input name="code" required maxlength="24" placeholder="AB12-CD34-EF56-7890" autocomplete="off" autocapitalize="characters"></label>' +
-    '<button class="button" type="submit">Entrar con código</button></form>';
+    '<button class="button primary" type="submit">Entrar con código</button><p class="inline-error" role="alert" hidden></p></form>';
 }
 
 function joinLink(showDisabled = false) {
@@ -1012,7 +1013,13 @@ app.addEventListener('submit', event => {
     notify('Vínculos guardados. Puedes verlos en Fortalezas vinculadas por área.');
   }, event.submitter);
   if (form.id === 'join-room') perform(async () => {
-    await joinSession(form);
+    const error = form.querySelector('.inline-error');
+    error.hidden = true;
+    try { await joinSession(form); }
+    catch (problem) {
+      error.textContent = problem.message;
+      error.hidden = false;
+    }
   }, event.submitter);
   if (form.id === 'room-coach-ballot') perform(async () => {
     if (!window.confirm('¿Publicar los puntajes acordados como resultado final? Se cerrará la calificación grupal y el equipo podrá continuar a Fortalezas.')) return;
@@ -1509,21 +1516,6 @@ async function joinSession(form) {
   location.assign(wheelPath + '?sesion=' + encodeURIComponent(data.id) + '#sala');
 }
 
-document.querySelector('#catalog-join').addEventListener('submit', async event => {
-  event.preventDefault();
-  const form = event.currentTarget;
-  const control = form.querySelector('button[type="submit"]');
-  const error = form.querySelector('.inline-error');
-  error.hidden = true;
-  control.disabled = true;
-  try { await joinSession(form); }
-  catch (problem) {
-    error.textContent = problem.message;
-    error.hidden = false;
-    control.disabled = false;
-  }
-});
-
 async function init() {
   if (oldCoachKey) {
     try { sessionStorage.setItem(claimKey, oldCoachKey); }
@@ -1596,6 +1588,7 @@ async function init() {
       participant.strengths = participant.strengths.slice(0, strengthCount);
     }
     render();
+    if (location.hash === '#codigo') app.querySelector('#codigo')?.scrollIntoView();
   } catch (error) {
     app.setAttribute('aria-busy', 'false');
     let needsSetup = false;
@@ -1608,7 +1601,11 @@ async function init() {
     if (!coachRoute) notify(error.message, true);
   }
 }
-if (!catalogRoute) {
+if (teamsRoute) {
+  document.querySelector('#catalog').hidden = true;
+  document.querySelector('#teams-tools').hidden = false;
+  document.title = 'Coaching de equipos · Herramientas de Coaching';
+} else if (!catalogRoute) {
   document.querySelector('#catalog').hidden = true;
   document.querySelector('#workspace').hidden = false;
   document.title = coachRoute ? 'Panel del coach · Herramientas de Coaching' : 'Rueda de Equipos · Herramientas de Coaching';
@@ -1618,7 +1615,10 @@ if (!catalogRoute) {
   }
   init();
 } else {
-  window.addEventListener('hashchange', () => {
-    if (flow.includes(location.hash.slice(1))) location.replace(wheelPath + location.hash);
-  });
+  const redirectLegacyLink = () => {
+    const step = location.hash.slice(1);
+    if (step === 'codigo' || flow.includes(step)) location.replace(wheelPath + location.hash);
+  };
+  redirectLegacyLink();
+  window.addEventListener('hashchange', redirectLegacyLink);
 }

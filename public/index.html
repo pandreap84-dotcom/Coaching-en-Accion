@@ -27,7 +27,6 @@
           <p>Herramientas para tu vida, tu liderazgo y tu equipo.</p>
           <div class="cover-actions">
             <a class="button primary" href="#herramientas">Explorar herramientas</a>
-            <a class="text-action" href="#codigo">Entrar con código</a>
           </div>
         </div>
         <img src="/consejo.webp" alt="El loro, la paloma, el águila y el búho alrededor de una fogata junto al observatorio" width="1400" height="747" fetchpriority="high">
@@ -41,29 +40,28 @@
           <span class="category-icon category-lead" aria-hidden="true"></span>
           <div><h2>Coaching ejecutivo</h2><p>Liderazgo y toma de decisiones.</p></div>
         </article>
-        <article class="category">
+        <a class="category category-link" href="/coaching-de-equipos" aria-labelledby="teams-category-title">
           <span class="category-icon category-team" aria-hidden="true"></span>
           <div>
-            <h2>Coaching de equipos</h2><p>Diagnóstico y fortalezas del equipo.</p>
-            <a class="button primary" href="/rueda-de-equipos">Abrir Rueda de Equipos</a>
+            <h2 id="teams-category-title">Coaching de equipos</h2>
+            <p>Diagnóstico y fortalezas del equipo.</p>
+            <span class="category-action">Ver herramientas</span>
           </div>
-        </article>
-      </section>
-      <section class="panel catalog-entry" id="codigo">
-        <h2>Entrar a una sesión de equipo</h2>
-        <form id="catalog-join">
-          <label class="field">Código de la sesión
-            <input name="code" maxlength="24" placeholder="AB12-CD34-EF56-7890" required autocomplete="off" autocapitalize="characters">
-          </label>
-          <button class="button primary" type="submit">Entrar con código</button>
-          <p class="inline-error" role="alert" hidden></p>
-        </form>
+        </a>
       </section>
     </div>
+    <section id="teams-tools" hidden>
+      <div class="tool-heading"><h1>Coaching de equipos</h1></div>
+      <article class="panel team-tool">
+        <h2>Rueda de Equipos</h2>
+        <p>Evalúa cómo está tu equipo, identifica las fortalezas que lo ayudan y acuerda próximos pasos.</p>
+        <a class="button primary" href="/rueda-de-equipos">Abrir Rueda de Equipos</a>
+      </article>
+    </section>
     <div id="workspace" hidden>
       <section class="tool-heading">
         <div>
-          <p id="tool-category">Coaching de equipos</p>
+          <p id="tool-category"><a href="/coaching-de-equipos">Coaching de equipos</a></p>
           <h1 id="tool-title">Rueda de Equipos</h1>
         </div>
         <a id="begin-evaluation" class="button primary" href="#registro">Comenzar evaluación</a>
