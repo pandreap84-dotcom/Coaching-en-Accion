@@ -350,7 +350,7 @@ function access() {
     '<section class="panel stacked"><h3>Historial y nueva ronda</h3><p>Archivar conserva las respuestas y cierra el código. Una nueva ronda copia el nombre y las áreas del equipo, genera otro código y deja los resultados en blanco.</p>' +
     '<div class="actions">' + (!archived ? button('archive-session', 'Guardar y archivar') : '') +
     button('restart-session', 'Iniciar nueva ronda') + '</div></section>' +
-    '<details class="panel stacked session-delete"><summary>Eliminar sesión definitivamente</summary>' +
+    '<details class="panel stacked session-delete" id="session-delete"><summary>Eliminar sesión definitivamente</summary>' +
     '<p>Se borrarán el código y todos los resultados individuales y grupales de esta sesión, incluidas las fortalezas y reflexiones. El borrado es irreversible.</p>' +
     '<form id="delete-session">' +
     field('Escribe ELIMINAR para confirmar', 'name="confirmation" required maxlength="8" autocomplete="off" spellcheck="false"') +
@@ -365,7 +365,7 @@ function results() {
   const person = session.participants.find(entry => entry.id === selectedPerson);
   const mean = averages();
   if (session.expectedCount && !person) {
-    return '<section class="panel"><h2>Calificaciones recibidas</h2><p>Selecciona a una persona para consultar su calificación del equipo y su autoevaluación. El promedio oficial está en Rueda grupal.</p>' +
+    return '<section class="panel"><h2>Calificaciones recibidas</h2><p>Abre una respuesta para consultarla o eliminarla. El promedio oficial está en Rueda grupal.</p>' +
       '<div class="actions">' + button('refresh', 'Actualizar respuestas') + button('view-sala', 'Ver rueda grupal', true) + '</div>' +
       (session.participants.length ? '<ul class="participants">' + session.participants.map(entry =>
         '<li>' + button('person-' + entry.id, html(entry.name)) + '</li>').join('') + '</ul>' :
@@ -374,6 +374,7 @@ function results() {
   return '<div class="layout"><section class="panel"><h2>Resultados individuales</h2><p class="muted">' + html(session.name) + '</p>' +
     '<p>Abre una respuesta para ver cómo esa persona calificó al equipo, o elige el promedio para ver la percepción de quienes respondieron.</p>' +
     (person ? '<p class="small muted">Respuesta de ' + html(person.name) + ' · ' + receiptTime(person.submittedAt) + '</p>' : '') + '<div class="actions">' + button('refresh', 'Actualizar respuestas') +
+    (person ? button('delete-response', 'Eliminar respuesta individual') : '') +
     '</div><ul class="participants"><li>' + button('select-average', session.expectedCount ? 'Volver a la lista' : 'Promedio de las evaluaciones (' + session.participants.length + ')', !person) + '</li>' +
     session.participants.map(entry => '<li>' + button('person-' + entry.id, html(entry.name) + ' · Respuesta ' + entry.order, entry.id === selectedPerson) + '</li>').join('') +
     '</ul>' + (!mean ? '<p class="callout">Cuando los integrantes guarden sus evaluaciones, aquí podrás compararlas.</p>' :
@@ -384,8 +385,8 @@ function results() {
     (person?.selfScores ? '<h3 class="spaced">Autoevaluación personal</h3><p>Estos puntajes describen su propio aporte al equipo.</p>' +
       scoreTable(person.selfScores.map(current => ({ current, goal: 10 })), false, [...session.factors, ...person.extra.map(row => row.name)]) : '') +
     (person?.contribution ? '<h3>Aporte individual</h3><p>' + html(person.contribution) + '</p>' : '') +
-    (person ? '<div class="actions response-actions">' + (!session.archivedAt && !session.groupSent ? button('reset-response', 'Reiniciar respuesta') : '') +
-      button('delete-response', 'Eliminar respuesta') + '</div>' : '') +
+    (person && !session.archivedAt && !session.groupSent && !session.groupDeleted ?
+      '<div class="actions response-actions">' + button('reset-response', 'Reiniciar respuesta') + '</div>' : '') +
     '</section>' + wheelPanel(person ? 'Rueda de ' + html(person.name) : 'Rueda del promedio individual') + '</div>';
 }
 
@@ -522,6 +523,7 @@ function syncRoom(data, keepDraft = false) {
     .map(row => [row.name.trim().normalize('NFC').toLowerCase(), { current: row.current, goal: 10 }]));
   room = data;
   session.groupSent = Boolean(data.receipt);
+  session.groupDeleted = Boolean(data.groupDeleted);
   roomFactors = data.factors;
   roomDirty = Boolean(draft);
   if (!analysisDirty || !keepDraft || data.receipt?.finishedAt) {
@@ -726,6 +728,10 @@ function sharedProgress() {
 
 function teamRoom() {
   if (!room) return '<section class="panel"><h2>Rueda de Equipos · Grupal</h2><p class="muted">Cargando la sala…</p>' + button('room-refresh', 'Actualizar sala') + '</section>';
+  if (room.groupDeleted) return '<section class="panel"><h2 tabindex="-1">Resultado grupal eliminado</h2>' +
+    '<p>Las respuestas individuales se conservan. Para evaluar al equipo de nuevo, crea una nueva ronda.</p>' +
+    (isCoach ? '<div class="actions">' + button('view-results', 'Ver respuestas individuales') +
+      button('restart-session', 'Iniciar nueva ronda', true) + '</div>' : '') + '</section>';
   if (room.receipt && sharedStage === 'dialogo') return guidedDialogue();
   if (room.receipt && ['analisis', 'desarrollo'].includes(sharedStage)) {
     return room.receipt.dialogueAt || room.receipt.finishedAt || room.archived || session.archivedAt ? teamDevelopment() : guidedDialogue();
@@ -794,7 +800,7 @@ async function refreshRoom(full = false, keepDraft = false) {
     if (view !== 'sala' || generation !== roomRequestId) return;
     if (session.expectedCount || data.receipt) {
       const changedStage = !room || JSON.stringify(data.factors) !== JSON.stringify(roomFactors) ||
-        Boolean(data.receipt) !== Boolean(room.receipt) || data.archived !== room.archived ||
+        Boolean(data.receipt) !== Boolean(room.receipt) || data.archived !== room.archived || data.groupDeleted !== room.groupDeleted ||
         data.receipt?.dialogueAt !== room.receipt?.dialogueAt || data.receipt?.finishedAt !== room.receipt?.finishedAt;
       const changedDraft = data.receipt?.version !== room?.receipt?.version && !analysisDirty;
       if (full || changedStage || changedDraft) {
@@ -810,7 +816,7 @@ async function refreshRoom(full = false, keepDraft = false) {
       }
       return;
     }
-    if (full || !room || Boolean(data.receipt) !== Boolean(room.receipt) ||
+    if (full || !room || data.groupDeleted !== room.groupDeleted || Boolean(data.receipt) !== Boolean(room.receipt) ||
         data.receipt?.finishedAt !== room.receipt?.finishedAt) {
       syncRoom(data, keepDraft || analysisDirty);
       render();
@@ -914,7 +920,11 @@ function render() {
   const content = screens[view]();
   app.innerHTML = '<div class="coach-back"><div class="coach-nav-links"><a href="/coach">Todas las sesiones</a><a href="/coach#coach-inbox">Respuestas recibidas</a></div>' + button('coach-logout', 'Cerrar sesión') + '</div><nav class="tabs" aria-label="Etapas de la sesión">' + tabs.map(([id, label]) =>
     '<button class="tab' + (view === id ? ' active' : '') + '" type="button" data-action="view-' + id + '"' + (view === id ? ' aria-current="page"' : '') + '>' + label + '</button>').join('') +
-    '</nav>' + (session.archivedAt && ['group', 'strengths'].includes(view) ?
+    '</nav>' + (view === 'sala' && !session.individualIntake ?
+      '<div class="coach-back"><div class="coach-nav-links">' + button('open-delete-session', 'Eliminar sesión') +
+      (!session.groupDeleted && (room?.receipt || session.groupSent || session.group) ?
+        button('delete-group-result', 'Eliminar resultado grupal') : '') + '</div></div>' : '') +
+    (session.archivedAt && ['group', 'strengths'].includes(view) ?
       '<p class="callout">Sesión archivada. Los resultados se conservan para consulta.</p><fieldset class="unframed" disabled>' + content + '</fieldset>' : content);
   drawWheel();
   startRoomPolling();
@@ -1286,6 +1296,28 @@ app.addEventListener('click', event => {
     return;
   }
   if (action === 'send-room') { perform(() => publishRoom(undefined, control), control); return; }
+  if (action === 'open-delete-session') {
+    if (!isCoach || session.individualIntake) return;
+    view = 'access';
+    notify();
+    render();
+    const details = app.querySelector('#session-delete');
+    details.open = true;
+    details.querySelector('[name="confirmation"]').focus();
+    return;
+  }
+  if (action === 'delete-group-result') {
+    if (!isCoach || !window.confirm('¿Eliminar definitivamente el resultado grupal, sus fortalezas y acuerdos? Las respuestas individuales se conservarán. Si quieren evaluar de nuevo, abre una nueva ronda.')) return;
+    perform(async () => {
+      await request('/delete-group-result', 'DELETE', { confirm: 'ELIMINAR' });
+      analysisDirty = false;
+      groupDirty = false;
+      sharedStage = 'sala';
+      await refreshRoom(true);
+      notify('Resultado grupal eliminado. Las respuestas individuales siguen guardadas.');
+    }, control);
+    return;
+  }
   if (action === 'reset-response' || action === 'delete-response') {
     const reset = action === 'reset-response';
     const person = session.participants.find(row => row.id === selectedPerson);
