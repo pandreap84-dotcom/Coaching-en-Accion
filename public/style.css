@@ -200,16 +200,6 @@ body[data-screen="inicio"] #begin-evaluation { display:inline-block; }
 .development-group + .development-group {
   background: #edf3ec;
 }
-.development-picker {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: 8px;
-}
-.development-picker .field {
-  flex: 1 1 190px;
-  margin: 0;
-}
 .development-card {
   margin-top: 14px;
   padding: 14px;
@@ -236,4 +226,12 @@ body[data-screen="inicio"] #begin-evaluation { display:inline-block; }
 @media (max-width: 850px) {
   .development-layout { grid-template-columns: 1fr; }
   .development-wheel { position: static; }
+}
+
+.development-slots {
+  display: grid;
+  gap: 8px;
+}
+.development-slots .field {
+  margin-bottom: 0;
 }

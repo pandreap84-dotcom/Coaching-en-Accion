@@ -37,7 +37,7 @@ async function coachParticipants(db, sessionId) {
   const rows = await db.all('SELECT participant_key, response FROM participants WHERE session_id = ? ORDER BY rowid', sessionId);
   const participants = await Promise.all(rows.map(async (row, index) => {
     const id = await responseId(sessionId, row.participant_key);
-    const { development: _personalPlan, ...response } = JSON.parse(row.response);
+    const { development: _personalPlan, selfScores: _selfScores, ...response } = JSON.parse(row.response);
     return { ...response, scores: fixedGoals(response.scores), strengths: response.strengths.slice(0, 5), id, order: index + 1 };
   }));
   return { participants, legacyIds: new Map(rows.map((row, index) => [row.participant_key, participants[index].id])) };
@@ -89,16 +89,7 @@ function roomReceipt(row) {
   if (!row) return null;
   const analysis = JSON.parse(row.analysis);
   const result = JSON.parse(row.payload);
-  const scored = result.factors.flatMap((factor, index) => {
-    const value = result.summary[index]?.current;
-    return typeof value === 'number' ? [{ factor, value: Math.round(value * 10) / 10 }] : [];
-  });
-  const eligible = direction => {
-    const ordered = [...scored].sort((a, b) => direction * (a.value - b.value));
-    const limit = ordered[Math.min(2, ordered.length - 1)]?.value;
-    return ordered.filter(item => direction * (item.value - limit) <= 0).map(item => item.factor);
-  };
-  return { ...result, eligibleFactors: { mejora: eligible(1), aplicada: eligible(-1) }, sentAt: row.sent_at, finishedAt: row.finished_at,
+  return { ...result, sentAt: row.sent_at, finishedAt: row.finished_at,
     reflections: Array.isArray(analysis) ? analysis : (analysis.reflections || []),
     plan: analysis.plan ?? null, conclusions: analysis.conclusions ?? [], selections: analysis.selections ?? null,
     dialogueAt: analysis.dialogueAt ?? null, version: row.analysis_version };
@@ -461,30 +452,40 @@ export async function api(request, db, settings = {}) {
         if (!receipt?.dialogueAt) return failure('Concluyan el diálogo antes de guardar el diagnóstico.', 409);
         const { selections, plan, final, version } = await body();
         if (!Array.isArray(selections) || selections.length > 6 || !selections.every(item =>
-          item && ['mejora', 'aplicada'].includes(item.use) && receipt.eligibleFactors[item.use].includes(item.factor) &&
+          item && ['mejora', 'aplicada'].includes(item.use) && receipt.factors.includes(item.factor) &&
           Array.isArray(item.strengths) && item.strengths.length <= 24 && item.strengths.every(strengthIndex) &&
-          unique(item.strengths) && optionalText(item.reflection) && optionalText(item.continuation)) ||
+          unique(item.strengths) && optionalText(item.reflection) && optionalText(item.continuation) &&
+          (item.slot === undefined || (Number.isInteger(item.slot) && item.slot >= 0 && item.slot < 3))) ||
+          !unique(selections.filter(item => item.slot !== undefined).map(item => JSON.stringify([item.use, item.slot]))) ||
           !unique(selections.map(item => JSON.stringify([item.use, item.factor]))) ||
           ['mejora', 'aplicada'].some(use => selections.filter(item => item.use === use).length > 3)) {
-          return failure('Elijan hasta tres factores distintos entre los de menor puntaje y tres entre los de mayor puntaje.');
+          return failure('Elijan hasta tres factores distintos en cada bloque.');
         }
         if (!listOf(plan, 3, optionalText) ||
             typeof final !== 'boolean' || !Number.isInteger(version)) {
           return failure('Revisa las conclusiones y los acuerdos antes de guardar.');
         }
         const commitments = plan.map(value => value.trim());
-        if (final && (['mejora', 'aplicada'].some(use => !selections.some(item => item.use === use)) ||
-            selections.some(item => !item.strengths.length))) {
-          return failure('Elijan de uno a tres factores por bloque y al menos una fortaleza para cada factor.');
-        }
-        if (final && commitments.some(value => !value)) {
-          return failure('Completen la acción, quién la impulsará y cómo revisarán el avance.');
+        if (final) {
+          const blocks = [['mejora', 'Puntajes más bajos'], ['aplicada', 'Puntajes más altos']];
+          for (const [use, label] of blocks) {
+            const chosen = selections.filter(item => item.use === use);
+            if (!chosen.length) return failure('Seleccionen al menos un factor en «' + label + '».');
+            const missing = chosen.find(item => !item.strengths.length);
+            if (missing) return failure('Marquen al menos una fortaleza para «' + missing.factor + '» en «' + label + '».');
+          }
+          const missingPlan = commitments.findIndex(value => !value);
+          if (missingPlan >= 0) return failure([
+            'Escriban la acción concreta y la fortaleza que usarán.',
+            'Indiquen quién se encargará de impulsar la acción.',
+            'Indiquen cuándo y cómo revisarán el avance.',
+          ][missingPlan]);
         }
         const updated = {
           reflections: receipt.reflections,
           dialogueAt: receipt.dialogueAt,
-          selections: selections.map(({ factor, use, strengths, reflection, continuation }) => ({
-            factor, use, strengths, reflection: reflection.trim(), continuation: use === 'aplicada' ? continuation.trim() : '',
+          selections: selections.map(({ factor, use, strengths, reflection, continuation, slot }) => ({
+            factor, use, strengths, slot, reflection: reflection.trim(), continuation: use === 'aplicada' ? continuation.trim() : '',
           })),
           conclusions: receipt.conclusions,
           plan: commitments,

@@ -28,7 +28,7 @@ const soloFactors = [...initialFactors.slice(0, 6), 'Propósito', 'Positividad']
 const participantKeyName = 'rueda-participante-' + sessionId;
 const draftKey = 'rueda-diagnostico-' + (sessionId || 'individual');
 const roomDraftKey = 'rueda-grupo-borrador-' + sessionId;
-const flow = ['registro', 'fortalezas', 'rueda', 'resultado', 'sala', 'autoevaluacion', 'dialogo', 'desarrollo', 'analisis'];
+const flow = ['registro', 'fortalezas', 'rueda', 'resultado', 'sala', 'autoevaluacion', 'mi-rueda', 'dialogo', 'desarrollo', 'analisis'];
 const wheelPath = '/rueda-de-equipos';
 const teamsRoute = ['/coaching-de-equipos', '/coaching-de-equipos/'].includes(location.pathname);
 const catalogRoute = location.pathname === '/' && !sessionId && !oldCoachKey &&
@@ -255,7 +255,8 @@ function drawWheel() {
     if (lines.length > 3) labels[2] += '…';
     labels.forEach((label, row) => ctx.fillText(label, ax, ay + (row - (labels.length - 1) / 2) * 16 + 4, 112));
   }
-  const data = canvas.closest('#shared-self-wheel') ? selfDraft : view === 'sala' ? room.summary : personal ? [...personal.scores, ...(personal.extra || [])] :
+  const data = canvas.closest('#private-self-wheel') ? ownSelfRows() :
+    canvas.closest('#shared-self-wheel') ? selfDraft : view === 'sala' ? room.summary : personal ? [...personal.scores, ...(personal.extra || [])] :
     view === 'results' ? averages() : group && [...group.scores, ...extra];
   const mean = isCoach && view === 'group' ? averages() : null;
   for (const [key, values, tone, dash] of [['average', mean?.map(row => row.current), colors.average, [5, 4]],
@@ -382,8 +383,6 @@ function results() {
     (person ? '<h3 class="spaced">Fortalezas de ' + html(person.name) + '</h3>' +
       (person.strengths.length ? '<ol class="rank-list">' + person.strengths.map(index => '<li>' + strengths[index] + '</li>').join('') + '</ol>' :
         '<p class="muted">Esta evaluación aún no tiene fortalezas registradas.</p>') : '') +
-    (person?.selfScores ? '<h3 class="spaced">Autoevaluación personal</h3><p>Estos puntajes describen su propio aporte al equipo.</p>' +
-      scoreTable(person.selfScores.map(current => ({ current, goal: 10 })), false, [...session.factors, ...person.extra.map(row => row.name)]) : '') +
     (person?.contribution ? '<h3>Aporte individual</h3><p>' + html(person.contribution) + '</p>' : '') +
     (person && !session.archivedAt && !session.groupSent && !session.groupDeleted ?
       '<div class="actions response-actions">' + button('reset-response', 'Reiniciar respuesta') + '</div>' : '') +
@@ -528,7 +527,17 @@ function syncRoom(data, keepDraft = false) {
   roomDirty = Boolean(draft);
   if (!analysisDirty || !keepDraft || data.receipt?.finishedAt) {
     planDraft = data.receipt?.plan ? [...data.receipt.plan] : planQuestions.map(() => '');
-    teamDraft = { selections: structuredClone(data.receipt?.selections || []) };
+    const selections = structuredClone(data.receipt?.selections || []);
+    for (const use of ['mejora', 'aplicada']) {
+      const rows = selections.filter(row => row.use === use);
+      const used = new Set(rows.map(row => row.slot).filter(Number.isInteger));
+      for (const row of rows) {
+        if (Number.isInteger(row.slot)) continue;
+        const free = [0, 1, 2].find(slot => !used.has(slot));
+        if (free !== undefined) { row.slot = free; used.add(free); }
+      }
+    }
+    teamDraft = { selections };
     analysisVersion = data.receipt?.version || 0;
     analysisDirty = false;
   }
@@ -648,12 +657,25 @@ const teamNote = (attribute, label, value, editable, required = false) =>
   '<label class="field">' + label + '<textarea ' + attribute + ' maxlength="2000"' +
   (editable ? (required ? ' required' : '') : ' readonly') + '>' + html(value) + '</textarea></label>';
 
+function ownSelfRows() {
+  return room.selfScores.map(current => ({ current, goal: 10 }));
+}
+
+function privateSelfWheel() {
+  return '<div class="layout"><section class="panel"><h2 tabindex="-1">Mi rueda individual</h2>' +
+    '<p>Estos puntajes muestran cómo calificaste tu propio aporte al equipo.</p>' +
+    scoreTable(ownSelfRows(), false, room.factors) +
+    '<div class="actions">' + button('shared-dialogo', 'Volver al diálogo', true) + '</div></section>' +
+    '<div id="private-self-wheel">' + wheelPanel('Mi autoevaluación') + '</div></div>';
+}
+
 function guidedDialogue() {
   const editable = !session.archivedAt && !room.archived && !room.receipt.finishedAt && !room.receipt.dialogueAt;
   const ready = !session.expectedCount || (room.selfExpected > 0 && room.selfCount === room.selfExpected);
   return '<section class="panel"><h2 tabindex="-1">Conversación guiada</h2>' +
     '<ul>' + roomQuestions.map(question => '<li class="spaced">' + html(question) + '</li>').join('') + '</ul>' +
     '<form id="shared-dialogue"><div class="actions">' + button('shared-sala', 'Ver rueda grupal') +
+    (!isCoach && room.selfScores ? button('shared-mi-rueda', 'Ver mi rueda individual') : '') +
     (editable ? '<button type="submit" id="save-shared-dialogue" class="button primary"' + (ready ? '' : ' disabled') + '>Continuar a fortalezas</button>' :
       button('shared-analisis', 'Continuar a fortalezas', true)) + '</div>' +
     (editable && session.expectedCount ? '<p id="shared-progress" class="small muted spaced" role="status">' + sharedProgress() + '</p>' : '') +
@@ -668,12 +690,16 @@ function teamDevelopment() {
       .filter(row => typeof row.score === 'number')
       .sort((a, b) => direction * (a.score - b.score));
     const chosen = teamDraft.selections.filter(row => row.use === use);
-    const eligible = room.receipt.eligibleFactors?.[use] || ranked.map(row => row.factor);
-    const available = ranked.filter(row => eligible.includes(row.factor) && !chosen.some(item => item.factor === row.factor));
-    const chooser = editable && chosen.length < 3 && available.length ? '<div class="development-picker">' +
-      '<label class="field">Seleccionen un factor<select id="development-' + use + '">' +
-      available.map(row => '<option value="' + html(row.factor) + '">' + html(row.factor) + ' · ' + fmt(row.score) + '</option>').join('') +
-      '</select></label>' + button('development-add-' + use, 'Agregar factor') + '</div>' : '';
+    const chooser = editable ? '<div class="development-slots">' + [0, 1, 2].map(slot => {
+      const current = chosen.find(row => row.slot === slot)?.factor || '';
+      return '<label class="field">Factor ' + (slot + 1) +
+        '<select id="factor-' + use + '-' + slot + '" data-development-use="' + use + '" data-development-slot="' + slot + '">' +
+        '<option value="">Seleccionen un factor</option>' + ranked.map(row => {
+          const taken = chosen.some(item => item.factor === row.factor && item.slot !== slot);
+          return '<option value="' + html(row.factor) + '"' + (row.factor === current ? ' selected' : '') +
+            (taken ? ' disabled' : '') + '>' + html(row.factor) + ' · ' + fmt(row.score) + '</option>';
+        }).join('') + '</select></label>';
+    }).join('') + '</div>' : '';
     const cards = chosen.map(row => {
       const index = teamDraft.selections.indexOf(row);
       const score = ranked.find(item => item.factor === row.factor)?.score;
@@ -692,14 +718,43 @@ function teamDevelopment() {
     button('room-refresh', 'Actualizar sala') + '</div><div class="layout development-layout">' +
     '<aside class="development-wheel">' + wheelPanel('Rueda grupal') + '<div class="panel stacked">' + teamExtremes() + '</div></aside>' +
     '<section class="panel"><form id="team-development"><p>Asocien al menos una fortaleza a cada factor acordado.</p>' +
-    groups + '<h3 class="spaced">Reflexión final y plan de acción</h3>' +
+    groups + '<section id="development-summary" class="spaced">' + developmentSummary() + '</section>' +
+    '<h3 class="spaced">Reflexión final y plan de acción</h3>' +
     planQuestions.map((question, index) => teamNote('data-plan-answer="' + index + '"', question, planDraft[index], editable, true)).join('') +
     '<p class="inline-error" id="development-error" role="alert" hidden></p><div class="actions">' +
     button('shared-dialogo', 'Ver diálogo') +
     (editable ? '<button class="button" type="submit" name="intent" value="save" formnovalidate>Guardar borrador</button>' +
-      '<button class="button primary" type="submit" name="intent" value="finish">Finalizar diagnóstico</button>' : '') +
+      '<button class="button primary" type="submit" name="intent" value="finish" formnovalidate>Finalizar diagnóstico</button>' : '') +
     (room.receipt.finishedAt ? button('download-diagnosis', 'Descargar Diagnóstico en PDF', true) : '') +
     '</div></form></section></div>';
+}
+
+function developmentSummary() {
+  const rows = Object.keys(factorGroups).flatMap(use => teamDraft.selections.filter(row => row.use === use)).map(row => {
+    const score = room.summary[room.factors.indexOf(row.factor)]?.current;
+    return '<tr><td>' + (row.use === 'mejora' ? 'Para mejorar' : 'Ya aplicadas') + '</td><th scope="row">' +
+      html(row.factor) + '</th><td>' + fmt(score) + '</td><td>' +
+      (row.strengths.length ? row.strengths.map(index => html(strengths[index])).join(', ') : 'Pendiente de seleccionar') + '</td></tr>';
+  });
+  return '<h3>Resumen de factores y fortalezas</h3>' + (rows.length ?
+    '<div class="score-wrap"><table class="rating-table"><thead><tr><th scope="col">Uso</th><th scope="col">Factor</th>' +
+    '<th scope="col">Puntaje / 10</th><th scope="col">Fortalezas</th></tr></thead><tbody>' +
+    rows.join('') + '</tbody></table></div>' : '<p class="muted">Los factores elegidos aparecerán aquí.</p>');
+}
+
+function developmentIssue() {
+  for (const [use, labels] of Object.entries(factorGroups)) {
+    const chosen = teamDraft.selections.filter(row => row.use === use);
+    if (!chosen.length) return { message: 'Seleccionen al menos un factor en «' + labels.title + '».', target: '#factor-' + use + '-0' };
+    if (chosen.length > 3) return { message: 'Dejen máximo tres factores en «' + labels.title + '».', target: '#factor-' + use + '-0' };
+    const missing = chosen.find(row => !row.strengths.length);
+    if (missing) return { message: 'Seleccionen al menos una fortaleza para «' + missing.factor + '» en «' + labels.title + '».',
+      target: '[data-development-index="' + teamDraft.selections.indexOf(missing) + '"] input' };
+  }
+  const missing = planDraft.findIndex(value => !value.trim());
+  if (missing >= 0) return { message: 'Completen esta pregunta del plan de acción. ' + planQuestions[missing],
+    target: '[data-plan-answer="' + missing + '"]' };
+  return null;
 }
 
 async function downloadDiagnosis() {
@@ -732,6 +787,7 @@ function teamRoom() {
     '<p>Las respuestas individuales se conservan. Para evaluar al equipo de nuevo, crea una nueva ronda.</p>' +
     (isCoach ? '<div class="actions">' + button('view-results', 'Ver respuestas individuales') +
       button('restart-session', 'Iniciar nueva ronda', true) + '</div>' : '') + '</section>';
+  if (room.receipt && sharedStage === 'mi-rueda' && !isCoach && room.selfScores) return privateSelfWheel();
   if (room.receipt && sharedStage === 'dialogo') return guidedDialogue();
   if (room.receipt && ['analisis', 'desarrollo'].includes(sharedStage)) {
     return room.receipt.dialogueAt || room.receipt.finishedAt || room.archived || session.archivedAt ? teamDevelopment() : guidedDialogue();
@@ -902,7 +958,7 @@ function render() {
     const screens = { inicio: landing, registro: registration, fortalezas: strengthPicker, rueda: individual, resultado: individualResult, sala: teamRoom };
     view = selectedStep();
     if (view === 'sala') {
-      sharedStage = ['autoevaluacion', 'dialogo', 'desarrollo', 'analisis'].includes(location.hash.slice(1)) ?
+      sharedStage = ['autoevaluacion', 'mi-rueda', 'dialogo', 'desarrollo', 'analisis'].includes(location.hash.slice(1)) ?
         location.hash.slice(1) : 'sala';
     }
     if (view === 'rueda' && session.groupSent && participant.sent) view = 'resultado';
@@ -1056,6 +1112,15 @@ app.addEventListener('submit', event => {
     const error = form.querySelector('#development-error');
     error.hidden = true;
     const final = event.submitter?.value === 'finish';
+    const issue = final && developmentIssue();
+    if (issue) {
+      error.textContent = issue.message;
+      error.hidden = false;
+      const input = form.querySelector(issue.target);
+      input?.setAttribute('aria-describedby', 'development-error');
+      input?.focus();
+      return;
+    }
     try {
       await request('/room-analysis', 'PUT', { ...teamDraft, plan: planDraft, final, version: analysisVersion });
       analysisDirty = false;
@@ -1167,6 +1232,7 @@ app.addEventListener('input', event => {
     if (input.name === 'strength' && card) {
       teamDraft.selections[Number(card.dataset.developmentIndex)].strengths =
         Array.from(card.querySelectorAll('[name="strength"]:checked'), item => Number(item.value));
+      app.querySelector('#development-summary').innerHTML = developmentSummary();
       analysisDirty = true;
     }
     if (input.matches('[data-plan-answer]')) {
@@ -1231,6 +1297,20 @@ app.addEventListener('input', event => {
 
 app.addEventListener('change', event => {
   const input = event.target;
+  if (input.matches('[data-development-slot]')) {
+    const { developmentUse: use, developmentSlot } = input.dataset;
+    const slot = Number(developmentSlot);
+    const factor = input.value;
+    const previous = teamDraft.selections.findIndex(row => row.use === use && row.slot === slot);
+    if (factor && teamDraft.selections.some(row => row.use === use && row.slot !== slot && row.factor === factor)) return;
+    if (previous >= 0 && teamDraft.selections[previous].factor === factor) return;
+    if (previous >= 0) teamDraft.selections.splice(previous, 1);
+    if (factor) teamDraft.selections.push({ use, slot, factor, strengths: [], reflection: '', continuation: '' });
+    analysisDirty = true;
+    render();
+    app.querySelector('#factor-' + use + '-' + slot)?.focus({ preventScroll: true });
+    return;
+  }
   if (input.matches('[data-priority]')) {
     const index = Number(input.dataset.priority);
     if (input.checked && group.priorities.length === 2) {
@@ -1255,16 +1335,6 @@ app.addEventListener('click', event => {
   const control = event.target.closest('[data-action]');
   if (!control) return;
   const action = control.dataset.action;
-  if (action.startsWith('development-add-')) {
-    const use = action.slice('development-add-'.length);
-    const factor = app.querySelector('#development-' + use)?.value;
-    if (!factor || teamDraft.selections.filter(row => row.use === use).length >= 3) return;
-    teamDraft.selections.push({ use, factor, strengths: [], reflection: '', continuation: '' });
-    analysisDirty = true;
-    render();
-    app.querySelector('[data-development-index="' + (teamDraft.selections.length - 1) + '"] h4')?.focus();
-    return;
-  }
   if (action.startsWith('development-remove-')) {
     teamDraft.selections.splice(Number(action.slice('development-remove-'.length)), 1);
     analysisDirty = true;
