@@ -120,11 +120,11 @@ function selectedStep() {
   const step = requested === 'fortalezas' ? 'rueda' : requested;
   if (!flow.includes(step)) return 'inicio';
   if (step === 'registro') return session.groupSent && participant.sent ? 'resultado' : step;
-  const teamStep = ['sala', 'desarrollo', 'analisis'].includes(step);
+  const teamStep = ['sala', 'autoevaluacion', 'dialogo', 'desarrollo', 'analisis'].includes(step);
   if (teamStep && !sessionId) return 'inicio';
   if (!participant.name.trim()) return 'registro';
-  if (session.expectedCount) return 'sala';
-  if (['resultado', 'sala', 'desarrollo', 'analisis'].includes(step) && !participant.saved) return 'rueda';
+  if (session.expectedCount || (session.groupDeleted && teamStep)) return 'sala';
+  if ((step === 'resultado' || teamStep) && !participant.saved) return 'rueda';
   if (teamStep) return participant.sent ? 'sala' : 'resultado';
   return step;
 }
@@ -319,7 +319,9 @@ function access() {
       '<div class="invite-code-block"><output id="invite-code">' + invitationCode() + '</output>' + button('copy-code', 'Copiar código', true) + '</div>' +
       field('Enlace directo para participantes', 'id="invite" readonly', link) +
       '<div class="actions">' + button('copy-invite', 'Copiar enlace') + '</div>') +
-    '<div class="actions">' + button('view-sala', 'Abrir sala grupal') + '</div></section>' +
+    '<div class="actions">' + button('view-sala', 'Abrir sala grupal') +
+    (session.groupSent || session.group ? button('delete-group-result', 'Eliminar resultado grupal') : '') +
+    '</div></section>' +
     '<section class="panel stacked"><h3>Historial y nueva ronda</h3><p>Archivar conserva las respuestas y cierra el código. Una nueva ronda copia el nombre y las áreas del equipo, genera otro código y deja los resultados en blanco.</p>' +
     '<div class="actions">' + (!archived ? button('archive-session', 'Guardar y archivar') : '') +
     button('restart-session', 'Iniciar nueva ronda') + '</div></section>' +
@@ -493,6 +495,7 @@ function syncRoom(data, keepDraft = false) {
     .map(row => [row.name.trim().normalize('NFC').toLowerCase(), { current: row.current, goal: 10 }]));
   room = data;
   session.groupSent = Boolean(data.receipt);
+  session.groupDeleted = Boolean(data.groupDeleted);
   roomFactors = data.factors;
   roomDirty = Boolean(draft);
   if (!analysisDirty || !keepDraft || data.receipt?.finishedAt) {
@@ -531,27 +534,28 @@ function roomSummary() {
 }
 
 function roomDiscussions() {
-  return '<details><summary>Aportes a la conversación</summary>' + roomQuestions.map((question, index) =>
-    '<h4 class="spaced">' + question + '</h4>' +
-    (room.discussions[index].length ? '<ul>' + room.discussions[index].map(answer => '<li>' + html(answer) + '</li>').join('') + '</ul>' :
-      '<p class="small muted">Sin aportes todavía.</p>')).join('') + '</details>';
+  const prompts = roomQuestions.map((question, index) => {
+    const answers = room.discussions?.[index] || [];
+    return '<h4 class="spaced">' + question + '</h4>' +
+      (answers.length ? '<ul>' + answers.map(answer => '<li>' + html(answer) + '</li>').join('') + '</ul>' :
+        '<p class="small muted">Sin aportes todavía.</p>');
+  });
+  return '<details><summary>Aportes a la conversación</summary>' + prompts.join('') + '</details>';
 }
 
-function roomFactorStatus() {
-  return roomFactors.length === 10 ?
-    'Califica cómo ves al equipo en los diez factores, incluidos los dos que acordaron. Usa una escala de 1 a 10 y pulsa «Guardar calificación grupal».' :
-    'Conversen sobre cómo está el equipo y acuerden dos factores adicionales. Una persona escribe los nombres, califica los diez factores y guarda. Los demás verán los mismos nombres y podrán guardar sus propios puntajes.';
+function agreedFactorsForm() {
+  const fields = factorDraft.map((value, index) => field('Factor ' + (index + 9),
+    'name="name" data-shared-factor="' + index + '" maxlength="70" required', value)).join('');
+  return '<section class="panel"><h3>Acuerden los dos factores adicionales</h3>' +
+    '<p>Revisen los ocho factores y escriban dos nombres distintos. Al guardar aparecerán los diez factores para calificar.</p>' +
+    '<ul>' + room.factors.map(name => '<li>' + html(name) + '</li>').join('') + '</ul>' +
+    (room.archived || session.archivedAt ? '<p>La sesión fue archivada antes de acordar los factores.</p>' :
+      '<form id="shared-factors">' + fields + '<p id="factor-error" class="inline-error" role="alert" hidden></p>' +
+      '<button type="submit" class="button primary">Guardar factores y continuar</button></form>') + '</section>';
 }
 
-function roomAdditionalFactors() {
-  if (roomFactors.length === 10) return '';
-  return '<h4 class="spaced">Dos factores acordados por el equipo</h4>' +
-    roomBallot.custom.map((row, index) => '<div class="extra-row">' +
-      '<label class="field name">Factor ' + (index + 9) + '<input data-room-extra-name="' + index +
-      '" maxlength="70" required value="' + html(row.name) + '"></label>' +
-      '<label class="field">Actual<input type="number" min="1" max="10" step="1" inputmode="numeric" required data-room-extra-score="' + index +
-      '" aria-label="Puntaje del factor ' + (index + 9) + '" value="' + html(row.current) + '"></label>' +
-      '<div class="field">Meta<span class="fixed-goal">10</span></div></div>').join('');
+function groupDeletionButton() {
+  return isCoach && (room.receipt || session.group) ? button('delete-group-result', 'Eliminar resultado grupal') : '';
 }
 
 function showSharedStage(stage) {
@@ -569,17 +573,7 @@ function sharedRoom() {
   const archived = room.archived || session.archivedAt;
   if (!room.receipt) {
     const progress = '<p class="score-state" id="shared-progress" role="status">' + sharedProgress() + '</p>';
-    if (room.factors.length < 10) {
-      const fields = factorDraft.map((value, index) => field('Factor ' + (index + 9),
-        'name="name" data-shared-factor="' + index + '" maxlength="70" required', value)).join('');
-      return title + '<section class="panel">' + steps + '<h3>1. Acuerden los dos factores adicionales</h3>' +
-        '<p>Revisen los ocho factores. Acuerden dos más. Una persona los escribe y pulsa «Guardar factores» para compartirlos.</p>' +
-        '<ul>' + room.factors.map(name => '<li>' + html(name) + '</li>').join('') + '</ul>' +
-        (archived ? '<p>La sesión fue archivada antes de acordar los factores.</p>' :
-          isCoach ? '<p>El equipo puede guardar los nombres desde su enlace de participación.</p>' :
-          '<form id="shared-factors">' + fields + '<button type="submit" class="button primary">Guardar factores</button></form>') +
-        '</section>';
-    }
+    if (room.factors.length < 10) return title + agreedFactorsForm();
     const rating = !isCoach && !room.ownReady && !archived ?
       '<p>Califica en silencio cómo ves a tu equipo hoy, del 1 (muy insatisfecho) al 10 (totalmente satisfecho).</p>' +
       '<form id="shared-rating">' + scoreTable(roomBallot.scores, true, room.factors, true) +
@@ -588,8 +582,9 @@ function sharedRoom() {
       '<p>' + (archived ? 'La sesión fue archivada antes de completar las calificaciones.' : isCoach ?
         'Cuando llegue la última calificación, aquí aparecerá una sola rueda con el promedio de cada factor.' :
         'Tu calificación ya se guardó. Cuando todos respondan, aquí verás el promedio del equipo.') + '</p>';
-    return title + '<section class="panel">' + steps + '<h3>2. Califiquen cómo está el equipo</h3>' +
-      progress + rating + '</section>';
+    return title + '<section class="panel">' + steps + '<h3 tabindex="-1" id="room-rating-heading">2. Califiquen cómo está el equipo</h3>' +
+      progress + (isCoach ? '<ul>' + room.factors.map(name => '<li>' + html(name) + '</li>').join('') + '</ul>' : '') +
+      rating + '</section>';
   }
   if (sharedStage === 'autoevaluacion' && !isCoach) {
     selfDraft ||= room.factors.map((_, index) => ({ current: room.selfScores?.[index] ?? '', goal: 10 }));
@@ -598,17 +593,18 @@ function sharedRoom() {
       '<p>Si quieres, califica tu aporte en cada factor, del 1 (muy bajo) al 10 (excelente). Por ejemplo, en Comunicación piensa en cómo escuchas y compartes tus ideas.</p>' +
       '<form id="shared-self">' + scoreTable(selfDraft, !readonly, room.factors) +
       '<div class="actions">' + button('shared-sala', 'Anterior') +
-      (readonly ? button('shared-dialogo', 'Ver diálogo', true) :
-        '<button type="submit" class="button primary">Guardar mi autoevaluación</button>') + '</div></form></section>' +
+      (readonly ? button('shared-dialogo', 'Continuar al diálogo', true) :
+        '<button type="submit" class="button primary">Guardar mi autoevaluación</button>' +
+        button('shared-dialogo', 'Continuar al diálogo sin autoevaluarme')) + '</div></form></section>' +
       '<div id="shared-self-wheel">' + wheelPanel('Mi rueda de autoevaluación') + '</div></div>';
   }
   return title + '<div class="layout"><section class="panel">' + steps + '<h3>Promedio de la calificación del equipo</h3>' +
     '<p>Revisen con el coach el promedio de las ' + room.receipt.responseCount +
     ' calificaciones antes de continuar.</p>' +
     scoreTable(room.summary, false, room.factors) + '<div class="actions">' +
-    (!isCoach && (!archived || room.selfScores) ? button('shared-autoevaluacion', room.selfScores ? 'Ver mi autoevaluación' : 'Continuar a mi autoevaluación', true) : '') +
-    button('shared-dialogo', 'Ir al diálogo del equipo', !room.receipt.dialogueAt) +
-    (room.receipt.dialogueAt ? button('shared-analisis', 'Ver fortalezas y acuerdos') : '') +
+    (!isCoach && (!archived || room.selfScores) ? button('shared-autoevaluacion', room.selfScores ? 'Ver mi autoevaluación' : 'Hacer mi autoevaluación') : '') +
+    button('shared-dialogo', 'Continuar al diálogo del equipo', !room.receipt.dialogueAt) +
+    (room.receipt.dialogueAt ? button('shared-analisis', 'Ver fortalezas y acuerdos') : '') + groupDeletionButton() +
     '</div></section>' + wheelPanel('Rueda grupal consolidada') + '</div>';
 }
 
@@ -681,7 +677,7 @@ function teamDevelopment() {
     button('shared-dialogo', 'Ver diálogo') +
     (editable ? '<button class="button" type="submit" name="intent" value="save" formnovalidate>Guardar borrador</button>' +
       '<button class="button primary" type="submit" name="intent" value="finish">Finalizar diagnóstico</button>' : '') +
-    (room.receipt.finishedAt ? button('download-diagnosis', 'Descargar Diagnóstico en PDF', true) : '') +
+    (room.receipt.finishedAt ? button('download-diagnosis', 'Descargar Diagnóstico en PDF', true) : '') + groupDeletionButton() +
     '</div></form></section></div>';
 }
 
@@ -711,6 +707,10 @@ function sharedProgress() {
 
 function teamRoom() {
   if (!room) return '<section class="panel"><h2>Rueda de Equipos · Grupal</h2><p class="muted">Cargando la sala…</p>' + button('room-refresh', 'Actualizar sala') + '</section>';
+  if (room.groupDeleted) return '<section class="panel"><h2 tabindex="-1">Resultado grupal eliminado</h2>' +
+    '<p>Las respuestas individuales siguen guardadas. Para volver a evaluar al equipo, se necesita una nueva ronda.</p>' +
+    (isCoach ? '<div class="actions">' + button('view-results', 'Ver respuestas individuales') +
+      button('restart-session', 'Iniciar nueva ronda', true) + '</div>' : '') + '</section>';
   if (room.receipt && sharedStage === 'dialogo') return guidedDialogue();
   if (room.receipt && ['analisis', 'desarrollo'].includes(sharedStage)) {
     return room.receipt.dialogueAt || room.receipt.finishedAt || room.archived ? teamDevelopment() : guidedDialogue();
@@ -718,19 +718,20 @@ function teamRoom() {
   if (session.expectedCount) return sharedRoom();
   const title = '<div class="room-title"><h2 tabindex="-1">Rueda de Equipos · Grupal · ' + html(session.name) +
     '</h2>' + button('room-refresh', 'Actualizar sala') + '</div>';
+  if (room.factors.length < 10) return title + agreedFactorsForm();
   const coachTools = roomFactors.length === 10 && !session.archivedAt ? '<section class="panel" id="room-consensus" tabindex="-1">' +
-      '<h3>Calificar por consenso</h3><p>Si el equipo prefiere acordar una calificación en conjunto, conversen hasta elegir un puntaje por factor. Como coach, registra los diez puntajes y pulsa «Publicar resultado grupal».</p>' +
+      '<h3 tabindex="-1" id="room-rating-heading">Calificar por consenso</h3><p>Si el equipo prefiere acordar una calificación en conjunto, conversen hasta elegir un puntaje por factor. Como coach, registra los diez puntajes y pulsa «Publicar resultado grupal».</p>' +
       '<form id="room-coach-ballot">' + scoreTable(roomBallot.scores, true, roomFactors, true) +
       '<div class="actions">' + button('save-room-draft', 'Guardar borrador') +
       '<button type="submit" class="button primary"' + (room.participantCount ? '' : ' disabled') + '>Publicar resultado grupal</button></div></form>' +
       '<p id="room-consensus-wait" class="callout spaced"' + (room.participantCount ? ' hidden' : '') + '>Recibe al menos un perfil individual para publicar el resultado y trabajar con las fortalezas del equipo.</p></section>' : '';
-  const ballot = '<section class="panel" id="room-participant-rating" tabindex="-1"><h3>Tu calificación grupal</h3><p id="room-factor-status" role="status">' + roomFactorStatus() + '</p>' +
+  const ballot = '<section class="panel" id="room-participant-rating" tabindex="-1"><h3 tabindex="-1" id="room-rating-heading">Tu calificación grupal</h3><p>Califica cómo ves al equipo en los diez factores, del 1 al 10.</p>' +
     '<form id="room-ballot">' + scoreTable(roomBallot.scores, true, roomFactors, true) +
-    '<div id="room-custom-fields">' + roomAdditionalFactors() + '</div><p id="room-ballot-error" class="inline-error" role="alert" hidden></p>' +
+    '<p id="room-ballot-error" class="inline-error" role="alert" hidden></p>' +
     '<div class="actions">' + stepLink('resultado', 'Anterior') + button('save-room-draft', 'Guardar borrador') +
     '<button class="button primary" type="submit">Guardar calificación grupal</button></div></form></section>';
   const sent = '<section class="panel" id="room-results-next" tabindex="-1"><h3>Resultados grupales enviados</h3><p>Revisen juntos qué áreas obtuvieron los puntajes más bajos y más altos. Conversen sobre los resultados y acuerden los próximos pasos.</p>' +
-    '<div class="actions">' + (!isCoach ? stepLink('resultado', 'Anterior') : '') + button('shared-dialogo', 'Ir al diálogo del equipo', true) + '</div></section>';
+    '<div class="actions">' + (!isCoach ? stepLink('resultado', 'Anterior') : '') + button('shared-dialogo', 'Continuar al diálogo del equipo', true) + groupDeletionButton() + '</div></section>';
   return title + '<div class="layout"><div>' + (room.receipt ? sent : isCoach ? coachTools : ballot) +
     (!room.receipt && !session.archivedAt ? '<section class="panel stacked" id="group-send-panel">' + groupSendPanel() + '</section>' : '') +
     '</div><div>' + wheelPanel(room.receipt ? 'Rueda grupal enviada' : 'Rueda grupal en vivo') +
@@ -740,11 +741,6 @@ function teamRoom() {
 
 function groupSendPanel() {
   const heading = '<h3>Resultado grupal y Fortalezas de Carácter</h3>';
-  if (room.factors.length < 10) {
-    return heading + '<p class="score-state">Pendiente: guardar los dos factores acordados</p>' +
-      '<p>Cuando una persona del equipo escriba los dos factores acordados y guarde sus diez puntajes, los demás podrán calificar las mismas áreas.</p>' +
-      (isCoach ? '' : button('go-room-rating', 'Ir a mi calificación', true));
-  }
   const progress = '<p class="score-state">' + room.readyCount + ' de ' + room.participantCount + ' evaluaciones grupales completas (10 puntajes)</p>';
   if (!isCoach && (!room.ownReady || roomDirty)) {
     return heading + progress + '<p>Completa y guarda los diez puntajes de tu calificación grupal.</p>' +
@@ -779,7 +775,7 @@ async function refreshRoom(full = false, keepDraft = false) {
     if (view !== 'sala' || generation !== roomRequestId) return;
     if (session.expectedCount || data.receipt) {
       const phaseChanged = !room || JSON.stringify(data.factors) !== JSON.stringify(roomFactors) ||
-        Boolean(data.receipt) !== Boolean(room.receipt) || data.archived !== room.archived ||
+        Boolean(data.receipt) !== Boolean(room.receipt) || data.archived !== room.archived || data.groupDeleted !== room.groupDeleted ||
         data.receipt?.dialogueAt !== room.receipt?.dialogueAt || data.receipt?.finishedAt !== room.receipt?.finishedAt;
       const newerSavedDraft = data.receipt?.version !== room?.receipt?.version && !analysisDirty;
       if (full || phaseChanged || newerSavedDraft) {
@@ -799,24 +795,12 @@ async function refreshRoom(full = false, keepDraft = false) {
       render();
       return;
     }
-    if (JSON.stringify(data.factors) !== JSON.stringify(roomFactors)) {
-      if (isCoach) {
-        syncRoom(data);
-        render();
-        return;
-      }
+    if (JSON.stringify(data.factors) !== JSON.stringify(roomFactors) || data.groupDeleted !== room.groupDeleted) {
       syncRoom(data, true);
-      const table = app.querySelector('#room-ballot tbody');
-      for (const row of Array.from(table.rows).slice(8)) row.remove();
-      table.insertAdjacentHTML('beforeend', scoreRows(roomBallot.scores, true, roomFactors.slice(8), true, 8));
-      const custom = app.querySelector('#room-custom-fields');
-      if (custom.contains(document.activeElement) && roomFactors.length === 10) {
-        table.querySelector('[data-score="8:current"]').focus();
-      }
-      custom.innerHTML = roomAdditionalFactors();
-      app.querySelector('#room-factor-status').textContent = roomFactorStatus();
+      render();
+      return;
     }
-    else if (JSON.stringify(data) === JSON.stringify(room)) return;
+    if (JSON.stringify(data) === JSON.stringify(room)) return;
     room = data;
     const consensus = app.querySelector('#room-coach-ballot button[type="submit"]');
     if (consensus && !busy) {
@@ -860,11 +844,8 @@ async function publishRoom(payload, control) {
   const label = control.textContent;
   control.textContent = 'Enviando resultados…';
   try {
-    const { receipt } = await request('/room-send', 'POST', payload);
-    ++roomRequestId;
-    roomLoading = 0;
-    syncRoom({ ...room, receipt, factors: receipt.factors, summary: receipt.summary, responseCount: receipt.responseCount });
-    render();
+    await request('/room-send', 'POST', payload);
+    await refreshRoom(true);
     app.querySelector('#room-results-next')?.focus();
     notify('Resultados grupales enviados al Coach. Continúen con Fortalezas de Carácter.');
   } finally {
@@ -1040,13 +1021,27 @@ app.addEventListener('submit', event => {
     }
   }, event.submitter);
   if (form.id === 'shared-factors') perform(async () => {
+    const error = form.querySelector('#factor-error');
+    error.hidden = true;
     try {
-      await request('/room-factors', 'PUT', { names: factorDraft });
+      const names = new FormData(form).getAll('name').map(name => name.trim());
+      await request('/room-factors', 'PUT', { names });
       await refreshRoom(true);
-      notify('Factores guardados. Todos ya pueden calificar los diez factores.');
+      app.querySelector('#room-rating-heading')?.focus();
+      notify('Se guardaron los dos factores. La rueda ya tiene diez factores para calificar.');
     } catch (problem) {
-      if (problem.status === 409) await refreshRoom(true);
-      throw problem;
+      if (problem.status === 409) {
+        await refreshRoom(true);
+        if (room.factors.length === 10) {
+          app.querySelector('#room-rating-heading')?.focus();
+          notify('El equipo ya guardó los factores. Revisa los diez nombres para continuar.');
+          return;
+        }
+      }
+      const inline = app.querySelector('#factor-error');
+      if (!inline) throw problem;
+      inline.textContent = problem.message;
+      inline.hidden = false;
     }
   }, event.submitter);
   if (form.id === 'shared-rating') perform(async () => {
@@ -1058,6 +1053,7 @@ app.addEventListener('submit', event => {
     participant.sent = true;
     saveDraft();
     await refreshRoom(true);
+    if (room.receipt) app.querySelector('[data-action="shared-dialogo"]')?.focus();
     notify(room.receipt ? 'Se guardó la última calificación y se calculó el promedio del equipo.' : 'Tu calificación se guardó y el coach ya puede consultarla.');
   }, event.submitter);
   if (form.id === 'shared-self') perform(async () => {
@@ -1068,7 +1064,13 @@ app.addEventListener('submit', event => {
     notify('Tu autoevaluación se guardó.');
   }, event.submitter);
   if (form.id === 'shared-dialogue') perform(async () => {
-    await request('/room-dialogue', 'PUT', { reflections: analysisDraft, version: analysisVersion });
+    try {
+      await request('/room-dialogue', 'PUT', { reflections: analysisDraft, version: analysisVersion });
+    } catch (problem) {
+      if (problem.status !== 409) throw problem;
+      await refreshRoom(true);
+      if (!room.receipt?.dialogueAt && !room.receipt?.finishedAt) throw problem;
+    }
     analysisDirty = false;
     await refreshRoom(true);
     showSharedStage('analisis');
@@ -1082,8 +1084,7 @@ app.addEventListener('submit', event => {
   if (form.id === 'room-ballot') perform(async () => {
     form.querySelector('#room-ballot-error').hidden = true;
     const scores = roomBallot.scores.slice(0, 8).map(row => row.current);
-    const extra = roomFactors.length === 10 ?
-      roomBallot.scores.slice(8).map((row, index) => ({ ...row, name: roomFactors[index + 8] })) : roomBallot.custom;
+    const extra = roomBallot.scores.slice(8).map((row, index) => ({ ...row, name: roomFactors[index + 8] }));
     try {
       await request('/room-ballot', 'PUT', { scores, extra, proposals: [], reflections: roomBallot.reflections });
     } catch (problem) {
@@ -1275,6 +1276,20 @@ app.addEventListener('click', event => {
     return;
   }
   if (action === 'send-room') { perform(() => publishRoom(undefined, control), control); return; }
+  if (action === 'delete-group-result') {
+    if (!isCoach || !window.confirm('¿Eliminar definitivamente el resultado grupal, sus fortalezas y acuerdos? Las respuestas individuales se conservarán. Para evaluar de nuevo, crea una nueva ronda.')) return;
+    perform(async () => {
+      await request('/delete-group-result', 'DELETE', { confirm: 'ELIMINAR' });
+      analysisDirty = false;
+      groupDirty = false;
+      room = null;
+      sharedStage = 'sala';
+      if (view === 'sala') await refreshRoom(true);
+      else await refresh();
+      notify('Resultado grupal eliminado. Las respuestas individuales siguen guardadas.');
+    }, control);
+    return;
+  }
   if (action === 'reset-response' || action === 'delete-response') {
     const reset = action === 'reset-response';
     const person = session.participants.find(row => row.id === selectedPerson);

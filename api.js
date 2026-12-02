@@ -69,7 +69,7 @@ const saveUnifiedResult = `INSERT OR IGNORE INTO room_results (session_id, sent_
       GROUP BY f.key ORDER BY f.key
     ))),
     'responseCount', s.expected_count, 'method', 'promedio')
-  FROM sessions s WHERE s.id = ? AND s.archived_at IS NULL
+  FROM sessions s WHERE s.id = ? AND s.archived_at IS NULL AND s.group_deleted_at IS NULL
     AND (SELECT COUNT(*) FROM participants WHERE session_id = s.id) = s.expected_count`;
 
 function roomReceipt(row) {
@@ -107,7 +107,7 @@ export async function api(request, db, settings = {}) {
   try {
     if (path === '/api/coach-auth') return await coachAuth(request, db, settings, body);
     const coachRequest = ['/api/coach', '/api/inbox', '/api/group-inbox', '/api/sessions'].includes(path) ||
-      request.headers.get('X-Coach-Mode') === '1' || /\/(?:group|claim|archive|restart|response-admin|delete-session)$/.test(path);
+      request.headers.get('X-Coach-Mode') === '1' || /\/(?:group|claim|archive|restart|response-admin|delete-group-result|delete-session)$/.test(path);
     const origin = request.headers.get('Origin');
     if (coachRequest && method !== 'GET' && origin && origin !== url.origin) {
       return failure('Solicitud del coach no válida.', 403);
@@ -167,7 +167,7 @@ export async function api(request, db, settings = {}) {
       return reply({ id }, 201);
     }
 
-    const match = path.match(/^\/api\/sessions\/([a-f0-9]{32})(?:\/(participant|group|claim|room|room-ballot|room-factors|room-self|room-dialogue|room-send|room-analysis|archive|restart|response-admin|delete-session))?$/);
+    const match = path.match(/^\/api\/sessions\/([a-f0-9]{32})(?:\/(participant|group|claim|room|room-ballot|room-factors|room-self|room-dialogue|room-send|room-analysis|archive|restart|response-admin|delete-group-result|delete-session))?$/);
     if (!match) return failure('La dirección solicitada no existe.', 404);
     const [, id, section] = match;
     const session = await db.first('SELECT * FROM sessions WHERE id = ?', id);
@@ -178,15 +178,29 @@ export async function api(request, db, settings = {}) {
       await db.run('UPDATE sessions SET coach_owned = 1 WHERE id = ?', id);
       return reply({ saved: true });
     }
-    const coachMode = request.headers.get('X-Coach-Mode') === '1' || ['group', 'archive', 'restart', 'response-admin', 'delete-session'].includes(section);
+    const coachMode = request.headers.get('X-Coach-Mode') === '1' || ['group', 'archive', 'restart', 'response-admin', 'delete-group-result', 'delete-session'].includes(section);
     if (coachMode && !owner) return denyCoach();
     if (coachMode && !session.coach_owned) return failure('Abre el enlace original de coach para incorporar esta sesión a tu panel.', 403);
-    if (id === individualIntake && (section?.startsWith('room') || ['group', 'archive', 'restart', 'delete-session'].includes(section))) {
+    if (id === individualIntake && (section?.startsWith('room') || ['group', 'archive', 'restart', 'delete-group-result', 'delete-session'].includes(section))) {
       return failure('Esta invitación es para una evaluación individual.', 404);
     }
     if (method === 'POST' && section === 'archive') {
       await db.run('UPDATE sessions SET archived_at = COALESCE(archived_at, ?) WHERE id = ?', Date.now(), id);
       return reply({ saved: true });
+    }
+    if (method === 'DELETE' && section === 'delete-group-result') {
+      const confirmation = await body();
+      if (confirmation?.confirm !== 'ELIMINAR') return failure('Confirma la eliminación del diagnóstico grupal.');
+      const [marked] = await db.batch([
+        [`UPDATE sessions SET group_deleted_at = ?, group_result = NULL
+          WHERE id = ? AND group_deleted_at IS NULL AND (group_result IS NOT NULL OR
+            EXISTS (SELECT 1 FROM room_results WHERE session_id = sessions.id))`, Date.now(), id],
+        ['DELETE FROM room_entries WHERE session_id = ? AND EXISTS (SELECT 1 FROM sessions WHERE id = ? AND group_deleted_at IS NOT NULL)', id, id],
+        ['DELETE FROM room_team_cards WHERE session_id = ? AND EXISTS (SELECT 1 FROM sessions WHERE id = ? AND group_deleted_at IS NOT NULL)', id, id],
+        ['DELETE FROM room_results WHERE session_id = ? AND EXISTS (SELECT 1 FROM sessions WHERE id = ? AND group_deleted_at IS NOT NULL)', id, id],
+      ]);
+      return session.group_deleted_at || Number(marked.meta?.changes ?? marked.changes) ? reply({ deleted: true }) :
+        failure('Esta sesión no tiene un resultado grupal para eliminar.', 404);
     }
     if (method === 'DELETE' && section === 'delete-session') {
       const confirmation = await body();
@@ -252,6 +266,10 @@ export async function api(request, db, settings = {}) {
     const expectedCount = session.expected_count;
     const unified = Boolean(expectedCount);
 
+    if (session.group_deleted_at && method !== 'GET' && (section?.startsWith('room') || ['group', 'participant'].includes(section))) {
+      return failure('El coach eliminó el resultado grupal. Pide el código de una nueva ronda para volver a evaluar.', 410);
+    }
+
     if (section?.startsWith('room')) {
       const personal = !coachMode && keyPattern.test(participantKey) ? await db.first(
         'SELECT response FROM participants WHERE session_id = ? AND participant_key = ?', id, participantKey) : null;
@@ -267,18 +285,19 @@ export async function api(request, db, settings = {}) {
       if (unified && ['room-ballot', 'room-send'].includes(section)) {
         return failure('El promedio se guarda automáticamente al recibir todas las calificaciones.', 409);
       }
-      if (unified && section === 'room-factors' && method === 'PUT' && !coachMode) {
+      if (section === 'room-factors' && method === 'PUT') {
         const { names } = await body();
         if (!validNames(names, factors) || names.length !== 2) {
           return failure('Escribe dos factores distintos que no repitan los ocho iniciales.');
         }
         const agreed = JSON.stringify(names.map(name => name.trim()));
         await db.run(`INSERT INTO rooms (session_id, extra_factors)
-          SELECT id, ? FROM sessions WHERE id = ? AND archived_at IS NULL
+          SELECT id, ? FROM sessions WHERE id = ? AND archived_at IS NULL AND group_deleted_at IS NULL
             AND NOT EXISTS (SELECT 1 FROM room_results WHERE session_id = sessions.id)
-          ON CONFLICT(session_id) DO NOTHING`, agreed, id);
+          ON CONFLICT(session_id) DO UPDATE SET extra_factors = excluded.extra_factors
+          WHERE rooms.extra_factors = '[]'`, agreed, id);
         const current = await db.first(roomFactorQuery, id);
-        return current.extra === agreed ? reply({ saved: true }) :
+        return current.extra === agreed ? reply({ saved: true, factors: [...factors, ...JSON.parse(current.extra)] }) :
           failure('Otro integrante ya guardó los factores. Revisa los nombres de la rueda compartida.', 409);
       }
       if (unified && section === 'room-self' && method === 'PUT' && !coachMode) {
@@ -288,7 +307,7 @@ export async function api(request, db, settings = {}) {
         const result = await db.run(`UPDATE participants SET response = json_set(response, '$.selfScores', json(?))
           WHERE session_id = ? AND participant_key = ? AND EXISTS (SELECT 1 FROM room_results r
             WHERE r.session_id = participants.session_id AND r.finished_at IS NULL)
-            AND EXISTS (SELECT 1 FROM sessions s WHERE s.id = participants.session_id AND s.archived_at IS NULL)`,
+            AND EXISTS (SELECT 1 FROM sessions s WHERE s.id = participants.session_id AND s.archived_at IS NULL AND s.group_deleted_at IS NULL)`,
           JSON.stringify(scores), id, participantKey);
         return savedIfOpen(result);
       }
@@ -340,11 +359,11 @@ export async function api(request, db, settings = {}) {
           return reply({ factors: activeFactors, summary, responseCount: roster.length,
             readyCount: roster.length, participantCount: expectedCount, receipt, expectedCount,
             ownReady: Boolean(profile), selfScores: profile?.selfScores ?? null, selfCount: roster.length - pending,
-            selfExpected: roster.length, archived: Boolean(session.archived_at),
+            selfExpected: roster.length, archived: Boolean(session.archived_at), groupDeleted: Boolean(session.group_deleted_at),
             discussions: [] });
         }
         const readyCount = ballots.filter(ballot => ballotComplete(ballot, extraFactors)).length;
-        return reply({ factors: activeFactors, summary, responseCount: receipt?.responseCount ?? ballots.length, readyCount, receipt, archived: Boolean(session.archived_at),
+        return reply({ factors: activeFactors, summary, responseCount: receipt?.responseCount ?? ballots.length, readyCount, receipt, archived: Boolean(session.archived_at), groupDeleted: Boolean(session.group_deleted_at),
           ownReady: Boolean(own?.ballot && ballotComplete(JSON.parse(own.ballot), extraFactors)), proposals: [...proposals.values()], participantCount: roster.length,
           discussions: Array.from({ length: 6 }, (_, index) => ballots.map(ballot => ballot.reflections[index]).filter(Boolean)),
           own: own ? { ballot: own.ballot ? JSON.parse(own.ballot) : null } : null });
@@ -360,7 +379,7 @@ export async function api(request, db, settings = {}) {
         const chosen = JSON.stringify(normalized.map(row => row.name));
         const ballot = JSON.stringify({ scores, extra: normalized, proposals, reflections });
         const openRoom = `FROM participants p JOIN sessions s ON s.id = p.session_id
-          WHERE p.session_id = ? AND p.participant_key = ? AND s.archived_at IS NULL
+          WHERE p.session_id = ? AND p.participant_key = ? AND s.archived_at IS NULL AND s.group_deleted_at IS NULL
             AND NOT EXISTS (SELECT 1 FROM room_results WHERE session_id = s.id)`;
         const [, saved] = await db.batch([
           [`INSERT INTO rooms (session_id, extra_factors) SELECT p.session_id, ? ${openRoom}
@@ -409,7 +428,7 @@ export async function api(request, db, settings = {}) {
           method: consensus ? 'consenso' : 'promedio' };
         const sentAt = Date.now();
         const result = await db.run(`INSERT OR IGNORE INTO room_results (session_id, sent_at, payload)
-          SELECT id, ?, ? FROM sessions WHERE id = ? AND archived_at IS NULL
+          SELECT id, ?, ? FROM sessions WHERE id = ? AND archived_at IS NULL AND group_deleted_at IS NULL
             AND (${roomBallots}) = ? AND (${roomRoster}) = ? AND (${roomFactorQuery}) = ?`,
           sentAt, JSON.stringify(outcome), id, id, ballotState.ballots, id, rosterState.roster, id, factorState.extra);
         if (Number(result.meta?.changes ?? result.changes)) {
@@ -463,7 +482,7 @@ export async function api(request, db, settings = {}) {
     }
 
     if (method === 'GET' && !section) {
-      const data = { name: session.name, factors, groupSent: Boolean(receipt), expectedCount, individualIntake: id === individualIntake };
+      const data = { name: session.name, factors, groupSent: Boolean(receipt), groupDeleted: Boolean(session.group_deleted_at), expectedCount, individualIntake: id === individualIntake };
       if (coachMode) {
         const { participants, legacyIds } = await coachParticipants(db, id);
         data.participants = participants;
@@ -517,7 +536,7 @@ export async function api(request, db, settings = {}) {
         const allNames = JSON.stringify([...factors, ...names]);
         const [saved] = await db.batch([
           [`INSERT INTO participants (session_id, participant_key, response)
-            SELECT s.id, ?, ? FROM sessions s WHERE s.id = ? AND s.archived_at IS NULL
+            SELECT s.id, ?, ? FROM sessions s WHERE s.id = ? AND s.archived_at IS NULL AND s.group_deleted_at IS NULL
               AND NOT EXISTS (SELECT 1 FROM room_results WHERE session_id = s.id)
               AND (SELECT COUNT(*) FROM participants WHERE session_id = s.id) < s.expected_count
               AND COALESCE((SELECT revision FROM response_revisions WHERE session_id = s.id AND participant_key = ?), '') = ?
@@ -533,7 +552,7 @@ export async function api(request, db, settings = {}) {
       }
       const submittedAt = Date.now();
       const saved = await db.run(`INSERT INTO participants (session_id, participant_key, response)
-        SELECT id, ?, ? FROM sessions WHERE id = ? AND archived_at IS NULL
+        SELECT id, ?, ? FROM sessions WHERE id = ? AND archived_at IS NULL AND group_deleted_at IS NULL
           AND NOT EXISTS (SELECT 1 FROM room_results WHERE session_id = sessions.id)
           AND COALESCE((SELECT revision FROM response_revisions WHERE session_id = sessions.id AND participant_key = ?), '') = ?
         ON CONFLICT(session_id, participant_key) DO UPDATE SET response = excluded.response`,
@@ -568,7 +587,7 @@ export async function api(request, db, settings = {}) {
           return failure('Actualiza las fortalezas del equipo antes de guardar las tarjetas.');
         }
       }
-      return savedIfOpen(await db.run('UPDATE sessions SET group_result = ? WHERE id = ? AND archived_at IS NULL',
+      return savedIfOpen(await db.run('UPDATE sessions SET group_result = ? WHERE id = ? AND archived_at IS NULL AND group_deleted_at IS NULL',
         JSON.stringify({ scores, extra, priorities, reflections, assignments }), id));
     }
   } catch (error) {

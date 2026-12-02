@@ -21,6 +21,9 @@ storage.exec(await readFile(new URL('./drizzle/0005_sequential_workflow.sql', im
 if (!storage.prepare('PRAGMA table_info(sessions)').all().some(column => column.name === 'expected_count')) {
   storage.exec(await readFile(new URL('./drizzle/0006_shared_wheel.sql', import.meta.url), 'utf8'));
 }
+if (!storage.prepare('PRAGMA table_info(sessions)').all().some(column => column.name === 'group_deleted_at')) {
+  storage.exec(await readFile(new URL('./drizzle/0007_group_result_deletion.sql', import.meta.url), 'utf8'));
+}
 const db = {
   run: (sql, ...args) => storage.prepare(sql).run(...args),
   first: (sql, ...args) => storage.prepare(sql).get(...args),
