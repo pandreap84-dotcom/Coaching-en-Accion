@@ -40,6 +40,8 @@ const db = {
 
 const types = { '/': ['index.html', 'text/html; charset=utf-8'], '/style.css': ['style.css', 'text/css; charset=utf-8'],
   '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/consejo.webp': ['consejo.webp', 'image/webp'], '/coach': ['index.html', 'text/html; charset=utf-8'] };
+types['/informe.js'] = ['informe.js', 'text/javascript; charset=utf-8'];
+types['/jspdf.js'] = ['../node_modules/jspdf/dist/jspdf.umd.min.js', 'text/javascript; charset=utf-8'];
 const toolRoutes = ['/coaching-de-equipos', '/coaching-de-equipos/', '/rueda-de-equipos', '/rueda-de-equipos/'];
 const { values: flags } = parseArgs({ options: { host: { type: 'string' }, port: { type: 'string' }, strictPort: { type: 'boolean' } } });
 const port = Number(flags.port || process.env.PORT || 3000);
