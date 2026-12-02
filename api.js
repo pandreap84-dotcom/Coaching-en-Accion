@@ -273,19 +273,25 @@ export async function api(request, db, settings = {}) {
       if (unified && ['room-ballot', 'room-send'].includes(section)) {
         return failure('El promedio se guarda automáticamente al recibir todas las calificaciones.', 409);
       }
-      if (unified && section === 'room-factors' && method === 'PUT' && !coachMode) {
+      if (unified && section === 'room-factors' && method === 'PUT') {
         const { names } = await body();
-        if (!validNames(names, factors) || names.length !== 2) {
-          return failure('Escribe dos factores distintos que no repitan los ocho iniciales.');
+        if (!listOf(names, 2, name => textField(name, 70))) {
+          return failure('Escribe un nombre para cada factor, de hasta 70 caracteres.');
         }
+        if (canonical(names[0]) === canonical(names[1])) {
+          return failure('El Factor 10 repite el Factor 9. Escribe un nombre distinto.');
+        }
+        const repeated = names.findIndex(name => factors.some(factor => canonical(factor) === canonical(name)));
+        if (repeated >= 0) return failure('El Factor ' + (repeated + 9) + ' ya está entre los ocho iniciales. Escribe otro nombre.');
         const agreed = JSON.stringify(names.map(name => name.trim()));
         await db.run(`INSERT INTO rooms (session_id, extra_factors)
-          SELECT id, ? FROM sessions WHERE id = ? AND archived_at IS NULL
+          SELECT id, ? FROM sessions WHERE id = ? AND archived_at IS NULL AND group_deleted_at IS NULL
             AND NOT EXISTS (SELECT 1 FROM room_results WHERE session_id = sessions.id)
-          ON CONFLICT(session_id) DO NOTHING`, agreed, id);
+          ON CONFLICT(session_id) DO UPDATE SET extra_factors = excluded.extra_factors
+          WHERE rooms.extra_factors = '[]'`, agreed, id);
         const current = await db.first(roomFactorQuery, id);
         return current.extra === agreed ? reply({ saved: true }) :
-          failure('Otro integrante ya guardó los factores. Revisa los nombres de la rueda compartida.', 409);
+          failure('La sala cambió. Revisa si el equipo ya guardó los factores.', 409);
       }
       if (unified && section === 'room-self' && method === 'PUT' && !coachMode) {
         const { scores } = await body();

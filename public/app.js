@@ -636,13 +636,14 @@ function sharedRoom() {
     const progress = '<p class="score-state" id="shared-progress" role="status">' + sharedProgress() + '</p>';
     if (room.factors.length < 10) {
       const fields = factorDraft.map((value, index) => field('Factor ' + (index + 9),
-        'name="name" data-shared-factor="' + index + '" maxlength="70" required', value)).join('');
+        'name="name" data-shared-factor="' + index + '" maxlength="70" required placeholder="' +
+          ['Ej. Coordinación', 'Ej. Aprendizaje'][index] + '" aria-describedby="shared-factor-error"', value)).join('');
       return title + '<section class="panel">' + steps + '<h3>1. Acuerden los dos factores adicionales</h3>' +
-        '<p>Revisen los ocho factores. Acuerden dos más. Una persona los escribe y pulsa «Guardar factores» para compartirlos.</p>' +
+        '<p>Escriban dos nombres distintos que no estén en la lista. Una persona guarda los factores y la rueda de todos se actualiza automáticamente.</p>' +
         '<ul>' + room.factors.map(name => '<li>' + html(name) + '</li>').join('') + '</ul>' +
         (archived ? '<p>La sesión fue archivada antes de acordar los factores.</p>' :
-          isCoach ? '<p>El equipo puede guardar los nombres desde su enlace de participación.</p>' :
-          '<form id="shared-factors">' + fields + '<button type="submit" class="button primary">Guardar factores</button></form>') +
+          '<form id="shared-factors">' + fields + '<p class="inline-error" id="shared-factor-error" role="alert" hidden></p>' +
+          '<button type="submit" class="button primary">Guardar factores y continuar</button></form>') +
         '</section>';
     }
     const rating = !isCoach && !room.ownReady && !archived ?
@@ -653,8 +654,9 @@ function sharedRoom() {
       '<p>' + (archived ? 'La sesión fue archivada antes de completar las calificaciones.' : isCoach ?
         'Cuando llegue la última calificación, aquí aparecerá una sola rueda con el promedio de cada factor.' :
         'Tu calificación ya se guardó. Cuando todos respondan, aquí verás el promedio del equipo.') + '</p>';
-    return title + '<section class="panel">' + steps + '<h3>2. Califiquen cómo está el equipo</h3>' +
-      progress + rating + '</section>';
+    return title + '<section class="panel">' + steps + '<h3 tabindex="-1" id="shared-rating-heading">2. Califiquen cómo está el equipo</h3>' +
+      progress + (isCoach ? '<ul>' + room.factors.map(name => '<li>' + html(name) + '</li>').join('') + '</ul>' : '') +
+      rating + '</section>';
   }
   if (sharedStage === 'autoevaluacion' && !isCoach) {
     selfDraft ||= room.factors.map((_, index) => ({ current: room.selfScores?.[index] ?? '', goal: 10 }));
@@ -1254,13 +1256,34 @@ app.addEventListener('submit', event => {
     }
   }, event.submitter);
   if (form.id === 'shared-factors') perform(async () => {
+    const error = form.querySelector('#shared-factor-error');
+    const inputs = [...form.querySelectorAll('[data-shared-factor]')];
+    error.hidden = true;
+    for (const input of inputs) input.removeAttribute('aria-invalid');
+    const names = new FormData(form).getAll('name').map(name => name.trim());
     try {
-      await request('/room-factors', 'PUT', { names: factorDraft });
+      await request('/room-factors', 'PUT', { names });
       await refreshRoom(true);
-      notify('Factores guardados. Todos ya pueden calificar los diez factores.');
+      app.querySelector('#shared-rating-heading')?.focus();
+      notify('Se guardaron los dos factores. Ya pueden calificar los diez factores.');
     } catch (problem) {
-      if (problem.status === 409) await refreshRoom(true);
-      throw problem;
+      if (problem.status === 409) {
+        await refreshRoom(true);
+        if (room?.factors.length === 10) {
+          app.querySelector('#shared-rating-heading')?.focus();
+          notify('Los factores ya están guardados. Ya pueden calificar los diez.');
+          return;
+        }
+        throw problem;
+      }
+      const invalidFactor = problem.message.match(/^El Factor (9|10)\b/)?.[1];
+      const input = invalidFactor ? inputs[Number(invalidFactor) - 9] : inputs.find(field => !field.value.trim());
+      error.textContent = problem.message;
+      error.hidden = false;
+      if (input) {
+        input.setAttribute('aria-invalid', 'true');
+        input.focus();
+      }
     }
   }, event.submitter);
   if (form.id === 'shared-rating') perform(async () => {
