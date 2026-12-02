@@ -1,4 +1,4 @@
-export function buildDiagnosisPdf(JsPDF, { team, scores, wheelImage, selections, dialogue, conclusions, teamPlan }, generatedAt = new Date()) {
+export function buildDevelopmentPdf(JsPDF, { team, participant, scores, wheelImage, signatureStrengths, development, reflections, teamPlan }, generatedAt = new Date()) {
   const pdf = new JsPDF({ unit: 'mm', format: 'a4', compress: true });
   const colors = { plum: '#502840', text: '#342c31', muted: '#675b61', gold: '#856520', cream: '#f9f1e4' };
   const margin = 17;
@@ -47,8 +47,8 @@ export function buildDiagnosisPdf(JsPDF, { team, scores, wheelImage, selections,
   }
 
   paragraph('RUEDA DE EQUIPOS', 10, 'bold', colors.gold);
-  paragraph('Diagnóstico del equipo', 25, 'bold', colors.plum);
-  paragraph('Equipo: ' + team, 11, 'bold');
+  paragraph('Plan de desarrollo personal', 25, 'bold', colors.plum);
+  paragraph('Participante: ' + participant + '   |   Equipo: ' + team, 11, 'bold');
   paragraph('Fecha de generación: ' + date, 10, 'normal', colors.muted);
   section('Resultados de la evaluación');
   paragraph('Escala de 1 a 10. La meta es 10 en todos los factores.', 9, 'normal', colors.muted);
@@ -60,11 +60,14 @@ export function buildDiagnosisPdf(JsPDF, { team, scores, wheelImage, selections,
     paragraph('Rueda grupal. Línea continua: promedio. Línea punteada: meta.', 8.5, 'normal', colors.muted);
   }
 
+  const columns = [margin, 98, 146, 193];
   function tableHeader() {
     pdf.setFillColor(colors.cream).rect(margin, y - 4, width, 8, 'F');
     style(9, 'bold', colors.plum);
-    pdf.text('Factor', margin + 2, y + 1);
-    pdf.text('Resultado grupal / 10', margin + width - 2, y + 1, { align: 'right' });
+    pdf.text('Factor', columns[0] + 2, y + 1);
+    for (const [index, label] of ['Promedio grupal', 'Mi percepción del equipo', 'Mi aporte'].entries()) {
+      pdf.text(label, columns[index + 1] - 2, y + 1, { align: 'right' });
+    }
     y += 8;
   }
 
@@ -72,15 +75,17 @@ export function buildDiagnosisPdf(JsPDF, { team, scores, wheelImage, selections,
   tableHeader();
   for (const row of scores) {
     style(9);
-    const lines = pdf.splitTextToSize(row.factor, 116);
+    const lines = pdf.splitTextToSize(row.factor, 44);
     const height = Math.max(7, lines.length * 4.2 + 2.5);
     if (y + height > bottom) {
-      space(height + 8);
+      space(height);
       tableHeader();
       style(9);
     }
-    pdf.text(lines, margin + 2, y, { lineHeightFactor: 1.3 });
-    pdf.text(score(row.team), margin + width - 2, y, { align: 'right' });
+    pdf.text(lines, columns[0] + 2, y, { lineHeightFactor: 1.3 });
+    [row.team, row.perception, row.personal].forEach((value, index) => {
+      pdf.text(score(value), columns[index + 1] - 2, y, { align: 'right' });
+    });
     pdf.setDrawColor('#e6d8cc').setLineWidth(0.2).line(margin, y + height - 4, margin + width, y + height - 4);
     y += height;
   }
@@ -95,22 +100,28 @@ export function buildDiagnosisPdf(JsPDF, { team, scores, wheelImage, selections,
     question('Mayor promedio · ' + score(high) + '/10', namesAt(high));
   }
 
-  for (const [use, heading] of [['mejora', 'Puntajes bajos seleccionados'], ['aplicada', 'Puntajes altos seleccionados']]) {
-    section(heading);
-    const chosen = selections.filter(row => row.use === use);
-    if (!chosen.length) paragraph('Sin factores registrados en este bloque.');
-    for (const item of chosen) {
-      question(item.factor + ' · ' + score(item.score) + '/10', 'Fortalezas: ' + item.strengths.join(', '));
-      if (item.reflection) question(use === 'mejora' ? 'Situación para aplicar las fortalezas' : 'Cómo contribuyeron al resultado', item.reflection);
-      if (item.continuation) question('Cómo seguiremos aprovechándolas', item.continuation);
+  section('Fortalezas seleccionadas y reflexiones');
+  paragraph('Mis cinco fortalezas principales: ' + signatureStrengths.join(', '));
+  for (const [use, heading] of [['mejora', 'Para mejorar'], ['aplicada', 'Para sostener el buen desempeño']]) {
+    space(28);
+    paragraph(heading, 12, 'bold', colors.plum);
+    for (const item of development.selections.filter(row => row.use === use)) {
+      question(item.factor, 'Fortalezas: ' + item.strengths.join(', '));
+      question(use === 'mejora' ? 'Situación en la que las aplicaré' : 'Cómo contribuyeron al resultado', item.reflection);
+      if (item.continuation) question('Cómo seguiré aprovechándolas', item.continuation);
     }
   }
 
-  section('Respuestas y conclusiones grupales');
-  if (!dialogue.length && !conclusions.length) paragraph('La conversación se realizó sin notas escritas.');
-  for (const item of [...dialogue, ...conclusions]) question(item.question, item.answer);
+  section('Mi compromiso de acción');
+  question('Acción concreta', development.commitment);
+  question('Fecha y forma de revisar el avance', development.followUp);
+
+  if (reflections.length) {
+    section('Reflexiones del equipo');
+    for (const item of reflections) question(item.question, item.answer);
+  }
   if (teamPlan.length) {
-    section('Compromisos y acuerdos del equipo');
+    section('Acuerdos del equipo');
     for (const item of teamPlan) question(item.question, item.answer);
   }
 
@@ -122,12 +133,12 @@ export function buildDiagnosisPdf(JsPDF, { team, scores, wheelImage, selections,
     pdf.text('Herramientas de Coaching · Rueda de Equipos', margin, 287);
     pdf.text(page + ' / ' + pages, margin + width, 287, { align: 'right' });
   }
-  pdf.setProperties({ title: 'Diagnóstico del equipo', subject: 'Rueda de Equipos', creator: 'Herramientas de Coaching' });
+  pdf.setProperties({ title: 'Plan de desarrollo personal', subject: 'Rueda de Equipos', creator: 'Herramientas de Coaching' });
   return pdf;
 }
 
-export async function saveDiagnosisPdf(report) {
+export async function saveDevelopmentPdf(report) {
   await import('/jspdf.js');
-  const pdf = buildDiagnosisPdf(globalThis.jspdf.jsPDF, report);
-  pdf.save('Diagnostico-Rueda-de-Equipos.pdf');
+  const pdf = buildDevelopmentPdf(globalThis.jspdf.jsPDF, report);
+  pdf.save('Plan-de-desarrollo-personal.pdf');
 }
