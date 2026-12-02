@@ -15,6 +15,48 @@
       "when": 1796058000000,
       "tag": "0001_coach_owner",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1796061600000,
+      "tag": "0002_team_room",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1796065200000,
+      "tag": "0003_coach_login",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1796068800000,
+      "tag": "0004_response_inbox",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1796072400000,
+      "tag": "0005_sequential_workflow",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1796076000000,
+      "tag": "0006_shared_wheel",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1796079600000,
+      "tag": "0007_group_result_deletion",
+      "breakpoints": true
     }
   ]
 }
