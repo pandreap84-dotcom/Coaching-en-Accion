@@ -141,16 +141,20 @@ function stepLink(step, label, primary = false) {
 
 function landing() {
   return '<div class="layout"><section class="panel"><h2 tabindex="-1">' + (sessionId ? html(session.name) : 'Explora cómo está tu equipo') +
-    '</h2><p>Evalúa ocho áreas de trabajo, compara cómo está tu equipo hoy con la meta de 10 y reconoce las fortalezas que pueden ayudarte a avanzar.</p>' +
+    '</h2><p>Usa la rueda para conversar sobre cómo trabaja tu equipo, qué hace bien y qué puede mejorar.</p>' +
     (participant.saved ? '<div class="actions">' + stepLink('resultado', 'Ver mi resultado') + joinLink() + '</div>' :
       participant.name ? '<div class="actions">' + stepLink('rueda', 'Continuar borrador') + '</div>' : '') + '</section>' +
-    '<aside class="panel"><h3>Cómo funciona</h3><ol><li>Escribe tu nombre.</li><li>Elige tus cinco fortalezas principales en orden.</li><li>Califica cada área y compara tu resultado con la meta de 10.</li></ol>' +
+    '<aside class="panel"><h3>Cómo funciona</h3><ol>' +
+    '<li><strong>Prepárate.</strong> Escribe tu nombre y elige tus cinco fortalezas.</li>' +
+    '<li><strong>Responde por tu cuenta.</strong> Califica cómo ves al equipo y envía tus respuestas al coach.</li>' +
+    '<li><strong>Trabajen en equipo.</strong> Si tienen una sesión con código, completen la rueda grupal y acuerden qué harán para mejorar.</li></ol>' +
     (sessionId ? '<p class="muted">Tu coach recibirá tu evaluación individual para la sesión de equipo.</p>' : '') +
-    '</aside></div>' + (!sessionId ? '<section class="panel wheel-join" id="codigo"><h2>Entrar a una sesión de equipo</h2>' + joinForm() + '</section>' : '');
+    '</aside></div>' + (!sessionId ? '<section class="panel wheel-join" id="codigo"><h2>Entrar a una sesión de equipo</h2>' +
+      '<p>Si tu coach te dio un código, ingrésalo aquí antes de comenzar para guardar tus respuestas en la sesión correcta.</p>' + joinForm() + '</section>' : '');
 }
 
 function registration() {
-  return '<section class="panel flow-panel"><h2 tabindex="-1">Registro</h2><p>Escribe el nombre con el que quieres ver tus resultados. Se guardará en este navegador.</p>' +
+  return '<section class="panel flow-panel"><h2 tabindex="-1">Registro</h2><p>Escribe el nombre que quieres que vea tu coach y pulsa <strong>Continuar a fortalezas</strong>. Tu nombre se guarda en este navegador.</p>' +
     '<p class="muted">Tu nombre, tus cinco fortalezas y tus puntajes se compartirán al pulsar «Enviar resultados al Coach».</p>' +
     '<form id="register">' + field('Tu nombre', 'name="person" maxlength="100" required autocomplete="off"', participant.name) +
     '<div class="actions"><button class="button primary" type="submit">Continuar a fortalezas</button>' + stepLink('inicio', 'Volver al inicio') +
@@ -158,7 +162,7 @@ function registration() {
 }
 
 function start() {
-  return '<section class="panel"><h2>Crear sesión grupal</h2><p class="muted">La rueda comienza con ocho factores. Durante el diálogo, el equipo acordará dos más para llegar a diez.</p><form id="create">' +
+  return '<section class="panel"><h2>Crear sesión grupal</h2><p>Escribe el nombre del equipo, revisa los ocho factores iniciales y crea la sesión. Comparte el código generado. El equipo definirá los otros dos factores en la rueda grupal.</p><form id="create">' +
     field('Nombre del equipo', 'name="team" maxlength="100" required placeholder="Ej. Equipo comercial"') +
     '<h3 class="area-heading">Ocho factores iniciales</h3><div class="factor-grid">' +
     soloFactors.map((factor, index) => field('Factor ' + (index + 1), 'name="factor" maxlength="70" required placeholder="Nombre del factor"', factor)).join('') +
@@ -276,7 +280,8 @@ function strengthPicker() {
   const selected = participant.strengths;
   const rank = index => selected.indexOf(index) + 1;
   return '<div class="layout"><section class="panel"><h2 tabindex="-1">Elige tus cinco fortalezas</h2>' +
-    '<p>Selecciona tus cinco fortalezas principales, empezando por la que ocupa el primer lugar en tu perfil VIA. Puedes pulsar una que ya elegiste para quitarla.</p>' +
+    '<p>Elige las cinco fortalezas que más te representan, en orden de importancia. Si tienes tu perfil VIA, sigue ese orden. El equipo usará estas fortalezas para identificar qué puede ayudarle a mejorar.</p>' +
+    '<p class="small muted">Pulsa una fortaleza marcada para quitarla. Cuando tengas cinco, pulsa <strong>Continuar</strong>.</p>' +
     '<p class="score-state" id="strength-count" role="status">' + selected.length + ' de ' + strengthCount + ' seleccionadas</p>' +
     '<div class="virtues">' + virtues.map(([title, items]) => '<fieldset class="virtue"><legend>' + title + '</legend><div class="rank-choices">' +
       items.map(name => {
@@ -294,7 +299,7 @@ function strengthPicker() {
 
 function individual() {
   return '<div class="layout"><section class="panel"><h2 tabindex="-1">Rueda de Equipos · Evaluación individual</h2><p class="muted">' + html(participant.name) +
-    (sessionId ? ' · ' + html(session.name) : '') + '</p><p class="callout">Responde en silencio. Usa 1 para «totalmente insatisfactorio» y 10 para «absolutamente satisfactorio». Califica la situación actual de cada área. La meta es 10 para todas.</p>' +
+    (sessionId ? ' · ' + html(session.name) : '') + '</p><p class="callout"><strong>Califica al equipo desde tu punto de vista.</strong> Responde por tu cuenta. Piensa en cómo trabaja el equipo hoy en cada área. Usa 1 para «muy insatisfecho» y 10 para «totalmente satisfecho». La meta es 10 en todas las áreas.</p>' +
     '<form id="individual">' + scoreTable(participant.scores, true, session.factors, true) + personalExtras() +
     '<label class="field spaced">¿Qué acción concreta puedes aportar al equipo con una de tus fortalezas? (Opcional)' +
     '<textarea maxlength="2000" data-contribution>' + html(participant.contribution) + '</textarea></label>' +
@@ -310,6 +315,7 @@ function individualResult() {
   const largest = Math.max(...rows.map(row => row.goal - row.current));
   const priorities = rows.flatMap((row, index) => row.goal - row.current === largest ? [html(names[index])] : []);
   return '<div class="layout"><section class="panel"><h2 tabindex="-1">Rueda de Equipos · Resultado individual</h2><p class="muted">Tu resultado, ' + html(participant.name) + '</p>' +
+    '<p>Esta rueda muestra cómo ves a tu equipo. La brecha indica cuántos puntos separan tu calificación de la meta de 10.</p>' +
     scoreTable(rows, false, names) + (largest > 0 ? '<p class="callout spaced"><strong>Mayor brecha hacia tu meta</strong><br>' +
     priorities.join(', ') + ' · ' + fmt(largest) + ' puntos</p>' : '') +
     '<h3 class="spaced">Tus principales fortalezas</h3><ol class="rank-list">' +
@@ -319,7 +325,7 @@ function individualResult() {
       (participant.submittedAt ? ' ' + receiptTime(participant.submittedAt) : '') :
       'Resultado guardado en este navegador. Envíalo al Coach para registrarlo en su bandeja.') + '</p>' +
     '<div class="actions">' + (!session.groupSent ? stepLink('rueda', 'Anterior') : '') +
-    (participant.sent ? joinLink() + (!sessionId ? stepLink('inicio', 'Finalizar sesión', true) : '') :
+    (participant.sent ? (sessionId ? '<span>El siguiente paso es conversar y calificar en la sesión grupal.</span>' + joinLink() : stepLink('inicio', 'Finalizar sesión', true)) :
       button('send-individual', 'Enviar resultados al Coach', true)) + '</div></section>' +
     wheelPanel('Tu rueda individual') + '</div>';
 }
@@ -343,7 +349,7 @@ function access() {
     field('Escribe ELIMINAR para confirmar', 'name="confirmation" required maxlength="8" autocomplete="off" spellcheck="false"') +
     '<p class="inline-error" role="alert" hidden></p>' +
     '<button type="submit" class="button danger">Eliminar definitivamente</button></form></details></div>' +
-    '<aside class="panel"><h3>Respuestas recibidas</h3><p class="score-state">' + session.participants.length + ' ' +
+    '<aside class="panel"><h3>Respuestas recibidas</h3><p>Revisa quién ya envió su evaluación antes de abrir la sala grupal.</p><p class="score-state">' + session.participants.length + ' ' +
     (session.participants.length === 1 ? 'evaluación individual' : 'evaluaciones individuales') + '</p><div class="actions">' +
     button('refresh', 'Actualizar respuestas') + button('view-results', 'Ver resultados') + '</div></aside></div>';
 }
@@ -352,6 +358,7 @@ function results() {
   const person = session.participants.find(entry => entry.id === selectedPerson);
   const mean = averages();
   return '<div class="layout"><section class="panel"><h2>Resultados individuales</h2><p class="muted">' + html(session.name) + '</p>' +
+    '<p>Abre una respuesta para ver cómo esa persona calificó al equipo, o elige el promedio para ver la percepción de quienes respondieron.</p>' +
     (person ? '<p class="small muted">Respuesta de ' + html(person.name) + ' · ' + receiptTime(person.submittedAt) + '</p>' : '') + '<div class="actions">' + button('refresh', 'Actualizar respuestas') +
     '</div><ul class="participants"><li>' + button('select-average', 'Promedio de las evaluaciones (' + session.participants.length + ')', !person) + '</li>' +
     session.participants.map(entry => '<li>' + button('person-' + entry.id, html(entry.name) + ' · Respuesta ' + entry.order, entry.id === selectedPerson) + '</li>').join('') +
@@ -388,7 +395,7 @@ function priorityFields() {
 
 function groupView() {
   const mean = averages();
-  return '<div class="layout"><section class="panel"><h2>Diagnóstico grupal</h2><p class="callout">Conversen sobre las diferencias y acuerden juntos el puntaje actual de cada área. La meta es 10 en toda la rueda.</p>' +
+  return '<div class="layout"><section class="panel"><h2>Diagnóstico grupal</h2><p class="callout">Este registro es opcional y se guarda por separado de la Rueda grupal. Anota los puntajes que acordaron, elige uno o dos focos y guarda el diagnóstico.</p>' +
     '<form id="group">' + scoreTable(group.scores, true, session.factors, true) + extraFields() + '<div id="priority-options">' + priorityFields() +
     '</div><div class="actions"><button class="button primary" type="submit">Guardar diagnóstico grupal</button></div></form></section><div>' +
     wheelPanel('Rueda del equipo', Boolean(mean)) +
@@ -429,7 +436,8 @@ function strengthsView() {
   const validRows = group.scores.every(row => numericScore(row.current) && numericScore(row.goal));
   const ranking = [...group.scores, ...group.extra].flatMap((row, index) => numericScore(row.current) ? [{ name: targets()[index], score: row.current }] : []);
   const extremes = edge => ranking.filter(row => row.score === Math[edge](...ranking.map(item => item.score))).map(row => html(row.name)).join(', ');
-  return '<div class="layout"><div><section class="panel"><h2>Fortalezas y compromisos</h2><p>Arrastra una tarjeta hacia el radio de la rueda o hacia el área de la lista. También puedes seleccionar la tarjeta y asignarla con el formulario.</p>' +
+  return '<div class="layout"><div><section class="panel"><h2>Fortalezas y compromisos</h2><p>Este plan opcional usa los puntajes y focos de <strong>Consenso del coach</strong>. Vincula las fortalezas, responde las preguntas de cierre y pulsa <strong>Guardar plan de mejora</strong>.</p>' +
+    '<p class="small muted">Puedes arrastrar una tarjeta a un área de la rueda o elegir la tarjeta, el área y el uso en el formulario.</p>' +
     (!validRows ? '<p class="callout">Completa el diagnóstico grupal para identificar las áreas de menor y mayor puntuación.</p>' :
       '<div class="callout"><p><strong>Menor puntuación:</strong> ' + extremes('min') + '</p><p><strong>Mayor puntuación:</strong> ' + extremes('max') + '</p></div>') +
     '<h3 class="spaced">Tarjetas del equipo</h3>' + clickableCards() +
@@ -560,8 +568,8 @@ function roomDiscussions() {
 
 function roomFactorStatus() {
   return roomFactors.length === 10 ?
-    'Ya puedes calificar los dos factores acordados al final de la tabla. La meta es 10 para los diez factores.' :
-    'Acuerden dos factores como equipo. Una persona escribe sus nombres, los califica junto con los ocho iniciales y guarda. Los demás verán esos mismos factores en su rueda.';
+    'Califica cómo ves al equipo en los diez factores, incluidos los dos que acordaron. Usa una escala de 1 a 10 y pulsa «Guardar calificación grupal».' :
+    'Conversen sobre cómo está el equipo y acuerden dos factores adicionales. Una persona escribe los nombres, califica los diez factores y guarda. Los demás verán los mismos nombres y podrán guardar sus propios puntajes.';
 }
 
 function roomAdditionalFactors() {
@@ -606,7 +614,7 @@ function teamRoom() {
       '<div class="actions"><button type="button" class="button primary" data-action="continue-plan" data-analysis-action' +
       (ready || closed ? '' : ' disabled') + '>Continuar a reflexión y plan de acción</button></div>' +
       '<div class="layout spaced"><div><section class="panel" id="room-action-plan" tabindex="-1"><h3>Reflexión final y plan de acción</h3>' +
-      '<p class="muted">Acuerden sus respuestas y un compromiso concreto. Al guardar, el equipo y el Coach podrán consultarlos.</p>' +
+      '<p class="muted">Respondan las preguntas en equipo. Acuerden qué acción tomarán, quién la impulsará y cómo y cuándo revisarán el avance. Pulsen «Guardar» si van a retomar el plan más tarde o «Finalizar sesión» cuando esté completo.</p>' +
       '<p id="analysis-wait" class="callout"' + (ready || closed ? ' hidden' : '') + '>Vinculen una fortaleza para mejorar y otra ya aplicada para continuar.</p>' +
       '<form id="room-analysis"><fieldset class="unframed" id="analysis-fields"' + (ready || closed ? '' : ' disabled') + '>' + prompts +
       '<h4 class="spaced">Plan de acción del equipo</h4>' + commitments +
@@ -620,7 +628,7 @@ function teamRoom() {
       '<div id="room-boards" class="targets">' + roomBoards() + '</div></section></div></div>';
   }
   const coachTools = roomFactors.length === 10 && !session.archivedAt ? '<section class="panel" id="room-consensus" tabindex="-1">' +
-      '<h3>Calificar por consenso</h3><p>Registra los diez puntajes acordados por el equipo. La meta es 10 para todos.</p>' +
+      '<h3>Calificar por consenso</h3><p>Si el equipo prefiere acordar una calificación en conjunto, conversen hasta elegir un puntaje por factor. Como coach, registra los diez puntajes y pulsa «Publicar resultado grupal».</p>' +
       '<form id="room-coach-ballot">' + scoreTable(roomBallot.scores, true, roomFactors, true) +
       '<div class="actions">' + button('save-room-draft', 'Guardar borrador') +
       '<button type="submit" class="button primary"' + (room.participantCount ? '' : ' disabled') + '>Publicar resultado grupal</button></div></form>' +
@@ -630,7 +638,7 @@ function teamRoom() {
     '<div id="room-custom-fields">' + roomAdditionalFactors() + '</div><p id="room-ballot-error" class="inline-error" role="alert" hidden></p>' +
     '<div class="actions">' + stepLink('resultado', 'Anterior') + button('save-room-draft', 'Guardar borrador') +
     '<button class="button primary" type="submit">Guardar calificación grupal</button></div></form></section>';
-  const sent = '<section class="panel" id="room-results-next" tabindex="-1"><h3>Resultados grupales enviados</h3><p>Ahora vinculen las fortalezas con los factores evaluados y acuerden su plan de acción.</p>' +
+  const sent = '<section class="panel" id="room-results-next" tabindex="-1"><h3>Resultados grupales enviados</h3><p>Revisen juntos qué áreas obtuvieron los puntajes más bajos y más altos. Pulsen «Continuar con Fortalezas de Carácter» para decidir qué fortalezas les ayudarán a mejorar y cuáles ya les dieron resultado.</p>' +
     '<div class="actions">' + (!isCoach ? stepLink('resultado', 'Anterior') : '') + button('continue-analysis', 'Continuar con Fortalezas de Carácter', true) + '</div></section>';
   return title + '<div class="layout"><div>' + (room.receipt ? sent : isCoach ? coachTools : ballot) +
     (!room.receipt && !session.archivedAt ? '<section class="panel stacked" id="group-send-panel">' + groupSendPanel() + '</section>' : '') +
@@ -643,7 +651,7 @@ function groupSendPanel() {
   const heading = '<h3>Resultado grupal y Fortalezas de Carácter</h3>';
   if (room.factors.length < 10) {
     return heading + '<p class="score-state">Pendiente: guardar los dos factores acordados</p>' +
-      '<p>El equipo puede definir y calificar sus dos factores directamente en la rueda grupal de los participantes.</p>' +
+      '<p>Cuando una persona del equipo escriba los dos factores acordados y guarde sus diez puntajes, los demás podrán calificar las mismas áreas.</p>' +
       (isCoach ? '' : button('go-room-rating', 'Ir a mi calificación', true));
   }
   const progress = '<p class="score-state">' + room.readyCount + ' de ' + room.participantCount + ' evaluaciones grupales completas (10 puntajes)</p>';
@@ -652,9 +660,9 @@ function groupSendPanel() {
       button('go-room-rating', 'Ir a mi calificación', true);
   }
   if (!room.participantCount || room.readyCount < room.participantCount) {
-    return heading + progress + '<p>Faltan calificaciones por guardar. El envío del promedio se habilita cuando todos hayan completado los diez puntajes.</p>';
+    return heading + progress + '<p>El botón de envío del promedio se habilita cuando todas las personas que enviaron su evaluación individual guardan sus diez puntajes grupales.</p>';
   }
-  return heading + progress + '<p>Envía el promedio para continuar con Fortalezas de Carácter.</p>' +
+  return heading + progress + '<p>Pulsa «Enviar Resultados Grupales» para compartir el promedio con el coach y continuar con Fortalezas de Carácter.</p>' +
     button('send-room', 'Enviar Resultados Grupales', true);
 }
 
@@ -708,11 +716,11 @@ function collectiveStrengths() {
   const column = (use, title, description) => '<section class="virtue"><h3>' + title + '</h3><p class="muted">' + description + '</p>' +
     '<div id="team-fields-' + use + '">' + teamSelectionFields(use) + '</div><div class="spaced" id="team-choices-' + use + '">' + teamChoices(use) + '</div></section>';
   return '<section class="panel stacked" id="team-strengths" tabindex="-1"><h2>Fortalezas del equipo</h2>' +
-    '<p>Marca los factores y fortalezas que necesiten. Al guardar, cada fortaleza marcada se vincula con cada factor marcado. Pueden guardar otros grupos de vínculos después.</p>' +
+    '<p>Pueden elegir varios factores y todas las fortalezas que necesiten. Al pulsar «Guardar vínculos», cada fortaleza marcada se vincula con cada factor marcado. Guarden al menos un vínculo en cada bloque para avanzar a la reflexión.</p>' +
     '<p class="small muted">El número junto a cada fortaleza indica cuántas personas la eligieron entre sus cinco principales.</p>' +
     teamExtremes() + '<div id="team-pool">' + teamPool() + '</div><div class="layout team-decisions">' +
-    column('mejora', 'Para mejorar los factores con menor puntaje', 'Los factores aparecen del puntaje más bajo al más alto.') +
-    column('aplicada', 'Aplicadas en los factores con mayor puntaje', 'Los factores aparecen del puntaje más alto al más bajo.') + '</div></section>';
+    column('mejora', 'Para mejorar los factores con menor puntaje', 'Empiecen por los puntajes más bajos. Por ejemplo, si Comunicación salió baja, podrían usar la curiosidad para escuchar y hacer preguntas antes de responder a un desacuerdo.') +
+    column('aplicada', 'Aplicadas en los factores con mayor puntaje', 'Miren los puntajes más altos y recuerden situaciones en las que al equipo le fue bien. Elijan las fortalezas que pusieron en práctica para lograrlo.') + '</div></section>';
 }
 
 function updateCollectiveStrengths(poolChanged) {
@@ -1469,7 +1477,7 @@ function coachDashboard(sessions, responses, groups) {
       (row.method === 'consenso' ? 'Consenso del equipo' : row.responseCount + (row.responseCount === 1 ? ' respuesta' : ' respuestas')) + ' · ' +
       (row.finishedAt ? 'Sesión finalizada' : 'Análisis en curso') + ' · ' + receiptTime(row.sentAt) + '</span></a></li>').join('') + '</ul>' :
       '<p class="callout">Aquí aparecerán las ruedas enviadas con «Enviar Resultados Grupales».</p>') + '</section>';
-  return '<div class="coach-back"><div class="coach-nav-links"><a href="#coach-inbox">Resultados individuales</a><a href="#group-inbox">Resultados grupales</a></div>' + button('coach-logout', 'Cerrar sesión') + '</div><div class="layout"><section class="panel"><h2>Panel del coach</h2><h3>Sesiones activas</h3>' +
+  return '<div class="coach-back"><div class="coach-nav-links"><a href="#coach-inbox">Resultados individuales</a><a href="#group-inbox">Resultados grupales</a></div>' + button('coach-logout', 'Cerrar sesión') + '</div><div class="layout"><section class="panel"><h2>Panel del coach</h2><p>Crea una sesión y comparte el código con el equipo. Abre la sesión para revisar quién respondió y acompañar el trabajo grupal.</p><h3>Sesiones activas</h3>' +
     list(sessions.filter(entry => !entry.archivedAt), 'Crea una sesión para generar el código del equipo.') +
     '<h3 class="spaced">Historial de sesiones</h3>' +
     list(sessions.filter(entry => entry.archivedAt), 'Las sesiones archivadas aparecerán aquí con sus respuestas.') +
