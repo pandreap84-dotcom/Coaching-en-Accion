@@ -29,6 +29,9 @@ const participantKeyName = 'rueda-participante-' + sessionId;
 const draftKey = 'rueda-diagnostico-' + (sessionId || 'individual');
 const roomDraftKey = 'rueda-grupo-borrador-' + sessionId;
 const flow = ['registro', 'fortalezas', 'rueda', 'resultado', 'sala', 'analisis'];
+const wheelPath = '/rueda-de-equipos';
+const catalogRoute = location.pathname === '/' && !sessionId && !oldCoachKey &&
+  location.hash !== '#equipo' && !flow.includes(location.hash.slice(1));
 const questions = [
   '¿En qué difieren la percepción del equipo y las actitudes individuales?',
   '¿Cómo se relaciona el diagnóstico del equipo con las percepciones individuales?',
@@ -39,7 +42,7 @@ const questions = [
   '¿Qué fortalezas ayudarán a mejorar las áreas con menor puntuación y cómo las pondremos en práctica?',
   '¿Qué fortalezas ya aplicamos en las áreas con puntuación alta y qué conducta lo demuestra?',
 ];
-const colors = { current: '#70dfc4', goal: '#ffc884', average: '#b499ff' };
+const colors = { current: '#793253', goal: '#96621c', average: '#225450' };
 const emptyScores = () => Array.from({ length: 8 }, () => ({ current: '', goal: 10 }));
 const emptyGroup = () => ({ scores: emptyScores(), extra: [], priorities: [], reflections: questions.map(() => ''), assignments: [] });
 const html = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
@@ -217,14 +220,14 @@ function drawWheel() {
     ctx.stroke();
   }
   for (let level = 1; level <= 10; level++) {
-    line(names.map((_, index) => at(index, level)), level % 5 === 0 ? '#62597e' : '#352d50', 1, true);
+    line(names.map((_, index) => at(index, level)), level % 5 === 0 ? '#b3917d' : '#e3cdb6', 1, true);
   }
-  for (let index = 0; index < names.length; index++) line([[x, y], at(index, 10)], '#51476a', 1);
-  ctx.fillStyle = '#c0b6d6';
+  for (let index = 0; index < names.length; index++) line([[x, y], at(index, 10)], '#c1a58d', 1);
+  ctx.fillStyle = '#705d57';
   ctx.font = '11px system-ui';
   ctx.textAlign = 'left';
   for (const mark of [1, 5, 10]) ctx.fillText(String(mark), x + 4, y - radius * mark / 10 + 10);
-  ctx.fillStyle = '#f4ecff';
+  ctx.fillStyle = '#512337';
   ctx.font = '600 15px system-ui';
   ctx.textAlign = 'center';
   for (const [index, name] of names.entries()) {
@@ -248,7 +251,7 @@ function drawWheel() {
     if (!values) continue;
     const points = values.flatMap((value, index) => typeof value === 'number' ? [at(index, value)] : []);
     ctx.setLineDash(dash);
-    if (points.length === names.length) line(points, tone, 2.7, true, key === 'current' ? '#70dfc426' : '');
+    if (points.length === names.length) line(points, tone, 2.7, true, key === 'current' ? '#79325326' : '');
     ctx.setLineDash([]);
     ctx.fillStyle = tone;
     for (const point of points) {
@@ -289,7 +292,7 @@ function strengthPicker() {
 }
 
 function individual() {
-  return '<div class="layout"><section class="panel"><h2 tabindex="-1">Rueda Ejecutiva Individual</h2><p class="muted">' + html(participant.name) +
+  return '<div class="layout"><section class="panel"><h2 tabindex="-1">Rueda de Equipos · Evaluación individual</h2><p class="muted">' + html(participant.name) +
     (sessionId ? ' · ' + html(session.name) : '') + '</p><p class="callout">Responde en silencio. Usa 1 para «totalmente insatisfactorio» y 10 para «absolutamente satisfactorio». Califica la situación actual de cada área. La meta es 10 para todas.</p>' +
     '<form id="individual">' + scoreTable(participant.scores, true, session.factors, true) + personalExtras() +
     '<label class="field spaced">¿Qué acción concreta puedes aportar al equipo con una de tus fortalezas? (Opcional)' +
@@ -305,7 +308,7 @@ function individualResult() {
   const names = [...session.factors, ...participant.extra.map(row => row.name)];
   const largest = Math.max(...rows.map(row => row.goal - row.current));
   const priorities = rows.flatMap((row, index) => row.goal - row.current === largest ? [html(names[index])] : []);
-  return '<div class="layout"><section class="panel"><h2 tabindex="-1">Rueda Ejecutiva Individual</h2><p class="muted">Tu resultado, ' + html(participant.name) + '</p>' +
+  return '<div class="layout"><section class="panel"><h2 tabindex="-1">Rueda de Equipos · Resultado individual</h2><p class="muted">Tu resultado, ' + html(participant.name) + '</p>' +
     scoreTable(rows, false, names) + (largest > 0 ? '<p class="callout spaced"><strong>Mayor brecha hacia tu meta</strong><br>' +
     priorities.join(', ') + ' · ' + fmt(largest) + ' puntos</p>' : '') +
     '<h3 class="spaced">Tus principales fortalezas</h3><ol class="rank-list">' +
@@ -321,7 +324,7 @@ function individualResult() {
 }
 
 function access() {
-  const link = new URL('/?sesion=' + sessionId, location.origin).href;
+  const link = new URL(wheelPath + '?sesion=' + encodeURIComponent(sessionId), location.origin).href;
   const archived = session.archivedAt;
   return '<div class="layout"><div><section class="panel"><h2>' + html(session.name) + '</h2>' +
     (archived ? '<p class="callout">Sesión archivada. Puedes consultar sus respuestas y resultados.</p>' :
@@ -586,8 +589,8 @@ function roomCardControls() {
 }
 
 function teamRoom() {
-  if (!room) return '<section class="panel"><h2>Rueda ejecutiva grupal</h2><p class="muted">Cargando la sala…</p>' + button('room-refresh', 'Actualizar sala') + '</section>';
-  const title = '<div class="room-title"><h2 tabindex="-1">' + (analysisMode && room.receipt ? 'Análisis de fortalezas' : 'Rueda ejecutiva grupal') + ' · ' +
+  if (!room) return '<section class="panel"><h2>Rueda de Equipos · Grupal</h2><p class="muted">Cargando la sala…</p>' + button('room-refresh', 'Actualizar sala') + '</section>';
+  const title = '<div class="room-title"><h2 tabindex="-1">' + (analysisMode && room.receipt ? 'Análisis de fortalezas' : 'Rueda de Equipos · Grupal') + ' · ' +
     html(session.name) + '</h2>' + button('room-refresh', 'Actualizar sala') + '</div>';
   if (room.receipt && analysisMode) {
     const closed = session.archivedAt || room.receipt.finishedAt;
@@ -1009,11 +1012,7 @@ app.addEventListener('submit', event => {
     notify('Vínculos guardados. Puedes verlos en Fortalezas vinculadas por área.');
   }, event.submitter);
   if (form.id === 'join-room') perform(async () => {
-    const code = new FormData(form).get('code').trim();
-    const response = await fetch('/api/join?codigo=' + encodeURIComponent(code));
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error);
-    location.assign('/?sesion=' + encodeURIComponent(data.id) + '#sala');
+    await joinSession(form);
   }, event.submitter);
   if (form.id === 'room-coach-ballot') perform(async () => {
     if (!window.confirm('¿Publicar los puntajes acordados como resultado final? Se cerrará la calificación grupal y el equipo podrá continuar a Fortalezas.')) return;
@@ -1502,6 +1501,29 @@ document.querySelector('#begin-evaluation').addEventListener('click', event => {
   showStep('registro');
 });
 
+async function joinSession(form) {
+  const code = new FormData(form).get('code').trim();
+  const response = await fetch('/api/join?codigo=' + encodeURIComponent(code));
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error);
+  location.assign(wheelPath + '?sesion=' + encodeURIComponent(data.id) + '#sala');
+}
+
+document.querySelector('#catalog-join').addEventListener('submit', async event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const control = form.querySelector('button[type="submit"]');
+  const error = form.querySelector('.inline-error');
+  error.hidden = true;
+  control.disabled = true;
+  try { await joinSession(form); }
+  catch (problem) {
+    error.textContent = problem.message;
+    error.hidden = false;
+    control.disabled = false;
+  }
+});
+
 async function init() {
   if (oldCoachKey) {
     try { sessionStorage.setItem(claimKey, oldCoachKey); }
@@ -1586,4 +1608,17 @@ async function init() {
     if (!coachRoute) notify(error.message, true);
   }
 }
-init();
+if (!catalogRoute) {
+  document.querySelector('#catalog').hidden = true;
+  document.querySelector('#workspace').hidden = false;
+  document.title = coachRoute ? 'Panel del coach · Herramientas de Coaching' : 'Rueda de Equipos · Herramientas de Coaching';
+  if (coachRoute) {
+    document.querySelector('#tool-category').hidden = true;
+    document.querySelector('#tool-title').textContent = 'Panel del coach';
+  }
+  init();
+} else {
+  window.addEventListener('hashchange', () => {
+    if (flow.includes(location.hash.slice(1))) location.replace(wheelPath + location.hash);
+  });
+}

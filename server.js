@@ -53,8 +53,8 @@ createServer(async (incoming, outgoing) => {
         pepper: process.env.COACH_PASSWORD_PEPPER,
         secureCookies: false,
       });
-    } else if (types[path]) {
-      const [file, type] = types[path];
+    } else if (types[path] || ['/rueda-de-equipos', '/rueda-de-equipos/'].includes(path)) {
+      const [file, type] = types[path] || types['/'];
       const body = file === 'index.html' ? await readSiteHtml() : await readFile(new URL('./public/' + file, import.meta.url));
       response = new Response(body, { headers: { 'Content-Type': type } });
     } else {
@@ -66,4 +66,4 @@ createServer(async (incoming, outgoing) => {
     console.error(error);
     outgoing.writeHead(500, { 'Content-Type': 'application/json' }).end(JSON.stringify({ error: 'No se pudo completar la solicitud.' }));
   }
-}).listen(port, flags.host || '0.0.0.0', () => console.log('Rueda Ejecutiva en http://localhost:' + port));
+}).listen(port, flags.host || '0.0.0.0', () => console.log('Herramientas de Coaching en http://localhost:' + port));
