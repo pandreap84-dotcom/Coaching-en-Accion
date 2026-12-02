@@ -5,6 +5,8 @@ for (const [path, file, type] of [
   ['/', 'index.html', 'text/html; charset=utf-8'],
   ['/style.css', 'style.css', 'text/css; charset=utf-8'],
   ['/app.js', 'app.js', 'text/javascript; charset=utf-8'],
+  ['/informe.js', 'informe.js', 'text/javascript; charset=utf-8'],
+  ['/jspdf.js', '../node_modules/jspdf/dist/jspdf.umd.min.js', 'text/javascript; charset=utf-8'],
   ['/consejo.webp', 'consejo.webp', 'image/webp'],
 ]) {
   const binary = type.startsWith('image/');
