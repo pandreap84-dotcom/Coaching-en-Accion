@@ -53,10 +53,49 @@
     <section id="teams-tools" hidden>
       <div class="tool-heading"><h1>Coaching de equipos</h1></div>
       <article class="panel team-tool">
+        <h2>Diagnóstico individual</h2>
+        <p>Reflexiona sobre cómo contribuyes al equipo e identifica una acción de mejora.</p>
+        <a class="button primary" href="/diagnostico-individual">Abrir Diagnóstico individual</a>
+      </article>
+      <article class="panel team-tool">
         <h2>Rueda de Equipos</h2>
         <p>Evalúa cómo está tu equipo, identifica las fortalezas que lo ayudan y acuerda próximos pasos.</p>
         <a class="button primary" href="/rueda-de-equipos">Abrir Rueda de Equipos</a>
       </article>
+    </section>
+    <section id="individual-diagnosis" hidden>
+      <section class="tool-heading">
+        <div>
+          <p><a href="/coaching-de-equipos">Coaching de equipos</a></p>
+          <h1>Diagnóstico individual</h1>
+        </div>
+      </section>
+      <section class="panel diagnosis-panel" id="diagnosis-questionnaire">
+        <h2 tabindex="-1">¿Cómo contribuyes a tu equipo?</h2>
+        <p>Piensa en cómo actúas habitualmente con tu equipo. Elige una opción por pregunta según la frecuencia con que lo haces.</p>
+        <p class="small muted" id="diagnosis-privacy">Tus respuestas y notas permanecen en esta pantalla. Se borran al recargar o cerrar la página.</p>
+        <form id="diagnosis-form" autocomplete="off" aria-describedby="diagnosis-privacy">
+          <div id="diagnosis-questions"></div>
+          <div class="actions">
+            <button class="button primary" type="submit" disabled>Ver mi diagnóstico</button>
+          </div>
+        </form>
+      </section>
+      <section class="panel diagnosis-panel" id="diagnosis-result" hidden>
+        <h2 tabindex="-1">Mi diagnóstico personal</h2>
+        <div class="score-wrap">
+          <table class="rating-table">
+            <thead><tr><th scope="col">Pregunta</th><th scope="col">Mi respuesta</th></tr></thead>
+            <tbody id="diagnosis-answers"></tbody>
+          </table>
+        </div>
+        <h3 class="spaced">Preguntas para reflexionar y conversar</h3>
+        <p>Si conversas con el equipo, comparte solo lo que tú decidas. Escribir es opcional.</p>
+        <div id="diagnosis-reflection"></div>
+        <div class="actions">
+          <button class="button" id="diagnosis-edit" type="button">Volver a mis respuestas</button>
+        </div>
+      </section>
     </section>
     <div id="workspace" hidden>
       <section class="tool-heading">

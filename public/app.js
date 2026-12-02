@@ -1727,6 +1727,14 @@ if (teamsRoute) {
   document.querySelector('#catalog').hidden = true;
   document.querySelector('#teams-tools').hidden = false;
   document.title = 'Coaching de equipos · Herramientas de Coaching';
+} else if (['/diagnostico-individual', '/diagnostico-individual/'].includes(location.pathname)) {
+  document.querySelector('#catalog').hidden = true;
+  const diagnosis = document.querySelector('#individual-diagnosis');
+  diagnosis.hidden = false;
+  document.title = 'Diagnóstico individual · Herramientas de Coaching';
+  const moduleUrl = new URL('/diagnostico-individual.js', location.origin);
+  moduleUrl.search = new URL(import.meta.url).search;
+  import(moduleUrl).then(({ setupDiagnosis }) => setupDiagnosis(diagnosis));
 } else if (!catalogRoute) {
   document.querySelector('#catalog').hidden = true;
   document.querySelector('#workspace').hidden = false;

@@ -5,6 +5,7 @@ for (const [path, file, type] of [
   ['/', 'index.html', 'text/html; charset=utf-8'],
   ['/style.css', 'style.css', 'text/css; charset=utf-8'],
   ['/app.js', 'app.js', 'text/javascript; charset=utf-8'],
+  ['/diagnostico-individual.js', 'diagnostico-individual.js', 'text/javascript; charset=utf-8'],
   ['/informe.js', 'informe.js', 'text/javascript; charset=utf-8'],
   ['/jspdf.js', '../node_modules/jspdf/dist/jspdf.umd.min.js', 'text/javascript; charset=utf-8'],
   ['/consejo.webp', 'consejo.webp', 'image/webp'],
@@ -44,7 +45,7 @@ export default {
         return Response.json({ error: 'No se pudo completar la solicitud.' }, { status: 500 });
       }
     }
-    const pageRoutes = ['/coach', '/coaching-de-equipos', '/coaching-de-equipos/', '/rueda-de-equipos', '/rueda-de-equipos/'];
+    const pageRoutes = ['/coach', '/coaching-de-equipos', '/coaching-de-equipos/', '/rueda-de-equipos', '/rueda-de-equipos/', '/diagnostico-individual', '/diagnostico-individual/'];
     const asset = assets[pageRoutes.includes(path) ? '/' : path];
     if (!asset) return new Response('Página no encontrada.', { status: 404 });
     const body = asset.binary ? Uint8Array.from(atob(asset.body), character => character.charCodeAt(0)) : asset.body;

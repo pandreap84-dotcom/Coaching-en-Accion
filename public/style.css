@@ -240,3 +240,16 @@ body[data-screen="inicio"] #begin-evaluation { display:inline-block; }
 .development-slots .field {
   margin-bottom: 0;
 }
+
+.team-tool + .team-tool { margin-top: 16px; }
+.diagnosis-panel { max-width: 830px; }
+.diagnosis-question + .diagnosis-question { margin-top: 14px; }
+.diagnosis-frequencies {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px 12px;
+}
+.diagnosis-frequencies input { width: 18px; height: 18px; accent-color: var(--accent); }
+@media (max-width: 560px) {
+  .diagnosis-frequencies { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
