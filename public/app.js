@@ -28,7 +28,7 @@ const soloFactors = [...initialFactors.slice(0, 6), 'Propósito', 'Positividad']
 const participantKeyName = 'rueda-participante-' + sessionId;
 const draftKey = 'rueda-diagnostico-' + (sessionId || 'individual');
 const roomDraftKey = 'rueda-grupo-borrador-' + sessionId;
-const flow = ['registro', 'fortalezas', 'rueda', 'resultado', 'sala', 'autoevaluacion', 'dialogo', 'desarrollo', 'analisis'];
+const flow = ['registro', 'fortalezas', 'rueda', 'resultado', 'sala', 'autoevaluacion', 'dialogo', 'analisis'];
 const wheelPath = '/rueda-de-equipos';
 const teamsRoute = ['/coaching-de-equipos', '/coaching-de-equipos/'].includes(location.pathname);
 const catalogRoute = location.pathname === '/' && !sessionId && !oldCoachKey &&
@@ -120,12 +120,12 @@ function selectedStep() {
   const step = location.hash.slice(1);
   if (!flow.includes(step)) return 'inicio';
   if (step === 'registro') return session.groupSent && participant.sent ? 'resultado' : step;
-  const teamStep = ['sala', 'desarrollo', 'analisis'].includes(step);
+  const teamStep = ['sala', 'analisis'].includes(step);
   if (teamStep && !sessionId) return 'inicio';
   if (!participant.name.trim()) return 'registro';
   if (session.expectedCount && participant.strengths.length === strengthCount && step !== 'fortalezas') return 'sala';
   if (step === 'fortalezas' || participant.strengths.length !== strengthCount) return 'fortalezas';
-  if (['resultado', 'sala', 'desarrollo', 'analisis'].includes(step) && !participant.saved) return 'rueda';
+  if (['resultado', 'sala', 'analisis'].includes(step) && !participant.saved) return 'rueda';
   if (teamStep) return participant.sent ? 'sala' : 'resultado';
   return step;
 }
@@ -159,7 +159,7 @@ function landing() {
 }
 
 function registration() {
-  return '<section class="panel flow-panel"><h2 tabindex="-1">Registro</h2><p>Escribe tu nombre y pulsa <strong>Continuar a fortalezas</strong>.</p>' +
+  return '<section class="panel flow-panel"><h2 tabindex="-1">Registro</h2><p>Escribe el nombre que quieres que vea tu coach y pulsa <strong>Continuar a fortalezas</strong>. Tu nombre se guarda en este navegador.</p>' +
     '<p class="muted">Tu coach recibirá tu nombre, tus cinco fortalezas y tu calificación cuando la envíes.</p>' +
     '<form id="register">' + field('Tu nombre', 'name="person" maxlength="100" required autocomplete="off"', participant.name) +
     '<div class="actions"><button class="button primary" type="submit">Continuar a fortalezas</button>' + stepLink('inicio', 'Volver al inicio') +
@@ -167,7 +167,7 @@ function registration() {
 }
 
 function start() {
-  return '<section class="panel"><h2>Crear sesión grupal</h2><p>Indica el nombre del equipo y cuántas personas responderán. Revisa los ocho factores y comparte el código.</p><form id="create">' +
+  return '<section class="panel"><h2>Crear sesión grupal</h2><p>Escribe el nombre del equipo, revisa los ocho factores iniciales y crea la sesión. Comparte el código generado. El equipo definirá los otros dos factores en la rueda grupal.</p><form id="create">' +
     field('Nombre del equipo', 'name="team" maxlength="100" required placeholder="Ej. Equipo comercial"') +
     field('¿Cuántas personas van a calificar?', 'name="expected" type="number" min="1" max="100" step="1" required inputmode="numeric"') +
     '<p class="small muted">El promedio aparece automáticamente al recibir ese número de calificaciones.</p>' +
@@ -287,7 +287,7 @@ function strengthPicker() {
   const selected = participant.strengths;
   const rank = index => selected.indexOf(index) + 1;
   return '<div class="layout"><section class="panel"><h2 tabindex="-1">Elige tus cinco fortalezas</h2>' +
-    '<p>Marca tus cinco fortalezas principales en orden. Si tienes tu perfil VIA, sigue ese orden.</p>' +
+    '<p>Elige las cinco fortalezas que más te representan, en orden de importancia. Si tienes tu perfil VIA, sigue ese orden. El equipo usará estas fortalezas para identificar qué puede ayudarle a mejorar.</p>' +
     '<p class="small muted">Pulsa una fortaleza marcada para quitarla. Cuando tengas cinco, pulsa <strong>Continuar</strong>.</p>' +
     '<p class="score-state" id="strength-count" role="status">' + selected.length + ' de ' + strengthCount + ' seleccionadas</p>' +
     '<div class="virtues">' + virtues.map(([title, items]) => '<fieldset class="virtue"><legend>' + title + '</legend><div class="rank-choices">' +
@@ -350,7 +350,7 @@ function access() {
     '<section class="panel stacked"><h3>Historial y nueva ronda</h3><p>Archivar conserva las respuestas y cierra el código. Una nueva ronda copia el nombre y las áreas del equipo, genera otro código y deja los resultados en blanco.</p>' +
     '<div class="actions">' + (!archived ? button('archive-session', 'Guardar y archivar') : '') +
     button('restart-session', 'Iniciar nueva ronda') + '</div></section>' +
-    '<details class="panel stacked session-delete" id="session-delete"><summary>Eliminar sesión definitivamente</summary>' +
+    '<details class="panel stacked session-delete"><summary>Eliminar sesión definitivamente</summary>' +
     '<p>Se borrarán el código y todos los resultados individuales y grupales de esta sesión, incluidas las fortalezas y reflexiones. El borrado es irreversible.</p>' +
     '<form id="delete-session">' +
     field('Escribe ELIMINAR para confirmar', 'name="confirmation" required maxlength="8" autocomplete="off" spellcheck="false"') +
@@ -479,8 +479,6 @@ let room;
 let sharedStage = 'sala';
 let factorDraft = ['', ''];
 let selfDraft = null;
-let developmentDraft = null;
-let developmentDirty = false;
 let analysisMode = false;
 let analysisDraft = null;
 const planQuestions = ['¿Qué acción concreta van a realizar y qué fortaleza usarán?', '¿Quién se encargará de impulsarla?', '¿Cuándo y cómo revisarán el avance?'];
@@ -636,33 +634,32 @@ function sharedRoom() {
     const progress = '<p class="score-state" id="shared-progress" role="status">' + sharedProgress() + '</p>';
     if (room.factors.length < 10) {
       const fields = factorDraft.map((value, index) => field('Factor ' + (index + 9),
-        'name="name" data-shared-factor="' + index + '" maxlength="70" required placeholder="' +
-          ['Ej. Coordinación', 'Ej. Aprendizaje'][index] + '" aria-describedby="shared-factor-error"', value)).join('');
+        'name="name" data-shared-factor="' + index + '" maxlength="70" required', value)).join('');
       return title + '<section class="panel">' + steps + '<h3>1. Acuerden los dos factores adicionales</h3>' +
-        '<p>Escriban dos nombres distintos que no estén en la lista. Una persona guarda los factores y la rueda de todos se actualiza automáticamente.</p>' +
+        '<p>Lean los ocho factores iniciales y conversen. ¿Qué otras dos áreas son importantes para este equipo? Una persona escribe los dos nombres acordados y pulsa «Guardar factores». Los nombres aparecerán automáticamente en la rueda de todos.</p>' +
         '<ul>' + room.factors.map(name => '<li>' + html(name) + '</li>').join('') + '</ul>' +
         (archived ? '<p>La sesión fue archivada antes de acordar los factores.</p>' :
-          '<form id="shared-factors">' + fields + '<p class="inline-error" id="shared-factor-error" role="alert" hidden></p>' +
-          '<button type="submit" class="button primary">Guardar factores y continuar</button></form>') +
+          isCoach ? '<p>El equipo puede guardar los nombres desde su enlace de participación.</p>' :
+          '<form id="shared-factors">' + fields + '<button type="submit" class="button primary">Guardar factores</button></form>') +
         '</section>';
     }
     const rating = !isCoach && !room.ownReady && !archived ?
-      '<p>Califica en silencio cómo ves a tu equipo hoy, del 1 (muy insatisfecho) al 10 (totalmente satisfecho).</p>' +
+      '<p>Responde por tu cuenta y en silencio. En cada factor, califica cómo ves al equipo hoy. Usa 1 si estás totalmente insatisfecho y 10 si estás totalmente satisfecho. La meta es 10 en todos los factores.</p>' +
+      '<p>Ejemplo: si el equipo se apoya pero aún le cuesta coordinarse, asigna a Trabajo en equipo el puntaje que refleje tu experiencia.</p>' +
       '<form id="shared-rating">' + scoreTable(roomBallot.scores, true, room.factors, true) +
       '<div class="actions">' + button('save-room-draft', 'Guardar borrador') +
       '<button type="submit" class="button primary">Enviar mi calificación</button></div></form>' :
       '<p>' + (archived ? 'La sesión fue archivada antes de completar las calificaciones.' : isCoach ?
         'Cuando llegue la última calificación, aquí aparecerá una sola rueda con el promedio de cada factor.' :
         'Tu calificación ya se guardó. Cuando todos respondan, aquí verás el promedio del equipo.') + '</p>';
-    return title + '<section class="panel">' + steps + '<h3 tabindex="-1" id="shared-rating-heading">2. Califiquen cómo está el equipo</h3>' +
-      progress + (isCoach ? '<ul>' + room.factors.map(name => '<li>' + html(name) + '</li>').join('') + '</ul>' : '') +
-      rating + '</section>';
+    return title + '<section class="panel">' + steps + '<h3>2. Califiquen cómo está el equipo</h3>' +
+      progress + rating + '</section>';
   }
   if (sharedStage === 'autoevaluacion' && !isCoach) {
     selfDraft ||= room.factors.map((_, index) => ({ current: room.selfScores?.[index] ?? '', goal: 10 }));
     const readonly = archived || Boolean(room.receipt.dialogueAt);
     return title + '<div class="layout"><section class="panel">' + steps + '<h3>3. Evalúa tu propio aporte</h3>' +
-      '<p>Califica tu aporte en cada factor, del 1 (muy bajo) al 10 (excelente). Por ejemplo, en Comunicación piensa en cómo escuchas y compartes tus ideas.</p>' +
+      '<p>Ahora piensa en lo que haces tú en esas mismas diez áreas. Por ejemplo, para Comunicación pregúntate «¿Qué tan bien escucho y comunico mis ideas?». Usa 1 para un aporte muy bajo y 10 para un aporte excelente. Estos puntajes se guardan por separado del promedio grupal.</p>' +
       '<form id="shared-self">' + scoreTable(selfDraft, !readonly, room.factors) +
       '<div class="actions">' + button('shared-sala', 'Anterior') +
       (readonly ? button('shared-dialogo', 'Ver diálogo', true) :
@@ -677,101 +674,21 @@ function sharedRoom() {
       html(analysisDraft[index]) + '</textarea></label>').join('');
     const ready = room.selfExpected > 0 && room.selfCount === room.selfExpected;
     return title + '<section class="panel">' + steps + '<h3>4. Conversen sobre lo que encontraron</h3>' +
+      '<p>Revisen la rueda grupal con el coach. Comparen qué vieron en el equipo y qué descubrió cada persona sobre su aporte. Compartan los ejemplos que quieran comentar y acuerden qué áreas trabajar primero. Una persona puede registrar las respuestas del grupo.</p>' +
       '<p class="score-state" id="shared-progress" role="status">' + sharedProgress() + '</p><form id="shared-dialogue">' +
       prompts + '<div class="actions">' + button('shared-sala', 'Ver rueda grupal') +
       (writable ? '<button id="save-shared-dialogue" type="submit" class="button primary"' + (ready ? '' : ' disabled') + '>Guardar diálogo y continuar</button>' : '') +
-      (done ? button(isCoach ? 'shared-analisis' : 'shared-desarrollo', 'Continuar con Fortalezas de Carácter', true) : '') +
+      (done ? button('shared-analisis', 'Continuar con Fortalezas de Carácter', true) : '') +
       '</div></form></section>';
   }
   return title + '<div class="layout"><section class="panel">' + steps + '<h3>Promedio de la calificación del equipo</h3>' +
-    '<p>Revisen con el coach el promedio de las ' + room.receipt.responseCount +
-    ' calificaciones antes de continuar.</p>' +
+    '<p>Revisen esta rueda con el coach antes de pasar a la autoevaluación. Cada punto es el promedio de las ' + room.receipt.responseCount +
+    ' calificaciones recibidas para ese factor. Cada integrante tiene el mismo peso.</p>' +
     scoreTable(room.summary, false, room.factors) + '<div class="actions">' +
     (!isCoach && (!archived || room.selfScores) ? button('shared-autoevaluacion', room.selfScores ? 'Ver mi autoevaluación' : 'Continuar a mi autoevaluación', true) : '') +
     (isCoach || room.selfScores ? button('shared-dialogo', 'Ir al diálogo del equipo', isCoach) : '') +
-    (room.receipt.dialogueAt ? button(isCoach ? 'shared-analisis' : 'shared-desarrollo', 'Ver fortalezas y plan') : '') +
+    (room.receipt.dialogueAt ? button('shared-analisis', 'Ver fortalezas y plan') : '') +
     '</div></section>' + wheelPanel('Rueda grupal consolidada') + '</div>';
-}
-
-const personalUses = {
-  mejora: { title: 'Puntajes más bajos', guidance: 'Elige los factores que quieres mejorar.',
-    reflection: '¿En qué situación concreta aplicarías estas fortalezas?' },
-  aplicada: { title: 'Puntajes más altos', guidance: 'Elige los factores en los que tu equipo se destaca.',
-    reflection: '¿Cómo ayudaron estas fortalezas a conseguir el resultado?',
-    continuation: '¿Cómo puedes seguir aprovechándolas?' },
-};
-
-function personalDevelopment() {
-  developmentDraft ||= room.personalResult.development ?
-    structuredClone(room.personalResult.development) : { selections: [], commitment: '', followUp: '' };
-  const editable = !room.archived;
-  const strengthsForPlan = [...new Set([...room.personalResult.strengths, ...room.teamStrengths.map(item => item.strength)])];
-  const note = (name, label, value) => '<label class="field">' + label +
-    '<textarea name="' + name + '" maxlength="600"' + (editable ? ' required' : ' readonly') + '>' + html(value) + '</textarea></label>';
-  const groups = Object.entries(personalUses).map(([use, labels]) => {
-    const direction = use === 'mejora' ? 1 : -1;
-    const ranked = room.factors.map((factor, index) => ({ factor, score: room.summary[index].current }))
-      .filter(row => typeof row.score === 'number')
-      .sort((a, b) => direction * (a.score - b.score));
-    const chosen = developmentDraft.selections.filter(row => row.use === use);
-    const available = ranked.filter(row => !chosen.some(item => item.factor === row.factor));
-    const chooser = editable && available.length ? '<div class="development-picker">' +
-      '<label class="field">Selecciona un factor<select id="development-' + use + '">' +
-      available.map(row => '<option value="' + html(row.factor) + '">' + html(row.factor) + ' · ' + fmt(row.score) + '</option>').join('') +
-      '</select></label>' + button('development-add-' + use, 'Agregar factor') + '</div>' : '';
-    const cards = chosen.map(row => {
-      const index = developmentDraft.selections.indexOf(row);
-      const score = ranked.find(item => item.factor === row.factor)?.score;
-      const options = strengthsForPlan.map(strength => '<label class="choice"><input type="checkbox" name="strength" value="' +
-        strength + '"' + (row.strengths.includes(strength) ? ' checked' : '') + (editable ? '' : ' disabled') +
-        '> ' + strengths[strength] + '</label>').join('');
-      return '<article class="development-card" data-development-index="' + index + '"><div class="room-title"><h4>' +
-        html(row.factor) + ' <span class="development-score">' + fmt(score) + ' / 10</span></h4>' +
-        (editable ? button('development-remove-' + index, 'Quitar') : '') + '</div>' +
-        '<fieldset class="virtue"><legend>' + (use === 'mejora' ? 'Fortalezas que pondré en práctica' : 'Fortalezas que ya uso') +
-        '</legend><div class="development-choices">' + options + '</div></fieldset>' +
-        note('reflection', labels.reflection, row.reflection) +
-        (labels.continuation ? note('continuation', labels.continuation, row.continuation) : '') + '</article>';
-    }).join('');
-    return '<section class="development-group"><h3>' + labels.title + '</h3><p>' + labels.guidance + '</p>' + chooser + cards + '</section>';
-  }).join('');
-  return '<div class="room-title"><h2 tabindex="-1">Fortalezas y plan personal</h2>' +
-    button('room-refresh', 'Actualizar sala') + '</div><div class="layout development-layout">' +
-    '<aside class="development-wheel">' + wheelPanel('Rueda grupal') + '<div class="panel stacked">' + teamExtremes() + '</div></aside>' +
-    '<section class="panel"><form id="personal-development"><p>Elige al menos un factor en cada bloque. Selecciona sus fortalezas y escribe un ejemplo.</p>' +
-    groups + '<h3 class="spaced">Mi compromiso</h3>' +
-    note('commitment', '¿Qué acción concreta voy a realizar?', developmentDraft.commitment) +
-    note('followUp', '¿Cuándo y cómo revisaré mi avance?', developmentDraft.followUp) +
-    '<p class="inline-error" id="development-error" role="alert" hidden></p><div class="actions">' +
-    button(session.expectedCount ? 'shared-dialogo' : 'shared-sala', 'Anterior') +
-    (editable ? '<button class="button primary" type="submit">Guardar mi plan</button>' : '') +
-    (room.personalResult.development ? button('download-development', 'Descargar PDF', true) :
-      '<button type="button" class="button" disabled>Descargar PDF</button>') +
-    button('shared-analisis', 'Ir al plan del equipo') + '</div></form></section></div>';
-}
-
-async function downloadDevelopment() {
-  if (developmentDirty) throw new Error('Guarda tus cambios antes de descargar el PDF.');
-  const personal = room.personalResult;
-  if (!personal?.development) return;
-  const { saveDevelopmentPdf } = await import('/informe.js');
-  const wheelImage = app.querySelector('.development-wheel canvas')?.toDataURL('image/png');
-  const scores = room.factors.map((factor, index) => ({
-    factor, team: room.summary[index].current,
-    perception: personal.scores.find(row => row.factor === factor)?.current,
-    personal: personal.selfScores?.[index],
-  }));
-  await saveDevelopmentPdf({
-    team: session.name,
-    participant: personal.name,
-    scores, wheelImage,
-    signatureStrengths: personal.strengths.map(index => strengths[index]),
-    development: { ...personal.development, selections: personal.development.selections.map(item => ({
-      ...item, strengths: item.strengths.map(index => strengths[index]),
-    })) },
-    reflections: roomQuestions.map((question, index) => ({ question, answer: room.receipt.reflections[index] })).filter(item => item.answer),
-    teamPlan: (room.receipt.plan || []).map((answer, index) => ({ question: planQuestions[index], answer })).filter(item => item.answer),
-  });
 }
 
 function sharedProgress() {
@@ -781,13 +698,11 @@ function sharedProgress() {
 
 function teamRoom() {
   if (!room) return '<section class="panel"><h2>Rueda de Equipos · Grupal</h2><p class="muted">Cargando la sala…</p>' + button('room-refresh', 'Actualizar sala') + '</section>';
-  if (sharedStage === 'desarrollo' && !isCoach && room.personalResult && room.receipt &&
-      (!session.expectedCount || (room.receipt.dialogueAt && room.selfScores))) return personalDevelopment();
   if (session.expectedCount && (!analysisMode || !room.receipt?.dialogueAt)) return sharedRoom();
   const title = '<div class="room-title"><h2 tabindex="-1">' + (analysisMode && room.receipt ? 'Análisis de fortalezas' : 'Rueda de Equipos · Grupal') + ' · ' +
     html(session.name) + '</h2>' + button('room-refresh', 'Actualizar sala') + '</div>';
   if (room.receipt && analysisMode) {
-    const closed = session.archivedAt || room.archived || room.receipt.finishedAt;
+    const closed = session.archivedAt || room.receipt.finishedAt;
     const ready = ['mejora', 'aplicada'].every(use => room.teamCards.some(card => card.use === use));
     const prompts = session.expectedCount ? '' : roomQuestions.map((question, index) => '<label class="field">' + question +
       '<textarea maxlength="2000" data-analysis-reflection="' + index + '"' + (closed ? ' readonly' : '') + '>' +
@@ -799,7 +714,7 @@ function teamRoom() {
       '<div class="actions"><button type="button" class="button primary" data-action="continue-plan" data-analysis-action' +
       (ready || closed ? '' : ' disabled') + '>Continuar a reflexión y plan de acción</button></div>' +
       '<div class="layout spaced"><div><section class="panel" id="room-action-plan" tabindex="-1"><h3>Reflexión final y plan de acción</h3>' +
-      '<p class="muted">' + (session.expectedCount ? 'Retomen lo conversado y conviértanlo en un compromiso. ' : 'Respondan las preguntas en equipo. ') + ' Definan una acción, quién la liderará y cómo revisarán el avance.</p>' +
+      '<p class="muted">' + (session.expectedCount ? 'Retomen lo conversado y conviértanlo en un compromiso. ' : 'Respondan las preguntas en equipo. ') + ' Acuerden qué acción tomarán, quién la impulsará y cómo y cuándo revisarán el avance. Pulsen «Guardar» si van a retomar el plan más tarde o «Finalizar sesión» cuando esté completo.</p>' +
       '<p id="analysis-wait" class="callout"' + (ready || closed ? ' hidden' : '') + '>Vinculen una fortaleza para mejorar y otra ya aplicada para continuar.</p>' +
       '<form id="room-analysis"><fieldset class="unframed" id="analysis-fields"' + (ready || closed ? '' : ' disabled') + '>' + prompts +
       '<h4 class="spaced">Plan de acción del equipo</h4>' + commitments +
@@ -864,12 +779,12 @@ function teamChoices(use) {
   return '<ul class="team-decision-list">' + agreed.map(card => {
     const index = room.teamCards.indexOf(card);
     return '<li><span><strong>' + strengths[card.strength] + '</strong> · ' + html(card.factor) + '</span>' +
-      (!session.archivedAt && !room.archived && !room.receipt.finishedAt ? button('team-remove-' + index, 'Quitar selección') : '') + '</li>';
+      (!session.archivedAt && !room.receipt.finishedAt ? button('team-remove-' + index, 'Quitar selección') : '') + '</li>';
   }).join('') + '</ul>';
 }
 
 function teamSelectionFields(use) {
-  if (!room.receipt || !room.teamStrengths.length || session.archivedAt || room.archived || room.receipt.finishedAt) return '';
+  if (!room.receipt || !room.teamStrengths.length || session.archivedAt || room.receipt.finishedAt) return '';
   const high = use === 'aplicada';
   const factors = room.factors.flatMap((factor, index) => {
     const score = room.summary[index].current;
@@ -901,11 +816,11 @@ function collectiveStrengths() {
   const column = (use, title, description) => '<section class="virtue"><h3>' + title + '</h3><p class="muted">' + description + '</p>' +
     '<div id="team-fields-' + use + '">' + teamSelectionFields(use) + '</div><div class="spaced" id="team-choices-' + use + '">' + teamChoices(use) + '</div></section>';
   return '<section class="panel stacked" id="team-strengths" tabindex="-1"><h2>Fortalezas del equipo</h2>' +
-    '<p>Marca los factores y las fortalezas. Guarda al menos un vínculo en cada bloque. Cada fortaleza marcada se aplica a los factores que seleccionaste.</p>' +
-    '<p class="small muted">El número indica cuántas personas eligieron esa fortaleza.</p>' +
+    '<p>Pueden elegir varios factores y todas las fortalezas que necesiten. Al pulsar «Guardar vínculos», cada fortaleza marcada se vincula con cada factor marcado. Guarden al menos un vínculo en cada bloque para avanzar a la reflexión.</p>' +
+    '<p class="small muted">El número junto a cada fortaleza indica cuántas personas la eligieron entre sus cinco principales.</p>' +
     teamExtremes() + '<div id="team-pool">' + teamPool() + '</div><div class="layout team-decisions">' +
-    column('mejora', 'Para mejorar los factores con menor puntaje', 'Elijan fortalezas que ayuden a mejorar los puntajes bajos.') +
-    column('aplicada', 'Aplicadas en los factores con mayor puntaje', 'Elijan fortalezas que ya les ayudaron a obtener los puntajes altos.') + '</div></section>';
+    column('mejora', 'Para mejorar los factores con menor puntaje', 'Empiecen por los puntajes más bajos. Por ejemplo, si Comunicación salió baja, podrían usar la curiosidad para escuchar y hacer preguntas antes de responder a un desacuerdo.') +
+    column('aplicada', 'Aplicadas en los factores con mayor puntaje', 'Miren los puntajes más altos y recuerden situaciones en las que al equipo le fue bien. Elijan las fortalezas que pusieron en práctica para lograrlo.') + '</div></section>';
 }
 
 function updateCollectiveStrengths(poolChanged) {
@@ -930,7 +845,6 @@ async function refreshRoom(full = false, keepDraft = false) {
           Boolean(data.receipt) !== Boolean(room.receipt) || data.archived !== room.archived ||
           data.receipt?.dialogueAt !== room.receipt?.dialogueAt || data.receipt?.finishedAt !== room.receipt?.finishedAt) {
         if (data.receipt?.dialogueAt && !room?.receipt?.dialogueAt) analysisDirty = false;
-        if (data.archived) { developmentDraft = null; developmentDirty = false; }
         syncRoom(data, keepDraft || analysisDirty);
         render();
         return;
@@ -1070,7 +984,7 @@ function render() {
     view = selectedStep();
     if (view === 'sala') {
       analysisMode = location.hash === '#analisis';
-      sharedStage = ['autoevaluacion', 'dialogo', 'desarrollo', 'analisis'].includes(location.hash.slice(1)) ?
+      if (session.expectedCount) sharedStage = ['autoevaluacion', 'dialogo', 'analisis'].includes(location.hash.slice(1)) ?
         location.hash.slice(1) : 'sala';
     }
     if (view === 'rueda' && session.groupSent && participant.sent) view = 'resultado';
@@ -1088,9 +1002,7 @@ function render() {
   const content = screens[view]();
   app.innerHTML = '<div class="coach-back"><div class="coach-nav-links"><a href="/coach">Todas las sesiones</a><a href="/coach#coach-inbox">Respuestas recibidas</a></div>' + button('coach-logout', 'Cerrar sesión') + '</div><nav class="tabs" aria-label="Etapas de la sesión">' + tabs.map(([id, label]) =>
     '<button class="tab' + (view === id ? ' active' : '') + '" type="button" data-action="view-' + id + '"' + (view === id ? ' aria-current="page"' : '') + '>' + label + '</button>').join('') +
-    '</nav>' + (view === 'sala' && !session.individualIntake ?
-      '<div class="coach-back">' + button('open-delete-session', 'Eliminar sesión') + '</div>' : '') +
-    (session.archivedAt && ['group', 'strengths'].includes(view) ?
+    '</nav>' + (session.archivedAt && ['group', 'strengths'].includes(view) ?
       '<p class="callout">Sesión archivada. Los resultados se conservan para consulta.</p><fieldset class="unframed" disabled>' + content + '</fieldset>' : content);
   drawWheel();
   startRoomPolling();
@@ -1239,51 +1151,14 @@ app.addEventListener('submit', event => {
       error.hidden = false;
     }
   }, event.submitter);
-  if (form.id === 'personal-development') perform(async () => {
-    const error = form.querySelector('#development-error');
-    error.hidden = true;
-    try {
-      const { development } = await request('/room-development', 'PUT', developmentDraft);
-      room.personalResult.development = development;
-      developmentDraft = structuredClone(development);
-      developmentDirty = false;
-      render();
-      app.querySelector('[data-action="download-development"]')?.focus();
-      notify('Plan personal guardado. Ya puedes descargar tu PDF.');
-    } catch (problem) {
-      error.textContent = problem.message;
-      error.hidden = false;
-    }
-  }, event.submitter);
   if (form.id === 'shared-factors') perform(async () => {
-    const error = form.querySelector('#shared-factor-error');
-    const inputs = [...form.querySelectorAll('[data-shared-factor]')];
-    error.hidden = true;
-    for (const input of inputs) input.removeAttribute('aria-invalid');
-    const names = new FormData(form).getAll('name').map(name => name.trim());
     try {
-      await request('/room-factors', 'PUT', { names });
+      await request('/room-factors', 'PUT', { names: factorDraft });
       await refreshRoom(true);
-      app.querySelector('#shared-rating-heading')?.focus();
-      notify('Se guardaron los dos factores. Ya pueden calificar los diez factores.');
+      notify('Factores guardados. Todos ya pueden calificar los diez factores.');
     } catch (problem) {
-      if (problem.status === 409) {
-        await refreshRoom(true);
-        if (room?.factors.length === 10) {
-          app.querySelector('#shared-rating-heading')?.focus();
-          notify('Los factores ya están guardados. Ya pueden calificar los diez.');
-          return;
-        }
-        throw problem;
-      }
-      const invalidFactor = problem.message.match(/^El Factor (9|10)\b/)?.[1];
-      const input = invalidFactor ? inputs[Number(invalidFactor) - 9] : inputs.find(field => !field.value.trim());
-      error.textContent = problem.message;
-      error.hidden = false;
-      if (input) {
-        input.setAttribute('aria-invalid', 'true');
-        input.focus();
-      }
+      if (problem.status === 409) await refreshRoom(true);
+      throw problem;
     }
   }, event.submitter);
   if (form.id === 'shared-rating') perform(async () => {
@@ -1309,7 +1184,7 @@ app.addEventListener('submit', event => {
     await request('/room-dialogue', 'PUT', { reflections: analysisDraft, version: analysisVersion });
     analysisDirty = false;
     await refreshRoom(true);
-    showSharedStage(isCoach ? 'analisis' : 'desarrollo');
+    showSharedStage('analisis');
     notify('Diálogo guardado. Ya pueden trabajar con las fortalezas del equipo.');
   }, event.submitter);
   if (form.id === 'room-coach-ballot') perform(async () => {
@@ -1378,20 +1253,6 @@ app.addEventListener('submit', event => {
 
 app.addEventListener('input', event => {
   const input = event.target;
-  if (input.closest('#personal-development')) {
-    const card = input.closest('[data-development-index]');
-    if (input.matches('textarea')) {
-      const target = card ? developmentDraft.selections[Number(card.dataset.developmentIndex)] : developmentDraft;
-      target[input.name] = input.value;
-      developmentDirty = true;
-    }
-    if (input.name === 'strength' && card) {
-      const target = developmentDraft.selections[Number(card.dataset.developmentIndex)];
-      target.strengths = Array.from(card.querySelectorAll('[name="strength"]:checked'), item => Number(item.value));
-      developmentDirty = true;
-    }
-    return;
-  }
   if (input.matches('[data-shared-factor]')) factorDraft[Number(input.dataset.sharedFactor)] = input.value;
   if (input.matches('[data-score]') && input.closest('#shared-self')) {
     const index = Number(input.dataset.score.split(':')[0]);
@@ -1493,17 +1354,6 @@ app.addEventListener('click', event => {
   const control = event.target.closest('[data-action]');
   if (!control) return;
   const action = control.dataset.action;
-  if (action.startsWith('development-add-') || action.startsWith('development-remove-')) {
-    if (action.startsWith('development-add-')) {
-      const use = action.slice('development-add-'.length);
-      const factor = app.querySelector('#development-' + use).value;
-      if (factor) developmentDraft.selections.push({ use, factor, strengths: [], reflection: '', continuation: '' });
-    } else developmentDraft.selections.splice(Number(action.slice('development-remove-'.length)), 1);
-    developmentDirty = true;
-    render();
-    return;
-  }
-  if (action === 'download-development') { perform(downloadDevelopment, control); return; }
   if (action.startsWith('shared-')) {
     showSharedStage(action.slice(7));
     return;
@@ -1531,7 +1381,6 @@ app.addEventListener('click', event => {
   if (action === 'continue-analysis' || action === 'back-group') {
     if (!room.receipt) return;
     if (session.expectedCount) { showSharedStage(action === 'back-group' ? 'dialogo' : 'analisis'); return; }
-    if (!isCoach && action === 'continue-analysis' && room.personalResult) { showSharedStage('desarrollo'); return; }
     analysisMode = action === 'continue-analysis';
     if (!isCoach) showStep(analysisMode ? 'analisis' : 'sala');
     else render();
@@ -1596,16 +1445,6 @@ app.addEventListener('click', event => {
         notify('Sesión archivada. Puedes abrirla desde tu historial.');
       }
     }, control);
-    return;
-  }
-  if (action === 'open-delete-session') {
-    if (!isCoach || session.individualIntake) return;
-    view = 'access';
-    notify();
-    render();
-    const details = app.querySelector('#session-delete');
-    details.open = true;
-    details.querySelector('[name="confirmation"]').focus();
     return;
   }
   if (action.startsWith('view-')) { view = action.slice(5); if (session.expectedCount && view === 'sala') { sharedStage = 'sala'; analysisMode = false; } notify(); render(); app.querySelector('[aria-current=page]')?.focus(); return; }
@@ -1778,7 +1617,7 @@ app.addEventListener('drop', event => {
 });
 
 window.addEventListener('beforeunload', event => {
-  if (groupDirty || participantDirty || roomDirty || analysisDirty || developmentDirty) { event.preventDefault(); event.returnValue = ''; }
+  if (groupDirty || participantDirty || roomDirty || analysisDirty) { event.preventDefault(); event.returnValue = ''; }
 });
 
 window.addEventListener('hashchange', () => {

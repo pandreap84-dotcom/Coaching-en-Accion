@@ -37,7 +37,7 @@ async function coachParticipants(db, sessionId) {
   const rows = await db.all('SELECT participant_key, response FROM participants WHERE session_id = ? ORDER BY rowid', sessionId);
   const participants = await Promise.all(rows.map(async (row, index) => {
     const id = await responseId(sessionId, row.participant_key);
-    const { development: _personalPlan, ...response } = JSON.parse(row.response);
+    const response = JSON.parse(row.response);
     return { ...response, scores: fixedGoals(response.scores), strengths: response.strengths.slice(0, 5), id, order: index + 1 };
   }));
   return { participants, legacyIds: new Map(rows.map((row, index) => [row.participant_key, participants[index].id])) };
@@ -169,7 +169,7 @@ export async function api(request, db, settings = {}) {
       return reply({ id }, 201);
     }
 
-    const match = path.match(/^\/api\/sessions\/([a-f0-9]{32})(?:\/(participant|group|claim|room|room-ballot|room-development|room-factors|room-self|room-dialogue|room-cards|room-team-cards|room-send|room-analysis|archive|restart|response-admin|delete-session))?$/);
+    const match = path.match(/^\/api\/sessions\/([a-f0-9]{32})(?:\/(participant|group|claim|room|room-ballot|room-factors|room-self|room-dialogue|room-cards|room-team-cards|room-send|room-analysis|archive|restart|response-admin|delete-session))?$/);
     if (!match) return failure('La dirección solicitada no existe.', 404);
     const [, id, section] = match;
     const session = await db.first('SELECT * FROM sessions WHERE id = ?', id);
@@ -242,10 +242,7 @@ export async function api(request, db, settings = {}) {
     }
 
     if (session.archived_at && (!coachMode || method !== 'GET')) {
-      const key = request.headers.get('X-Participant-Key') || '';
-      const canRead = method === 'GET' && (!section || section === 'room') && keyPattern.test(key) &&
-        await db.first('SELECT 1 FROM participants WHERE session_id = ? AND participant_key = ?', id, key);
-      if (!canRead) return closedSession();
+      return closedSession();
     }
     const storedRoom = id === individualIntake ? null : await db.first('SELECT * FROM room_results WHERE session_id = ?', id);
     const receipt = roomReceipt(storedRoom);
@@ -269,29 +266,23 @@ export async function api(request, db, settings = {}) {
       const activeFactors = receipt?.factors || [...factors, ...extraFactors];
       const lockedBallot = receipt && ['room', 'room-ballot'].includes(section) && method !== 'GET';
       if (lockedBallot) return failure('Los resultados grupales ya fueron enviados. Continúen con el análisis.', 409);
-      if (receipt?.finishedAt && method !== 'GET' && section !== 'room-development') return failure('La sesión ya se finalizó. Sus resultados están disponibles para consulta.', 409);
+      if (receipt?.finishedAt && method !== 'GET') return failure('La sesión ya se finalizó. Sus resultados están disponibles para consulta.', 409);
       if (unified && ['room-ballot', 'room-send'].includes(section)) {
         return failure('El promedio se guarda automáticamente al recibir todas las calificaciones.', 409);
       }
-      if (unified && section === 'room-factors' && method === 'PUT') {
+      if (unified && section === 'room-factors' && method === 'PUT' && !coachMode) {
         const { names } = await body();
-        if (!listOf(names, 2, name => textField(name, 70))) {
-          return failure('Escribe un nombre para cada factor, de hasta 70 caracteres.');
+        if (!validNames(names, factors) || names.length !== 2) {
+          return failure('Escribe dos factores distintos que no repitan los ocho iniciales.');
         }
-        if (canonical(names[0]) === canonical(names[1])) {
-          return failure('El Factor 10 repite el Factor 9. Escribe un nombre distinto.');
-        }
-        const repeated = names.findIndex(name => factors.some(factor => canonical(factor) === canonical(name)));
-        if (repeated >= 0) return failure('El Factor ' + (repeated + 9) + ' ya está entre los ocho iniciales. Escribe otro nombre.');
         const agreed = JSON.stringify(names.map(name => name.trim()));
         await db.run(`INSERT INTO rooms (session_id, extra_factors)
-          SELECT id, ? FROM sessions WHERE id = ? AND archived_at IS NULL AND group_deleted_at IS NULL
+          SELECT id, ? FROM sessions WHERE id = ? AND archived_at IS NULL
             AND NOT EXISTS (SELECT 1 FROM room_results WHERE session_id = sessions.id)
-          ON CONFLICT(session_id) DO UPDATE SET extra_factors = excluded.extra_factors
-          WHERE rooms.extra_factors = '[]'`, agreed, id);
+          ON CONFLICT(session_id) DO NOTHING`, agreed, id);
         const current = await db.first(roomFactorQuery, id);
         return current.extra === agreed ? reply({ saved: true }) :
-          failure('La sala cambió. Revisa si el equipo ya guardó los factores.', 409);
+          failure('Otro integrante ya guardó los factores. Revisa los nombres de la rueda compartida.', 409);
       }
       if (unified && section === 'room-self' && method === 'PUT' && !coachMode) {
         const { scores } = await body();
@@ -323,33 +314,6 @@ export async function api(request, db, settings = {}) {
       if (unified && !receipt?.dialogueAt && ['room-analysis', 'room-team-cards', 'room-cards'].includes(section)) {
         return failure('Completen el diálogo del equipo antes de vincular fortalezas.', 409);
       }
-      if (section === 'room-development' && method === 'PUT' && !coachMode) {
-        if (!receipt || (unified && !receipt.dialogueAt)) return failure('Completen el diálogo antes de crear tu plan personal.', 409);
-        const { selections, commitment, followUp } = await body();
-        const profile = JSON.parse(personal.response);
-        const valid = Array.isArray(selections) && selections.length <= receipt.factors.length * 2 &&
-          selections.every(item => item && receipt.factors.includes(item.factor) && ['mejora', 'aplicada'].includes(item.use) &&
-            Array.isArray(item.strengths) && item.strengths.length > 0 && item.strengths.length <= 24 &&
-            item.strengths.every(strengthIndex) && unique(item.strengths) && textField(item.reflection, 600) &&
-            (item.use !== 'aplicada' || textField(item.continuation, 600)));
-        if (!valid || !unique(selections.map(item => JSON.stringify([item.use, item.factor]))) ||
-            new Set(selections.map(item => item.use)).size !== 2 || !textField(commitment, 600) || !textField(followUp, 600)) {
-          return failure('Elige al menos un factor por bloque. Completa las fortalezas, las reflexiones y tu compromiso.');
-        }
-        if (unified && !profile.selfScores) return failure('Guarda tu autoevaluación antes de crear tu plan personal.', 409);
-        const development = {
-          selections: selections.map(({ factor, use, strengths, reflection, continuation }) => ({
-            factor, use, strengths, reflection: reflection.trim(),
-            continuation: use === 'aplicada' ? continuation.trim() : '',
-          })),
-          commitment: commitment.trim(), followUp: followUp.trim(),
-        };
-        const result = await db.run(`UPDATE participants SET response = json_set(response, '$.development', json(?))
-          WHERE session_id = ? AND participant_key = ? AND EXISTS
-          (SELECT 1 FROM sessions WHERE id = participants.session_id AND archived_at IS NULL)`,
-          JSON.stringify(development), id, participantKey);
-        return Number(result.meta?.changes ?? result.changes) ? reply({ development }) : closedSession();
-      }
       if (section === 'room' && method === 'GET') {
         const [entries, roster, agreed] = await Promise.all([
           db.all('SELECT participant_key, ballot, cards FROM room_entries WHERE session_id = ?', id),
@@ -369,26 +333,18 @@ export async function api(request, db, settings = {}) {
           }
         }
         const summary = receipt?.summary || resultSummary(activeFactors, unified ? [] : ballots);
-        const profile = personal ? JSON.parse(personal.response) : null;
-        const personalResult = profile ? {
-          name: profile.name,
-          strengths: profile.strengths.slice(0, 5),
-          scores: [...factors.map((factor, index) => ({ factor, current: profile.scores[index].current })),
-            ...(profile.extra || []).map(row => ({ factor: row.name, current: row.current }))],
-          selfScores: profile.selfScores ?? null,
-          development: profile.development ?? null,
-        } : null;
         if (unified) {
+          const profile = personal ? JSON.parse(personal.response) : null;
           const pending = roster.filter(row => !JSON.parse(row.response).selfScores).length;
           return reply({ factors: activeFactors, summary, responseCount: roster.length,
             readyCount: roster.length, participantCount: expectedCount, receipt, expectedCount,
-            ownReady: Boolean(profile), personalResult, selfScores: profile?.selfScores ?? null, selfCount: roster.length - pending,
+            ownReady: Boolean(profile), selfScores: profile?.selfScores ?? null, selfCount: roster.length - pending,
             selfExpected: roster.length, archived: Boolean(session.archived_at),
             teamStrengths: teamStrengths(roster), teamCards: agreed, cards, discussions: [],
             own: own ? { ballot: null, cards: JSON.parse(own.cards) } : null });
         }
         const readyCount = ballots.filter(ballot => ballotComplete(ballot, extraFactors)).length;
-        return reply({ factors: activeFactors, summary, responseCount: receipt?.responseCount ?? ballots.length, readyCount, receipt, personalResult, archived: Boolean(session.archived_at),
+        return reply({ factors: activeFactors, summary, responseCount: receipt?.responseCount ?? ballots.length, readyCount, receipt,
           ownReady: Boolean(own?.ballot && ballotComplete(JSON.parse(own.ballot), extraFactors)), proposals: [...proposals.values()], cards,
           teamStrengths: teamStrengths(roster), participantCount: roster.length,
           teamCards: agreed.filter(card => activeFactors.includes(card.factor)),
@@ -479,12 +435,11 @@ export async function api(request, db, settings = {}) {
         if (final && commitments.some(value => !value)) return failure('Completa la acción, el responsable y el seguimiento antes de finalizar.');
         const condition = `AND (SELECT COUNT(DISTINCT use) FROM room_team_cards WHERE session_id = room_results.session_id
           AND factor IN (SELECT value FROM json_each(room_results.payload, '$.factors'))) = 2`;
-        const storedAnalysis = JSON.parse(storedRoom.analysis);
-        const previousAnalysis = Array.isArray(storedAnalysis) ? {} : storedAnalysis;
+        const previousAnalysis = JSON.parse(storedRoom.analysis);
         const result = await db.run(`UPDATE room_results SET analysis = ?, analysis_version = analysis_version + 1, finished_at = ?
           WHERE session_id = ? AND analysis_version = ? AND finished_at IS NULL
             AND EXISTS (SELECT 1 FROM sessions WHERE id = room_results.session_id AND archived_at IS NULL) ${condition}`,
-          JSON.stringify({ ...previousAnalysis,
+          JSON.stringify({ ...(Array.isArray(previousAnalysis) ? {} : previousAnalysis),
             reflections: unified ? receipt.reflections : answers, plan: commitments, dialogueAt: receipt.dialogueAt }),
           final ? Date.now() : null, id, version);
         if (!Number(result.meta?.changes ?? result.changes)) {
