@@ -18,6 +18,9 @@ if (!storage.prepare('PRAGMA table_info(sessions)').all().some(column => column.
 }
 storage.exec(await readFile(new URL('./drizzle/0004_response_inbox.sql', import.meta.url), 'utf8'));
 storage.exec(await readFile(new URL('./drizzle/0005_sequential_workflow.sql', import.meta.url), 'utf8'));
+if (!storage.prepare('PRAGMA table_info(sessions)').all().some(column => column.name === 'expected_count')) {
+  storage.exec(await readFile(new URL('./drizzle/0006_shared_wheel.sql', import.meta.url), 'utf8'));
+}
 const db = {
   run: (sql, ...args) => storage.prepare(sql).run(...args),
   first: (sql, ...args) => storage.prepare(sql).get(...args),
