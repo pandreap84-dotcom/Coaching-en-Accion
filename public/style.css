@@ -159,7 +159,12 @@ main.frame:has(#catalog:not([hidden])) { width:min(1450px,calc(100% - 64px)); }
 #begin-evaluation { display:none; text-decoration:none; }
 body[data-screen="inicio"] #begin-evaluation { display:inline-block; }
 
+.session-landing { grid-template-areas:"intro instructions"; }
+.session-landing .session-intro { grid-area:intro; }
+.session-landing .session-instructions { grid-area:instructions; }
+
 @media(max-width:840px) {
+  .session-landing { grid-template-areas:"instructions" "intro"; }
   main.frame:has(#catalog:not([hidden])), .topbar-inner { width:calc(100% - 36px); }
   .cover { grid-template-columns:1fr; }
   .cover-copy { max-width:600px; }

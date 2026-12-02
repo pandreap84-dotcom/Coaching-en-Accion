@@ -141,21 +141,28 @@ function stepLink(step, label, primary = false) {
 }
 
 function landing() {
-  return '<div class="layout"><section class="panel"><h2 tabindex="-1">' + (sessionId ? html(session.name) : 'Explora cómo está tu equipo') +
+  const intro = '<section class="panel session-intro"><h2 tabindex="-1">' + (sessionId ? html(session.name) : 'Explora cómo está tu equipo') +
     '</h2><p>Usa la rueda para conversar sobre cómo trabaja tu equipo, qué hace bien y qué puede mejorar.</p>' +
-    (session.expectedCount ? '<div class="actions">' + stepLink(participant.name ? 'sala' : 'registro', participant.name ? 'Entrar a la sala' : 'Comenzar', true) + '</div>' :
-    participant.saved ? '<div class="actions">' + stepLink('resultado', 'Ver mi resultado') + joinLink() + '</div>' :
-      participant.name ? '<div class="actions">' + stepLink('rueda', 'Continuar borrador') + '</div>' : '') + '</section>' +
-    '<aside class="panel"><h3>Cómo funciona</h3><ol>' +
+    (!sessionId && participant.saved ? '<div class="actions">' + stepLink('resultado', 'Ver mi resultado') + '</div>' :
+      !sessionId && participant.name ? '<div class="actions">' + stepLink('rueda', 'Continuar borrador') + '</div>' : '') + '</section>';
+  const instructions = '<aside class="panel session-instructions"><h3>Cómo funciona</h3><ol>' +
     '<li><strong>Prepárate.</strong> Escribe tu nombre y elige tus cinco fortalezas.</li>' +
     (session.expectedCount ? '<li><strong>Acuerden los factores.</strong> Una persona guarda los dos factores elegidos por el equipo. Aparecerán para todos.</li>' +
     '<li><strong>Califica al equipo una vez.</strong> Responde en silencio. La rueda grupal muestra el promedio cuando todos envían su calificación.</li>' +
     '<li><strong>Revisa tu aporte.</strong> Completa tu autoevaluación, conversen sobre los resultados y elijan fortalezas para su plan de acción.</li>' :
     '<li><strong>Responde por tu cuenta.</strong> Califica cómo ves al equipo y envía tus respuestas al coach.</li>' +
     '<li><strong>Trabajen en equipo.</strong> Si tienen una sesión con código, completen la rueda grupal y acuerden qué harán para mejorar.</li>') + '</ol>' +
-    (sessionId ? '<p class="muted">Tu coach recibirá tu evaluación individual para la sesión de equipo.</p>' : '') +
-    '</aside></div>' + (!sessionId ? '<section class="panel wheel-join" id="codigo"><h2>Entrar a una sesión de equipo</h2>' +
-      '<p>Si tu coach te dio un código, ingrésalo aquí antes de comenzar para guardar tus respuestas en la sesión correcta.</p>' + joinForm() + '</section>' : '');
+    (sessionId ? '<p class="muted">Tu coach recibirá tu evaluación individual para la sesión de equipo.</p>' : '') + '</aside>';
+
+  if (sessionId) {
+    const nextStep = !participant.name.trim() ? 'registro' :
+      session.expectedCount ? 'sala' : participant.saved ? 'resultado' : 'rueda';
+    return '<div class="layout session-landing">' + instructions + intro + '</div>' +
+      '<div class="actions">' + stepLink(nextStep, 'Comenzar', true) + '</div>';
+  }
+  return '<div class="layout">' + intro + instructions + '</div>' +
+    '<section class="panel wheel-join" id="codigo"><h2>Entrar a una sesión de equipo</h2>' +
+    '<p>Si tu coach te dio un código, ingrésalo aquí antes de comenzar para guardar tus respuestas en la sesión correcta.</p>' + joinForm() + '</section>';
 }
 
 function registration() {
@@ -1723,6 +1730,7 @@ if (teamsRoute) {
 } else if (!catalogRoute) {
   document.querySelector('#catalog').hidden = true;
   document.querySelector('#workspace').hidden = false;
+  if (sessionId) document.querySelector('#begin-evaluation').hidden = true;
   document.title = coachRoute ? 'Panel del coach · Herramientas de Coaching' : 'Rueda de Equipos · Herramientas de Coaching';
   if (coachRoute) {
     document.querySelector('#tool-category').hidden = true;
