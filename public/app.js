@@ -350,7 +350,7 @@ function access() {
     '<section class="panel stacked"><h3>Historial y nueva ronda</h3><p>Archivar conserva las respuestas y cierra el código. Una nueva ronda copia el nombre y las áreas del equipo, genera otro código y deja los resultados en blanco.</p>' +
     '<div class="actions">' + (!archived ? button('archive-session', 'Guardar y archivar') : '') +
     button('restart-session', 'Iniciar nueva ronda') + '</div></section>' +
-    '<details class="panel stacked session-delete"><summary>Eliminar sesión definitivamente</summary>' +
+    '<details class="panel stacked session-delete" id="session-delete"><summary>Eliminar sesión definitivamente</summary>' +
     '<p>Se borrarán el código y todos los resultados individuales y grupales de esta sesión, incluidas las fortalezas y reflexiones. El borrado es irreversible.</p>' +
     '<form id="delete-session">' +
     field('Escribe ELIMINAR para confirmar', 'name="confirmation" required maxlength="8" autocomplete="off" spellcheck="false"') +
@@ -1086,7 +1086,9 @@ function render() {
   const content = screens[view]();
   app.innerHTML = '<div class="coach-back"><div class="coach-nav-links"><a href="/coach">Todas las sesiones</a><a href="/coach#coach-inbox">Respuestas recibidas</a></div>' + button('coach-logout', 'Cerrar sesión') + '</div><nav class="tabs" aria-label="Etapas de la sesión">' + tabs.map(([id, label]) =>
     '<button class="tab' + (view === id ? ' active' : '') + '" type="button" data-action="view-' + id + '"' + (view === id ? ' aria-current="page"' : '') + '>' + label + '</button>').join('') +
-    '</nav>' + (session.archivedAt && ['group', 'strengths'].includes(view) ?
+    '</nav>' + (view === 'sala' && !session.individualIntake ?
+      '<div class="coach-back">' + button('open-delete-session', 'Eliminar sesión') + '</div>' : '') +
+    (session.archivedAt && ['group', 'strengths'].includes(view) ?
       '<p class="callout">Sesión archivada. Los resultados se conservan para consulta.</p><fieldset class="unframed" disabled>' + content + '</fieldset>' : content);
   drawWheel();
   startRoomPolling();
@@ -1571,6 +1573,16 @@ app.addEventListener('click', event => {
         notify('Sesión archivada. Puedes abrirla desde tu historial.');
       }
     }, control);
+    return;
+  }
+  if (action === 'open-delete-session') {
+    if (!isCoach || session.individualIntake) return;
+    view = 'access';
+    notify();
+    render();
+    const details = app.querySelector('#session-delete');
+    details.open = true;
+    details.querySelector('[name="confirmation"]').focus();
     return;
   }
   if (action.startsWith('view-')) { view = action.slice(5); if (session.expectedCount && view === 'sala') { sharedStage = 'sala'; analysisMode = false; } notify(); render(); app.querySelector('[aria-current=page]')?.focus(); return; }
