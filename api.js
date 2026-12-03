@@ -34,7 +34,7 @@ export async function api(request, db, { coachEmail = '', identity = null } = {}
   }
 
   try {
-    if (path === '/api/adn' || path.startsWith('/api/adn/')) return await adn(request, db, owner);
+    if (path === '/api/adn' || path.startsWith('/api/adn/')) { if(request.headers.get('X-Coach-Mode') === '1' && !owner) return denyCoach(); return await adn(request, db, owner); }
     if (path === '/api/coach' && method === 'GET') {
       if (!owner) return denyCoach();
       const sessions = await db.all(`SELECT s.id, s.name, COUNT(p.participant_key) AS responses
@@ -154,7 +154,9 @@ async function adn(request, db, owner) {
   const coach = request.headers.get('X-Coach-Mode') === '1';
   if (coach && !owner) return failure('Acceso reservado al coach.',403);
   if (!id && coach && method === 'GET') return reply({games:await db.all('SELECT * FROM adn_games ORDER BY rowid DESC')});
-  const input = method === 'POST' ? await request.json() : {};
+  const raw = method === 'POST' ? await request.text() : '{}';
+  if(raw.length > 40000) return failure('Solicitud demasiado extensa.');
+  const input = JSON.parse(raw);
   if (!id && coach && method === 'POST') {
     const names = input.names;
     if (!textField(input.name,100) || !Array.isArray(names) || names.length<2 || names.length>50 || !names.every(n=>textField(n,100)) || !unique(names.map(n=>n.trim().toLowerCase()))) return failure('Registra entre 2 y 50 nombres distintos.');
