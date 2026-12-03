@@ -1,0 +1,5 @@
+CREATE TABLE IF NOT EXISTS disc_invitations (
+  id TEXT PRIMARY KEY NOT NULL,
+  code TEXT NOT NULL UNIQUE,
+  created_at INTEGER NOT NULL
+);
