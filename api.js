@@ -159,6 +159,11 @@ export async function api(request, db, settings = {}) {
       return failure('Solicitud del coach no válida.', 403);
     }
     const owner = coachRequest && await hasCoachSession(request, db, settings);
+    if (path === '/api/adn' || path.startsWith('/api/adn/')) {
+      const coach = request.headers.get('X-Coach-Mode') === '1';
+      if (coach && !owner) return denyCoach();
+      return await adn(request, db, coach, body);
+    }
 
     if (discInvitations) {
       if (!owner) return denyCoach();
@@ -758,4 +763,117 @@ export async function api(request, db, settings = {}) {
     throw error;
   }
   return failure('Operación no disponible.', 405);
+}
+
+async function adn(request, db, coach, body) {
+  const path = new URL(request.url).pathname;
+  const route = /^\/api\/adn(?:\/([a-f0-9]{32})(?:\/(advance|strengths|guess))?)?$/.exec(path);
+  if (!route) return failure('Código inválido.', 404);
+  const [, id, action] = route;
+  const method = request.method;
+  const key = request.headers.get('X-Participant-Key') || '';
+  const missingInvite = () => failure('Abre tu enlace individual de invitación.', 403);
+  const phaseChanged = () => failure('La actividad cambió de etapa. Actualiza la página.', 409);
+  const saved = () => reply({ saved: true });
+
+  if (!id) {
+    if (!coach) return missingInvite();
+    if (method === 'GET') return reply({ games: await db.all('SELECT id, name, phase FROM adn_games ORDER BY rowid DESC') });
+    if (method !== 'POST') return failure('Operación no disponible.', 405);
+    const { name, names } = await body();
+    if (!textField(name, 100) || !Array.isArray(names) || names.length < 2 || names.length > 50 ||
+        !names.every(person => textField(person, 100)) || !unique(names.map(canonical))) {
+      return failure('Escribe el nombre del equipo y registra entre 2 y 50 nombres distintos.');
+    }
+    const gameId = token();
+    await db.batch([
+      ['INSERT INTO adn_games (id, name, phase) VALUES (?, ?, ?)', gameId, name.trim(), 'collect'],
+      ...names.map(person => ['INSERT INTO adn_people (game, id, name, secret) VALUES (?, ?, ?, ?)',
+        gameId, token(), person.trim(), token()]),
+    ]);
+    return reply({ id: gameId }, 201);
+  }
+
+  if (!coach && !keyPattern.test(key)) return missingInvite();
+  const game = await db.first('SELECT id, name, phase FROM adn_games WHERE id = ?', id);
+  if (!game) return failure('Actividad no encontrada.', 404);
+  const people = await db.all('SELECT id, name, secret, strengths, guesses FROM adn_people WHERE game = ? ORDER BY rowid', id);
+  const me = coach ? null : people.find(person => person.secret === key);
+  if (!coach && !me) return missingInvite();
+  const submitted = people.filter(person => person.strengths !== null).length;
+  const finished = people.filter(person => person.guesses !== null).length;
+  const total = people.length;
+
+  if (coach && method === 'DELETE' && !action) {
+    await db.batch([
+      ['DELETE FROM adn_people WHERE game = ?', id],
+      ['DELETE FROM adn_games WHERE id = ?', id],
+    ]);
+    return saved();
+  }
+
+  if (coach && method === 'POST' && action === 'advance') {
+    const next = game.phase === 'collect' && submitted === total ? 'play' :
+      game.phase === 'play' && finished === total ? 'reveal' : null;
+    if (!next) return failure('Espera a que todos terminen.');
+    const changed = await db.first('UPDATE adn_games SET phase = ? WHERE id = ? AND phase = ? RETURNING id',
+      next, id, game.phase);
+    return changed ? saved() : phaseChanged();
+  }
+
+  if (!coach && method === 'POST' && action === 'strengths') {
+    if (game.phase !== 'collect') return phaseChanged();
+    const { values } = await body();
+    if (!listOf(values, 5, strengthIndex) || !unique(values)) return failure('Elige cinco fortalezas distintas.');
+    const strengths = JSON.stringify(values);
+    const changed = await db.first(`UPDATE adn_people SET strengths = ? WHERE game = ? AND id = ?
+      AND (strengths IS NULL OR strengths = ?) AND EXISTS (SELECT 1 FROM adn_games WHERE id = ? AND phase = 'collect') RETURNING id`,
+    strengths, id, me.id, strengths, id);
+    return changed ? saved() : failure('La selección ya se guardó o la actividad cambió de etapa.', 409);
+  }
+
+  if (!coach && method === 'POST' && action === 'guess') {
+    if (game.phase !== 'play') return phaseChanged();
+    const { values } = await body();
+    const others = people.filter(person => person.id !== me.id);
+    const cards = await Promise.all(others.map(person => adnCard(id, person.secret)));
+    const ids = new Set(others.map(person => person.id));
+    if (!values || typeof values !== 'object' || Array.isArray(values) || Object.keys(values).length !== others.length ||
+        !cards.every(card => Object.hasOwn(values, card) && ids.has(values[card])) || !unique(Object.values(values))) {
+      return failure('Asocia cada tarjeta con un nombre distinto.');
+    }
+    const points = 100 * others.filter((person, index) => values[cards[index]] === person.id).length;
+    const result = JSON.stringify({ points });
+    const changed = await db.first(`UPDATE adn_people SET guesses = ? WHERE game = ? AND id = ?
+      AND (guesses IS NULL OR guesses = ?) AND EXISTS (SELECT 1 FROM adn_games WHERE id = ? AND phase = 'play') RETURNING id`,
+    result, id, me.id, result, id);
+    return changed ? saved() : failure('Las respuestas ya se guardaron o la actividad cambió de etapa.', 409);
+  }
+
+  if (method !== 'GET' || action) return failure('Operación no disponible.', 405);
+  const data = { game, submitted, finished, total };
+  if (coach) {
+    data.people = people.map(person => ({ name: person.name, invite: person.secret,
+      submitted: person.strengths !== null, finished: person.guesses !== null }));
+  } else {
+    data.me = { submitted: me.strengths !== null, finished: me.guesses !== null };
+    if (game.phase === 'play' && !me.guesses) {
+      const others = people.filter(person => person.id !== me.id);
+      data.names = others.map(person => ({ id: person.id, name: person.name })).sort((a, b) => a.name.localeCompare(b.name, 'es'));
+      data.cards = (await Promise.all(others.map(async person => ({
+        id: await adnCard(id, person.secret), values: JSON.parse(person.strengths),
+      })))).sort((a, b) => a.id.localeCompare(b.id));
+    }
+  }
+  if (game.phase === 'reveal') {
+    data.results = people.map(person => ({
+      name: person.name, values: JSON.parse(person.strengths), points: JSON.parse(person.guesses).points,
+    })).sort((a, b) => b.points - a.points);
+  }
+  return reply(data);
+}
+
+async function adnCard(game, secret) {
+  const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('card:' + game + ':' + secret));
+  return Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('');
 }

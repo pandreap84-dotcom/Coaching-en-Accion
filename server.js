@@ -29,6 +29,7 @@ storage.exec(await readFile(new URL('./drizzle/0009_disc_invitations.sql', impor
 if (!storage.prepare('PRAGMA table_info(disc_invitations)').all().some(column => column.name === 'result_deleted_at')) {
   storage.exec(await readFile(new URL('./drizzle/0010_disc_result_deletion.sql', import.meta.url), 'utf8'));
 }
+storage.exec(await readFile(new URL('./drizzle/0011_team_dna.sql', import.meta.url), 'utf8'));
 const db = {
   run: (sql, ...args) => storage.prepare(sql).run(...args),
   first: (sql, ...args) => storage.prepare(sql).get(...args),
@@ -50,6 +51,7 @@ const types = { '/': ['index.html', 'text/html; charset=utf-8'], '/style.css': [
   '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/consejo.webp': ['consejo.webp', 'image/webp'], '/coach': ['index.html', 'text/html; charset=utf-8'] };
 types['/portada-floral.webp'] = ['portada-floral.webp', 'image/webp'];
 types['/disc-model.js'] = ['disc-model.js', 'text/javascript; charset=utf-8'];
+types['/adn.js'] = ['adn.js', 'text/javascript; charset=utf-8'];
 types['/disc.js'] = ['disc.js', 'text/javascript; charset=utf-8'];
 types['/diagnostico-individual.js'] = ['diagnostico-individual.js', 'text/javascript; charset=utf-8'];
 types['/informe.js'] = ['informe.js', 'text/javascript; charset=utf-8'];

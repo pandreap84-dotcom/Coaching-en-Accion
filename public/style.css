@@ -342,3 +342,7 @@ body[data-screen="inicio"] #begin-evaluation { display:inline-block; }
 .disc-delete { color: #852d20; border-color: #bd9d91; }
 
 .disc-record-picker { max-width: 42rem; margin-top: 16px; }
+
+.adn-strengths { display:grid; gap:.55rem; margin:0 0 1rem; }
+.adn-strengths input { width:auto; margin-right:.4rem; }
+.adn-card { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); align-items:center; gap:.75rem; }

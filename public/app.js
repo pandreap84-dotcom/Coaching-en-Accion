@@ -1606,7 +1606,7 @@ function coachDashboard(sessions, responses, groups) {
       (row.method === 'consenso' ? 'Consenso del equipo' : row.responseCount + (row.responseCount === 1 ? ' respuesta' : ' respuestas')) + ' · ' +
       (row.finishedAt ? 'Sesión finalizada' : 'Análisis en curso') + ' · ' + receiptTime(row.sentAt) + '</span></a></li>').join('') + '</ul>' :
       '<p class="callout">Aquí aparecerán las ruedas enviadas con «Enviar Resultados Grupales».</p>') + '</section>';
-  return '<div class="coach-back"><div class="coach-nav-links"><a href="#resultados">Resultados por herramienta</a><a href="#coach-inbox">Resultados individuales</a><a href="#group-inbox">Resultados grupales</a></div>' + button('coach-logout', 'Cerrar sesión') + '</div><div class="layout"><section class="panel"><h2>Panel del coach</h2><p>Crea una sesión y comparte el código con el equipo. Abre la sesión para revisar quién respondió y acompañar el trabajo grupal.</p><h3>Sesiones activas</h3>' +
+  return '<div class="coach-back"><div class="coach-nav-links"><a href="#resultados">Resultados por herramienta</a><a href="#coach-inbox">Resultados individuales</a><a href="#group-inbox">Resultados grupales</a><a href="/coach?adn=">ADN del equipo</a></div>' + button('coach-logout', 'Cerrar sesión') + '</div><div class="layout"><section class="panel"><h2>Panel del coach</h2><p>Crea una sesión y comparte el código con el equipo. Abre la sesión para revisar quién respondió y acompañar el trabajo grupal.</p><h3>Sesiones activas</h3>' +
     list(sessions.filter(entry => !entry.archivedAt), 'Crea una sesión para generar el código del equipo.') +
     '<h3 class="spaced">Historial de sesiones</h3>' +
     list(sessions.filter(entry => entry.archivedAt), 'Las sesiones archivadas aparecerán aquí con sus respuestas.') +
@@ -1769,6 +1769,19 @@ if (lifeRoute || discRoute) {
       tool.querySelector('#disc-access').textContent = 'No se pudo abrir el cuestionario. Recarga la página para intentarlo de nuevo.';
     });
   }
+} else if (params.has('adn') && !sessionId && (teamsRoute || coachRoute || catalogRoute)) {
+  document.querySelector('#catalog').hidden = true;
+  document.querySelector('#workspace').hidden = false;
+  document.querySelector('#begin-evaluation').hidden = true;
+  document.querySelector('#tool-title').textContent = 'ADN del equipo';
+  document.title = 'ADN del equipo · Herramientas de Coaching';
+  if (coachRoute) document.body.dataset.screen = 'coach';
+  const moduleUrl = new URL('/adn.js', location.origin);
+  moduleUrl.search = new URL(import.meta.url).search;
+  import(moduleUrl).then(({ setupAdn }) => setupAdn({ app, coach: coachRoute, id: params.get('adn'), strengths, html, field, notify, coachGate, request })).catch(() => {
+    app.textContent = 'No se pudo abrir ADN del equipo. Recarga la página para intentarlo de nuevo.';
+    app.setAttribute('aria-busy', 'false');
+  });
 } else if (teamsRoute) {
   document.querySelector('#catalog').hidden = true;
   document.querySelector('#teams-tools').hidden = false;

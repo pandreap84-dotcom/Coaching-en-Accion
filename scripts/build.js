@@ -6,6 +6,7 @@ for (const [path, file, type] of [
   ['/style.css', 'style.css', 'text/css; charset=utf-8'],
   ['/disc-model.js', 'disc-model.js', 'text/javascript; charset=utf-8'],
   ['/disc.js', 'disc.js', 'text/javascript; charset=utf-8'],
+  ['/adn.js', 'adn.js', 'text/javascript; charset=utf-8'],
   ['/app.js', 'app.js', 'text/javascript; charset=utf-8'],
   ['/diagnostico-individual.js', 'diagnostico-individual.js', 'text/javascript; charset=utf-8'],
   ['/informe.js', 'informe.js', 'text/javascript; charset=utf-8'],
