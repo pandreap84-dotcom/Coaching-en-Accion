@@ -639,7 +639,7 @@ window.addEventListener('hashchange', () => {
 });
 
 function coachDashboard(sessions) {
-  return '<div class="layout"><section class="panel"><h2>Panel del coach</h2><h3>Tus sesiones</h3>' +
+  return '<section class="panel"><h2>Coaching de Equipos</h2><a class="button primary" href="/coach?adn=">ADN del equipo · Retos</a></section><div class="layout"><section class="panel"><h2>Panel del coach</h2><h3>Tus sesiones</h3>' +
     (sessions.length ? '<ul class="session-list">' + sessions.map(entry =>
       '<li><a href="/coach?sesion=' + encodeURIComponent(entry.id) + '"><strong>' + html(entry.name) + '</strong><span>' +
       entry.responses + (entry.responses === 1 ? ' respuesta' : ' respuestas') + '</span></a></li>').join('') + '</ul>' :
@@ -715,4 +715,52 @@ async function init() {
     if (!coachRoute) notify(error.message, true);
   }
 }
-init();
+
+async function adnUI(){
+ const id=params.get('adn'), secret=new URLSearchParams(location.hash.slice(1)).get('clave')||'';
+ const coach=coachRoute, endpoint='/api/adn'+(id?'/'+encodeURIComponent(id):'');
+ let phase='', pending=false;
+ async function call(suffix='',method='GET',payload){
+  const r=await fetch(endpoint+suffix,{method,headers:{'Content-Type':'application/json','X-Coach-Mode':coach?'1':'0','X-Participant-Key':secret},body:payload?JSON.stringify(payload):undefined});
+  const d=await r.json();if(!r.ok){const e=new Error(d.error);e.status=r.status;throw e;}return d;
+ }
+ function paint(d){
+  const g=d.game;
+  let out='<section class="panel"><p class="eyebrow">Coaching de equipos · Retos</p><h2>ADN del equipo</h2><p>Reconoce las fortalezas de tus compañeros y descubre el potencial colectivo.</p>';
+  if(!g){
+   out+='<form id="adn-create"><label class="field">Nombre del equipo<input name="team" required maxlength="100"></label><label class="field">Participantes (uno por línea)<textarea name="names" required rows="6"></textarea></label><button class="button primary">Crear actividad</button></form><h3>Actividades</h3>'+d.games.map(x=>'<p><a href="/coach?adn='+html(x.id)+'">'+html(x.name)+'</a> · '+html(x.phase)+'</p>').join('');
+  }else{
+   out+='<h3>'+html(g.name)+'</h3><p>Fortalezas registradas: '+d.submitted+'/'+d.total+' · Juego finalizado: '+d.finished+'/'+d.total+'</p>';
+   if(coach){
+    out+='<p>Comparte cada enlace individual únicamente con su participante.</p>'+d.people.map(p=>'<p><strong>'+html(p.name)+'</strong> · '+(p.finished?'Juego terminado':p.submitted?'Fortalezas listas':'Pendiente')+'<br><input readonly aria-label="Invitación individual" value="'+html(location.origin+'/?adn='+g.id+'#clave='+p.invite)+'" onclick="this.select()"></p>').join('');
+    if(g.phase!=='reveal')out+='<button class="button primary" id="adn-next" '+((g.phase==='collect'?d.submitted:d.finished)!==d.total?'disabled':'')+'>'+ (g.phase==='collect'?'Iniciar juego':'Revelar resultados')+'</button>';
+    out+=' <button class="button" id="adn-delete">Eliminar actividad</button>';
+   }else if(g.phase==='collect'&&!d.me.submitted){
+    out+='<h3>Selecciona tus cinco fortalezas</h3><form id="adn-strengths">'+strengths.map((x,i)=>'<label style="display:block"><input type="checkbox" name="strength" value="'+i+'"> '+html(x)+'</label>').join('')+'<button class="button primary">Enviar fortalezas</button></form>';
+   }else if(g.phase==='play'&&!d.me.finished){
+    out+='<h3>¿De quién son estas fortalezas?</h3><form id="adn-guess">'+d.cards.map((c,i)=>'<div class="panel" style="display:grid;grid-template-columns:1fr 1fr;gap:12px"><div><strong>Tarjeta '+(i+1)+'</strong><p>'+c.values.map(v=>html(strengths[v])).join(' · ')+'</p></div><label class="field">Participante<select required name="'+html(c.id)+'"><option value="">Selecciona</option>'+d.names.map(n=>'<option value="'+html(n.id)+'">'+html(n.name)+'</option>').join('')+'</select></label></div>').join('')+'<button class="button primary">Finalizar juego</button></form>';
+   }else if(g.phase!=='reveal')out+='<p>¡Listo! Espera a que tu coach habilite la siguiente etapa.</p>';
+   if(d.results){
+    const max=d.results[0].points;
+    out+='<h3>Ganadores: '+d.results.filter(p=>p.points===max).map(p=>html(p.name)).join(', ')+'</h3><ol>'+d.results.map(p=>'<li>'+html(p.name)+' — '+p.points+' puntos</li>').join('')+'</ol><h3>ADN colectivo</h3>'+d.results.map(p=>'<p><strong>'+html(p.name)+'</strong><br>'+p.values.map(v=>html(strengths[v])).join(' · ')+'</p>').join('')+'<h3>Fortalezas más recurrentes</h3>'+strengths.map((name,i)=>({name,n:d.results.filter(p=>p.values.includes(i)).length})).filter(x=>x.n).sort((a,b)=>b.n-a.n).map(x=>'<p>'+html(x.name)+' · '+x.n+'/'+d.total+'<br><progress max="'+d.total+'" value="'+x.n+'" style="width:100%"></progress></p>').join('');
+   }
+  }
+  app.innerHTML=out+'<p><a href="'+(coach?'/coach':'/')+'">Volver</a></p></section>';
+  app.setAttribute('aria-busy','false');
+  phase=g?.phase||'list';
+ }
+ async function refresh(force=false){if(pending&&!force)return;try{const d=await call();if(force||coach||phase!==d.game?.phase)paint(d);}catch(e){notify(e.message,true);if(!phase){app.innerHTML=coach?coachGate(e):'<p>'+html(e.message)+'</p>';app.setAttribute('aria-busy','false');}}}
+ app.addEventListener('submit',async e=>{
+  const f=e.target;if(!f.id.startsWith('adn-'))return;e.preventDefault();pending=true;
+  try{const data=new FormData(f);
+   if(f.id==='adn-create'){const d=await call('','POST',{name:data.get('team'),names:data.get('names').split(/\r?\n/).map(x=>x.trim()).filter(Boolean)});location.assign('/coach?adn='+d.id);return;}
+   if(f.id==='adn-strengths')await call('/strengths','POST',{values:data.getAll('strength').map(Number)});
+   if(f.id==='adn-guess')await call('/guess','POST',{values:Object.fromEntries(data)});
+   notify('Guardado.');await refresh(true);
+  }catch(err){notify(err.message,true);}finally{pending=false;}
+ });
+ app.addEventListener('click',async e=>{if(!['adn-next','adn-delete'].includes(e.target.id))return;pending=true;try{if(e.target.id==='adn-delete'){if(!confirm('¿Eliminar esta actividad y sus resultados?'))return;await call('','DELETE');location.assign('/coach?adn=');return;}await call('/advance','POST',{});await refresh(true);}catch(err){notify(err.message,true);}finally{pending=false;}});
+ await refresh(true);if(id)setInterval(()=>refresh(),2500);
+}
+
+if(params.has('adn')){document.body.dataset.screen='coach';adnUI();}else init();
