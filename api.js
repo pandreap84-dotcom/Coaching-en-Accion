@@ -113,15 +113,16 @@ export async function api(request, db, settings = {}) {
     ? '/api/sessions/' + individualIntake + '/participant' :
     url.pathname === '/api/individual-status' && request.method === 'GET' ? '/api/sessions/' + individualIntake : url.pathname;
   const method = request.method;
+  const treeRoute = ['/api/life-tree', '/api/life-tree-access', '/api/life-tree-progress', '/api/life-tree-submit'].includes(path);
   async function body() {
     const raw = await request.text();
-    if (raw.length > (path.endsWith('/room-retos') ? 410000 : path === '/api/life-tree-submit' ? 120000 : 40000)) throw new RangeError();
+    if (raw.length > (path.endsWith('/room-retos') ? 410000 : treeRoute ? 120000 : 40000)) throw new RangeError();
     return JSON.parse(raw);
   }
 
   try {
     if (path === '/api/coach-auth') return await coachAuth(request, db, settings, body);
-    if (['/api/life-tree', '/api/life-tree-submit'].includes(path)) {
+    if (treeRoute) {
       const origin = request.headers.get('Origin');
       if (method !== 'GET' && origin && origin !== url.origin) return failure('Solicitud no válida.', 403);
       if (path === '/api/life-tree' && !(await hasCoachSession(request, db, settings))) return denyCoach();
@@ -926,9 +927,12 @@ function treePayload(input) {
   const { strength, experience, goal } = input;
   if (experience !== '' && (!strength || ![...notes.fruits, ...notes.leaves].some(note => note.id === experience))) return null;
   if (goal !== '' && (!strength || !notes.branches.some(note => note.id === goal))) return null;
-  if (!seen.size && !strength && !insight && !step) return null;
   return { focus, insight, step, notes, strength, experience, goal };
 }
+
+const treeSessions = `SELECT id, label, participant AS name, created_at AS createdAt, updated_at AS updatedAt,
+  submitted_at AS submittedAt, CASE WHEN submitted_at IS NOT NULL THEN 'closing' ELSE stage END AS stage,
+  revision`;
 
 async function lifeTree(url, method, db, body) {
   if (url.pathname === '/api/life-tree') {
@@ -937,43 +941,75 @@ async function lifeTree(url, method, db, body) {
       if (!textField(label, treeLimits.name)) return failure('Escribe un nombre para la sesión.');
       const id = token();
       const code = token().slice(0, 24);
-      const createdAt = Date.now();
       await db.run('INSERT INTO life_tree_sessions (id, code, label, created_at) VALUES (?, ?, ?, ?)',
-        id, code, label.trim(), createdAt);
+        id, code, label.trim(), Date.now());
       return reply({ id, code }, 201);
     }
     if (method !== 'GET') return failure('Operación no disponible.', 405);
     const id = url.searchParams.get('respuesta');
     if (id !== null) {
-      if (!keyPattern.test(id)) return failure('No encontramos ese resultado.', 404);
-      const record = await db.first(`SELECT id, label, participant AS name, submitted_at AS submittedAt, payload
-        FROM life_tree_sessions WHERE id = ? AND submitted_at IS NOT NULL`, id);
-      if (!record) return failure('No encontramos ese resultado.', 404);
-      return reply({ ...record, payload: JSON.parse(record.payload) });
+      if (!keyPattern.test(id)) return failure('No encontramos esa sesión.', 404);
+      const record = await db.first(treeSessions + ', payload FROM life_tree_sessions WHERE id = ?', id);
+      if (!record) return failure('No encontramos esa sesión.', 404);
+      return reply({ ...record, payload: record.payload ? JSON.parse(record.payload) : null });
     }
-    const sessions = await db.all(`SELECT id, code, label, created_at AS createdAt, participant AS name, submitted_at AS submittedAt
-      FROM life_tree_sessions ORDER BY created_at DESC, id DESC`);
+    const sessions = await db.all(treeSessions + ', code FROM life_tree_sessions ORDER BY created_at DESC, id DESC');
     return reply({ sessions });
   }
 
-  if (url.pathname === '/api/life-tree-submit' && method === 'POST') {
-    const { code: rawCode, name, payload } = await body() ?? {};
-    const code = lifeTreeCode(rawCode);
-    if (!lifeTreeCodePattern.test(code)) return failure('Revisa el código de la invitación.');
-    if (!textField(name, treeLimits.name)) return failure('Escribe tu nombre antes de enviar.');
-    const cleaned = treePayload(payload);
-    if (!cleaned) return failure('Revisa las notas y añade al menos una respuesta, fortaleza o reflexión antes de enviar.');
-    const participant = name.trim().normalize('NFC');
-    const encoded = JSON.stringify(cleaned);
-    const saved = await db.first(`UPDATE life_tree_sessions SET participant = ?, submitted_at = ?, payload = ?
-      WHERE code = ? AND submitted_at IS NULL RETURNING id`, participant, Date.now(), encoded, code);
-    if (saved) return reply({ saved: true });
-    const previous = await db.first('SELECT participant, payload FROM life_tree_sessions WHERE code = ?', code);
-    if (!previous) return failure('No encontramos esa invitación.', 404);
-    if (previous.participant === participant && previous.payload === encoded) return reply({ saved: true });
-    return failure('Este código ya tiene un árbol enviado. Pide a tu coach una nueva invitación.', 409);
+  const path = url.pathname;
+  const action = path === '/api/life-tree-access' ? 'access' : path === '/api/life-tree-progress' ? 'progress' : 'final';
+  if (method !== (action === 'progress' ? 'PUT' : 'POST')) return failure('Operación no disponible.', 405);
+  const { code: rawCode, key, name, payload, stage, revision } = await body() ?? {};
+  const code = lifeTreeCode(rawCode);
+  if (!lifeTreeCodePattern.test(code)) return failure('Ingresa el código de 24 caracteres que te compartió tu coach.');
+  if (typeof key !== 'string' || !keyPattern.test(key)) return failure('Vuelve a abrir el enlace para iniciar la sesión.');
+
+  if (action === 'access') {
+    await db.run(`UPDATE life_tree_sessions SET participant_key = ?, updated_at = ?
+      WHERE code = ? AND participant_key IS NULL AND submitted_at IS NULL`, key, Date.now(), code);
   }
-  return failure('Operación no disponible.', 405);
+  const row = await db.first(`SELECT participant_key AS participantKey, participant AS name, payload,
+    stage, revision, submitted_at AS submittedAt FROM life_tree_sessions WHERE code = ?`, code);
+  if (!row) return failure('No encontramos esa invitación. Revisa tu código.', 404);
+  if (row.participantKey !== key) {
+    return failure(row.submittedAt !== null ? 'Esta invitación ya se finalizó.' :
+      'Esta invitación ya se abrió en otro navegador. Usa el navegador donde comenzaste o pide un nuevo enlace a tu coach.', 409);
+  }
+  if (action === 'access') {
+    return reply({ name: row.name ?? '', payload: row.payload ? JSON.parse(row.payload) : null,
+      stage: row.stage, revision: row.revision, submittedAt: row.submittedAt });
+  }
+
+  const final = action === 'final';
+  const cleaned = treePayload(payload);
+  if (!cleaned || typeof name !== 'string' || name.length > treeLimits.name ||
+      !Number.isSafeInteger(revision) || revision < 0 || ![...treeOrder, 'closing'].includes(stage)) {
+    return failure('Revisa las respuestas del árbol antes de guardar.');
+  }
+  const participant = name.trim().normalize('NFC');
+  if (final && (!participant || (!Object.values(cleaned.notes).some(list => list.length) &&
+      !cleaned.strength && !cleaned.insight && !cleaned.step))) {
+    return failure('Escribe tu nombre y añade una nota, una fortaleza o una reflexión antes de finalizar.');
+  }
+  const nextStage = final ? 'closing' : stage;
+  const encoded = JSON.stringify(cleaned);
+  const timestamp = Date.now();
+  const saved = await db.first(`UPDATE life_tree_sessions
+    SET participant = ?, payload = ?, stage = ?, updated_at = ?, submitted_at = ?, revision = revision + 1
+    WHERE code = ? AND participant_key = ? AND revision = ? AND submitted_at IS NULL
+    RETURNING revision, submitted_at AS submittedAt`, participant, encoded, nextStage, timestamp, final ? timestamp : null,
+  code, key, revision);
+  if (saved) return reply(saved);
+
+  const latest = await db.first(`SELECT participant AS name, payload, stage, revision, submitted_at AS submittedAt
+    FROM life_tree_sessions WHERE code = ? AND participant_key = ?`, code, key);
+  if (latest && latest.revision === revision + 1 && latest.name === participant &&
+      latest.payload === encoded && latest.stage === nextStage && (latest.submittedAt !== null) === final) {
+    return reply({ revision: latest.revision, submittedAt: latest.submittedAt });
+  }
+  return failure(latest?.submittedAt ? 'El árbol ya se finalizó. Abre nuevamente el enlace para ver el resultado.' :
+    'Esta sesión cambió en otra pestaña. Vuelve a abrir el enlace antes de continuar.', 409);
 }
 
 async function diagnosis(request, db, body) {

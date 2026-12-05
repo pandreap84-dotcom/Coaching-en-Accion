@@ -1,4 +1,4 @@
-import { treeOrder, treeParts, treeStrengthLinks } from './arbol-model.js';
+import { treeOrder, treeParts, treeStrengthLinks, emptyTreePayload } from './arbol-model.js';
 import { downloadTreePdf } from './arbol-pdf.js';
 
 const treePath = '/coach?herramienta=arbol';
@@ -34,11 +34,21 @@ function invitationLink(code) {
   return new URL('/arbol-de-la-vida#codigo=' + code, location.origin).href;
 }
 
+function phase(record) {
+  if (record.submittedAt !== null) return 'Finalizado';
+  if (record.updatedAt === null) return 'Pendiente de iniciar';
+  const section = record.stage === 'closing' ? 'Cierre' : treeParts[record.stage]?.label;
+  return section ? 'En progreso · ' + section : 'En progreso';
+}
+
 function renderDetail(root, record) {
-  const { payload, name, label, submittedAt } = record;
+  const { name, label, submittedAt, updatedAt, createdAt } = record;
+  const payload = record.payload || emptyTreePayload();
   const report = element('section', '', 'panel');
-  report.append(anchor('Volver a invitaciones y resultados', treePath), element('h2', name, 'spaced'),
-    element('p', label + ' · ' + formatDate.format(submittedAt), 'muted'));
+  report.append(anchor('Volver a sesiones y resultados', treePath), element('h2', name || label, 'spaced'),
+    element('p', (name ? label + ' · ' : '') + phase(record), 'score-state'),
+    element('p', updatedAt || submittedAt ? 'Último cambio · ' + formatDate.format(submittedAt ?? updatedAt) :
+      'Sesión creada · ' + formatDate.format(createdAt), 'muted'));
 
   function textBlock(title, text) {
     const copy = element('p', text || 'Sin respuesta');
@@ -76,7 +86,7 @@ function renderDetail(root, record) {
     pdf.disabled = true;
     status.textContent = 'Preparando el PDF…';
     try {
-      await downloadTreePdf(payload, { name, date: new Date(submittedAt) });
+      await downloadTreePdf(payload, { name, date: new Date(submittedAt ?? updatedAt ?? createdAt) });
       status.textContent = 'PDF preparado.';
     } catch {
       status.textContent = 'No pudimos preparar el PDF. Intenta nuevamente.';
@@ -85,13 +95,44 @@ function renderDetail(root, record) {
     }
   });
   report.append(pdf, status);
+  pdf.disabled = !record.payload;
   root.replaceChildren(report);
+}
+
+function watchTree(root, refresh) {
+  let updating = false;
+  async function update() {
+    if (!root.isConnected || document.hidden || updating) return;
+    updating = true;
+    try {
+      await refresh();
+    } catch {} finally {
+      updating = false;
+    }
+  }
+  const timer = setInterval(() => {
+    if (!root.isConnected) {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', update);
+      return;
+    }
+    update();
+  }, 2500);
+  document.addEventListener('visibilitychange', update);
 }
 
 export async function setupCoachTree(root, selected) {
   if (selected) {
     try {
-      renderDetail(root, await treeRequest('?respuesta=' + encodeURIComponent(selected)));
+      const path = '?respuesta=' + encodeURIComponent(selected);
+      let current = await treeRequest(path);
+      renderDetail(root, current);
+      watchTree(root, async () => {
+        const next = await treeRequest(path);
+        if (next.revision === current.revision && next.updatedAt === current.updatedAt && next.submittedAt === current.submittedAt) return;
+        current = next;
+        renderDetail(root, next);
+      });
     } catch (error) {
       if (error.status === 401) throw error;
       const panel = element('section', '', 'panel');
@@ -105,7 +146,7 @@ export async function setupCoachTree(root, selected) {
     <section class="panel">
       <h2>Árbol de la Vida</h2>
       <h3>Crear invitación</h3>
-      <p>Comparte un enlace por sesión. El resultado aparecerá aquí cuando la persona pulse «Enviar al coach».</p>
+      <p>Comparte el código o el enlace de la sesión. El avance y los resultados se actualizan automáticamente.</p>
       <form id="tree-invitation">
         <label class="field">Nombre de la sesión<input name="label" maxlength="100" required></label>
         <button type="submit" class="button primary">Crear invitación</button>
@@ -118,6 +159,11 @@ export async function setupCoachTree(root, selected) {
       <button type="button" class="button" id="tree-refresh">Actualizar</button>
       <ul class="participants spaced" id="tree-results"></ul>
       <p class="muted" id="tree-no-results">Todavía no hay resultados recibidos.</p>
+    </section>
+    <section class="panel stacked">
+      <h3>Sesiones en progreso</h3>
+      <ul class="participants spaced" id="tree-active"></ul>
+      <p class="muted" id="tree-no-active">Todavía no hay sesiones en progreso.</p>
     </section>
     <section class="panel stacked">
       <h3>Invitaciones pendientes</h3>
@@ -150,29 +196,43 @@ export async function setupCoachTree(root, selected) {
         feedback.textContent = 'El enlace está seleccionado. Cópialo con tu navegador.';
       }
     });
-    target.append(label, copy, feedback);
+    target.append(label, element('p', 'Código · ' + code, 'score-state'), copy, feedback);
   }
 
-  async function refresh() {
-    const { sessions } = await treeRequest();
-    const results = find('#tree-results');
-    const pending = find('#tree-pending');
-    results.replaceChildren();
-    pending.replaceChildren();
-    for (const session of sessions) {
-      if (session.submittedAt !== null) {
-        const item = element('li');
-        item.append(anchor(session.name + ' · ' + session.label + ' · ' + formatDate.format(session.submittedAt),
-          treePath + '&respuesta=' + encodeURIComponent(session.id), 'button'));
-        results.append(item);
-      } else {
-        const row = element('div', '', 'callout spaced');
-        showInvitation(row, session.code, session.label);
-        pending.append(row);
+  let previousSignature = '';
+  let refreshing;
+  function refresh() {
+    if (refreshing) return refreshing;
+    refreshing = treeRequest().then(({ sessions }) => {
+      const signature = JSON.stringify(sessions);
+      if (signature === previousSignature) return;
+      previousSignature = signature;
+      const results = find('#tree-results');
+      const active = find('#tree-active');
+      const pending = find('#tree-pending');
+      results.replaceChildren();
+      active.replaceChildren();
+      pending.replaceChildren();
+      for (const session of sessions) {
+        const path = treePath + '&respuesta=' + encodeURIComponent(session.id);
+        if (session.submittedAt !== null || session.updatedAt !== null) {
+          const final = session.submittedAt !== null;
+          const time = final ? formatDate.format(session.submittedAt) : phase(session);
+          const item = element('li');
+          item.append(anchor([session.name, session.label, time].filter(Boolean).join(' · '), path, 'button'));
+          (final ? results : active).append(item);
+        } else {
+          const row = element('div', '', 'callout spaced');
+          showInvitation(row, session.code, session.label);
+          row.append(anchor('Ver sesión', path, 'button'));
+          pending.append(row);
+        }
       }
-    }
-    find('#tree-no-results').hidden = Boolean(results.childElementCount);
-    find('#tree-no-pending').hidden = Boolean(pending.childElementCount);
+      find('#tree-no-results').hidden = Boolean(results.childElementCount);
+      find('#tree-no-active').hidden = Boolean(active.childElementCount);
+      find('#tree-no-pending').hidden = Boolean(pending.childElementCount);
+    }).finally(() => { refreshing = null; });
+    return refreshing;
   }
 
   form.addEventListener('submit', async event => {
@@ -207,4 +267,5 @@ export async function setupCoachTree(root, selected) {
   });
 
   await refresh();
+  watchTree(root, refresh);
 }

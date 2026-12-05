@@ -92,6 +92,16 @@ if (!storage.prepare('PRAGMA table_info(team_challenges)').all().some(column => 
   }
 }
 storage.exec(await readFile(new URL('./drizzle/0022_life_tree.sql', import.meta.url), 'utf8'));
+if (!storage.prepare('PRAGMA table_info(life_tree_sessions)').all().some(column => column.name === 'participant_key')) {
+  storage.exec('BEGIN');
+  try {
+    storage.exec(await readFile(new URL('./drizzle/0023_life_tree_progress.sql', import.meta.url), 'utf8'));
+    storage.exec('COMMIT');
+  } catch (error) {
+    storage.exec('ROLLBACK');
+    throw error;
+  }
+}
 const db = {
   run: (sql, ...args) => storage.prepare(sql).run(...args),
   first: (sql, ...args) => storage.prepare(sql).get(...args),

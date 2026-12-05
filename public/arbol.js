@@ -1,34 +1,27 @@
 import { virtues } from './strengths.js';
-import { treeParts as parts, treeOrder as order, treeLimits } from './arbol-model.js';
+import { treeParts as parts, treeOrder as order, treeLimits, emptyTreePayload } from './arbol-model.js';
 import { drawTree } from './arbol-ilustracion.js';
 import { downloadTreePdf } from './arbol-pdf.js';
 
 const el = id => document.getElementById(id);
-const newSession = () => ({
-  focus:"", notes:Object.fromEntries(order.map(key=>[key,[]])),
-  drafts:Object.fromEntries(order.map(key=>[key,""])), active:"roots",
-  insight:"", step:"", strength:"", experience:"", goal:"", editId:"", sent:false
-});
+const session = {
+  ...emptyTreePayload(),
+  drafts: Object.fromEntries(order.map(key => [key, ""])),
+  active: "roots",
+  editId: "",
+};
 let nextId = 0;
-const note = text => ({id:String(++nextId),text});
-const ownSession = newSession();
-function sample() {
-  const demo = newSession();
-  demo.focus = "Quiero retomar mis estudios y entender cómo hacerlo con mi horario actual.";
-  demo.notes.roots = [note("Autonomía"),note("Equilibrio")];
-  demo.notes.trunk = [note("Organizo mi tiempo cuando tengo varias responsabilidades")];
-  demo.notes.branches = [note("Retomar mis estudios")];
-  demo.notes.leaves = [note("Mi mentora me enseñó a pedir ayuda")];
-  demo.notes.fruits = [note("Terminé un curso mientras trabajaba")];
-  demo.notes.center = [note("Laura · Confianza")];
-  demo.strength = "Perseverancia";
-  demo.experience = demo.notes.fruits[0].id;
-  demo.goal = demo.notes.branches[0].id;
-  demo.insight = "Ya he sostenido el estudio mientras trabajo. Puedo volver a reservar los sábados.";
-  demo.step = "El sábado voy a comparar dos programas y anotar cuántas horas requiere cada uno.";
-  return demo;
-}
-let session = ownSession;
+const note = text => ({ id: String(++nextId), text });
+let invitationCode = "";
+let participantKey = "";
+let revision = 0;
+let completed = false;
+let finalizing = false;
+let savedSignature = "";
+let saveTimer;
+let saving;
+let retrySnapshot;
+let finalAttempt;
 let reviewing = false;
 const cards = {};
 const rails = {left:["leaves","fruits","roots"],right:["branches","center","trunk"]};
@@ -95,6 +88,7 @@ function renderCards() {
     const linked = hasStrength || responses.some(item=>item.id===highlightedExperience || item.id===highlightedGoal);
     card.classList.toggle("linked",linked);
     button.setAttribute("aria-expanded",String(active));
+    button.disabled = completed || finalizing || Boolean(finalAttempt);
     list.replaceChildren();
     if (hasStrength) {
       const item = document.createElement("li");
@@ -138,6 +132,7 @@ function commitPhrase() {
   }
   session.editId = "";
   session.drafts[key] = "";
+  scheduleSave();
   return true;
 }
 
@@ -206,6 +201,7 @@ function renderEditor() {
       if (session.experience === item.id) session.experience = "";
       if (session.goal === item.id) session.goal = "";
       el("note-status").textContent = "Nota borrada de " + parts[key].label + ".";
+      scheduleSave();
       renderEditor();
       renderCards();
       el("phrase").focus();
@@ -220,6 +216,7 @@ function renderEditor() {
   }
 }
 function selectPart(key,moveFocus) {
+  if (completed || finalizing || finalAttempt) return;
   if (!reviewing && key !== session.active && !commitPhrase()) return;
   reviewing = false;
   session.active = key;
@@ -228,6 +225,7 @@ function selectPart(key,moveFocus) {
   el("editor").hidden = false;
   renderEditor();
   renderCards();
+  scheduleSave();
   if (moveFocus) {
     el("section-title").focus({preventScroll:true});
     el("editor").scrollIntoView({block:"nearest"});
@@ -244,7 +242,7 @@ function updateClosing() {
   if (used) connection.append(" · La usé cuando: " + used.text);
   if (goal) connection.append(" · Quiero aplicarla para: " + goal.text);
 }
-function showReview() {
+function showReview(moveFocus = true) {
   if (!commitPhrase()) return;
   reviewing = true;
   el("editor").hidden = true;
@@ -253,10 +251,12 @@ function showReview() {
   el("step").value = session.step;
   renderCards();
   updateClosing();
-  el("share-tree").hidden = session !== ownSession;
-  el("map").setAttribute("tabindex","-1");
-  el("map").focus({preventScroll:true});
-  window.scrollTo(0,0);
+  scheduleSave();
+  if (moveFocus) {
+    el("map").setAttribute("tabindex","-1");
+    el("map").focus({preventScroll:true});
+    window.scrollTo(0,0);
+  }
 }
 
 el("form").addEventListener("submit",event=>{
@@ -267,10 +267,11 @@ el("form").addEventListener("submit",event=>{
   }
   el("phrase").focus();
 });
-el("session-focus").addEventListener("input",event=>{session.focus=event.target.value});
+el("session-focus").addEventListener("input",event=>{session.focus=event.target.value;scheduleSave()});
+el("participant-name").addEventListener("input",()=>scheduleSave());
 el("phrase").addEventListener("input",event=>{session.drafts[session.active]=event.target.value});
-el("insight").addEventListener("input",event=>{session.insight=event.target.value});
-el("step").addEventListener("input",event=>{session.step=event.target.value});
+el("insight").addEventListener("input",event=>{session.insight=event.target.value;scheduleSave()});
+el("step").addEventListener("input",event=>{session.step=event.target.value;scheduleSave()});
 strengthSelect.addEventListener("change",event=>{
   session.strength=event.target.value;
   if (!session.strength) {
@@ -279,9 +280,10 @@ strengthSelect.addEventListener("change",event=>{
   }
   renderEditor();
   renderCards();
+  scheduleSave();
 });
-el("experience").addEventListener("change",event=>{session.experience=event.target.value;renderCards()});
-el("goal").addEventListener("change",event=>{session.goal=event.target.value;renderCards()});
+el("experience").addEventListener("change",event=>{session.experience=event.target.value;renderCards();scheduleSave()});
+el("goal").addEventListener("change",event=>{session.goal=event.target.value;renderCards();scheduleSave()});
 el("cancel-note").addEventListener("click",()=> {
   session.editId = "";
   session.drafts[session.active] = "";
@@ -291,7 +293,7 @@ el("cancel-note").addEventListener("click",()=> {
 });
 el("previous").addEventListener("click",()=>selectPart(order[order.indexOf(session.active)-1],true));
 el("next").addEventListener("click",()=>selectPart(order[order.indexOf(session.active)+1],true));
-el("review").addEventListener("click",showReview);
+el("review").addEventListener("click",()=>showReview());
 el("edit").addEventListener("click",()=>selectPart(session.active,true));
 function resultPayload() {
   const { focus, insight, step, notes, strength, experience, goal } = session;
@@ -302,7 +304,7 @@ el("print").addEventListener("click",async ()=> {
   el("pdf-status").textContent = "Preparando el PDF…";
   try {
     await downloadTreePdf(resultPayload(), {
-      name: session === ownSession ? el("participant-name").value.trim() : "Laura",
+      name: el("participant-name").value.trim(),
       treeCanvas: el("tree")
     });
     el("pdf-status").textContent = "PDF preparado.";
@@ -312,42 +314,168 @@ el("print").addEventListener("click",async ()=> {
     el("print").disabled = false;
   }
 });
-const invitation = new URLSearchParams(location.hash.slice(1)).get("codigo");
-if (invitation) el("invite-code").value = invitation;
-el("send-tree").addEventListener("submit",async event=> {
-  event.preventDefault();
-  if (session !== ownSession || ownSession.sent) return;
-  const button = el("send-result");
-  const status = el("send-status");
-  button.disabled = true;
-  status.textContent = "Enviando al coach…";
+async function participantRequest(action, data) {
+  const response = await fetch("/api/life-tree-" + action, {
+    method: action === "progress" ? "PUT" : "POST",
+    headers: { "Content-Type": "application/json" },
+    signal: AbortSignal.timeout(12000),
+    body: JSON.stringify({ ...data, code: invitationCode, key: participantKey }),
+  });
+  const result = await response.json();
+  if (!response.ok) throw Object.assign(new Error(result.error || "No pudimos conectar con la sesión."), { status: response.status });
+  return result;
+}
+
+function browserKey() {
+  const storageKey = "arbol-de-la-vida-participante";
   try {
-    const response = await fetch("/api/life-tree-submit", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ code: el("invite-code").value, name: el("participant-name").value, payload: resultPayload() })
-    });
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error || "No pudimos enviar tu árbol.");
-    ownSession.sent = true;
-    status.textContent = "Tu Árbol de la Vida ya está en el panel del coach.";
-  } catch (error) {
-    status.textContent = error instanceof TypeError ? "No pudimos conectar. Intenta enviar el árbol nuevamente." : error.message;
-  } finally {
-    button.disabled = ownSession.sent;
+    const existing = localStorage.getItem(storageKey);
+    if (/^[a-f0-9]{32}$/.test(existing || "")) return existing;
+    const key = crypto.randomUUID().replaceAll("-", "");
+    localStorage.setItem(storageKey, key);
+    return key;
+  } catch {
+    return crypto.randomUUID().replaceAll("-", "");
   }
+}
+
+function snapshot() {
+  return {
+    name: el("participant-name").value.trim(),
+    payload: resultPayload(),
+    stage: reviewing ? "closing" : session.active,
+  };
+}
+
+function flush() {
+  if (saving) return saving;
+  const pending = retrySnapshot || snapshot();
+  const signature = JSON.stringify(pending);
+  if (signature === savedSignature) return Promise.resolve();
+  retrySnapshot = pending;
+  saving = participantRequest("progress", { ...pending, revision }).then(result => {
+    revision = result.revision;
+    savedSignature = signature;
+    retrySnapshot = null;
+  }).finally(() => { saving = null; });
+  return saving;
+}
+
+function scheduleSave(delay = 600) {
+  if (!invitationCode || el("tree-activity").hidden || completed || finalizing || finalAttempt) return;
+  clearTimeout(saveTimer);
+  el("sync-status").textContent = "Guardando avance…";
+  saveTimer = setTimeout(async () => {
+    try {
+      await flush();
+      if (JSON.stringify(snapshot()) !== savedSignature) scheduleSave(0);
+      else el("sync-status").textContent = "Avance visible en el panel del coach.";
+    } catch (error) {
+      if (!error.status || error.status >= 500) {
+        scheduleSave(3000);
+        el("sync-status").textContent = "Se perdió la conexión. Volveremos a intentar guardar.";
+      } else {
+        el("sync-status").textContent = error.message;
+      }
+    }
+  }, delay);
+}
+
+function showCompleted() {
+  completed = true;
+  clearTimeout(saveTimer);
+  el("participant-name").readOnly = true;
+  el("session-focus").readOnly = true;
+  el("insight").readOnly = true;
+  el("step").readOnly = true;
+  el("edit").hidden = true;
+  el("finish-tree").hidden = true;
+  el("sharing-notice").hidden = true;
+  el("sync-status").textContent = "Árbol finalizado. Disponible en los resultados del coach.";
+  showReview(false);
+}
+
+async function enterTree() {
+  const button = el("enter-tree");
+  if (button.disabled) return;
+  invitationCode = el("invite-code").value.replace(/[-\s]/g, "").toLowerCase();
+  participantKey ||= browserKey();
+  button.disabled = true;
+  el("access-status").textContent = "Validando la invitación…";
+  try {
+    const data = await participantRequest("access", {});
+    revision = data.revision;
+    if (data.payload) Object.assign(session, data.payload);
+    nextId = Math.max(0, ...Object.values(session.notes).flat().map(item => Number(item.id)));
+    reviewing = data.stage === "closing";
+    if (order.includes(data.stage)) session.active = data.stage;
+    el("participant-name").value = data.name;
+    el("session-focus").value = session.focus;
+    el("tree-access").hidden = true;
+    el("tree-activity").hidden = false;
+    savedSignature = JSON.stringify(snapshot());
+    history.replaceState(null, "", location.pathname + location.search + "#codigo=" + invitationCode);
+    if (data.submittedAt) showCompleted();
+    else if (reviewing) showReview(false);
+    else {
+      renderEditor();
+      renderCards();
+    }
+    if (!completed) {
+      el("sync-status").textContent = "Sesión conectada al panel del coach.";
+      el("participant-name").focus({ preventScroll: true });
+    }
+  } catch (error) {
+    invitationCode = "";
+    el("access-status").textContent = error.status ? error.message : "No pudimos validar la invitación. Intenta nuevamente.";
+  } finally {
+    button.disabled = false;
+  }
+}
+el("tree-access-form").addEventListener("submit", event => {
+  event.preventDefault();
+  enterTree();
 });
-el("example").addEventListener("click",()=>{
-  session = session === ownSession ? sample() : ownSession;
-  const isSample = session !== ownSession;
-  el("example-banner").hidden = !isSample;
-  el("example").textContent = isSample ? "Volver a mi árbol" : "Ver un ejemplo";
-  el("session-focus").value = session.focus;
-  if (isSample) showReview();
-  else {
-    reviewing = true;
-    selectPart(session.active,false);
-    window.scrollTo(0,0);
+const linkCode = new URLSearchParams(location.hash.slice(1)).get("codigo") ||
+  new URLSearchParams(location.search).get("codigo");
+if (linkCode) el("invite-code").value = linkCode.slice(0, 36);
+
+el("finish-tree").addEventListener("click", async () => {
+  if (completed || finalizing) return;
+  const status = el("finish-status");
+  if (!el("participant-name").value.trim()) {
+    status.textContent = "Escribe tu nombre antes de finalizar.";
+    el("participant-name").focus();
+    return;
+  }
+  finalizing = true;
+  clearTimeout(saveTimer);
+  el("finish-tree").disabled = true;
+  el("edit").disabled = true;
+  for (const id of ["participant-name", "session-focus", "insight", "step"]) el(id).readOnly = true;
+  renderCards();
+  status.textContent = "Finalizando el árbol…";
+  try {
+    if (saving) await saving;
+    if (retrySnapshot) await flush();
+    finalAttempt ||= { ...snapshot(), revision };
+    const result = await participantRequest("submit", finalAttempt);
+    revision = result.revision;
+    finalAttempt = null;
+    status.textContent = "El resultado ya está disponible en el panel del coach.";
+    showCompleted();
+  } catch (error) {
+    if (error.status && error.status < 500) finalAttempt = null;
+    status.textContent = error.status ? error.message : "No pudimos confirmar el envío. Pulsa Finalizar para comprobarlo nuevamente.";
+  } finally {
+    finalizing = false;
+    el("finish-tree").disabled = completed;
+    el("edit").disabled = completed || Boolean(finalAttempt);
+    if (!completed && !finalAttempt) {
+      for (const id of ["participant-name", "session-focus", "insight", "step"]) el(id).readOnly = false;
+      if (JSON.stringify(snapshot()) !== savedSignature) scheduleSave();
+    }
+    renderCards();
   }
 });
 
@@ -400,3 +528,4 @@ renderCards();
 const resize = new ResizeObserver(drawLinks);
 resize.observe(el("map"));
 Object.values(cards).forEach(({card})=>resize.observe(card));
+if (linkCode) enterTree();

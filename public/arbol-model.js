@@ -15,3 +15,10 @@ export function treeStrengthLinks({ notes, experience, goal }) {
     next: notes.branches.find(item => item.id === goal)?.text,
   };
 }
+
+export function emptyTreePayload() {
+  return {
+    focus: '', insight: '', step: '', strength: '', experience: '', goal: '',
+    notes: Object.fromEntries(treeOrder.map(key => [key, []])),
+  };
+}

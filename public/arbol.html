@@ -10,9 +10,24 @@
 <body>
 <header class="top"><div class="wrap"><a class="brand" href="/"><span class="mark" aria-hidden="true"></span>Herramientas de Coaching</a><a class="category" href="/coaching-de-vida">Coaching de vida</a></div></header>
 <main class="wrap">
-  <div class="intro"><div><h1>Árbol de la Vida</h1><p class="help">Explora lo que te sostiene y elige qué quieres cultivar.</p></div><button class="action" type="button" id="example">Ver un ejemplo</button></div>
-  <p id="example-banner" class="example-banner" hidden>Estás explorando el árbol de una sesión ficticia.</p>
+  <div class="intro"><div><h1>Árbol de la Vida</h1><p class="help">Explora lo que te sostiene y elige qué quieres cultivar.</p></div></div>
+  <section class="editor access" id="tree-access" aria-labelledby="access-title">
+    <h2 id="access-title">Entra con tu código</h2>
+    <p class="help">Usa el código que te compartió tu coach o abre su enlace de invitación.</p>
+    <form id="tree-access-form">
+      <label for="invite-code">Código de invitación</label>
+      <div class="entry">
+        <input id="invite-code" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="36" required>
+        <button type="submit" class="action primary" id="enter-tree">Entrar al Árbol de la Vida</button>
+      </div>
+    </form>
+    <p id="access-status" role="status"></p>
+  </section>
+  <div id="tree-activity" hidden>
+  <p class="help" id="sharing-notice">Tu coach podrá ver lo que guardes mientras avanzas.</p>
+  <div class="focus-row"><label for="participant-name">Tu nombre</label><input id="participant-name" maxlength="100" autocomplete="name"></div>
   <div class="focus-row"><label for="session-focus">Tu foco de hoy</label><input id="session-focus" maxlength="170" placeholder="¿Qué te gustaría entender mejor en esta sesión?"></div>
+  <p class="note-status" id="sync-status" role="status"></p>
   <section class="map" id="map" aria-label="Árbol y notas de la sesión">
     <div class="rail left" id="left"></div>
     <div class="tree-frame" id="tree-frame"><canvas id="tree" class="tree" width="1200" height="930" aria-hidden="true"></canvas></div>
@@ -54,20 +69,10 @@
       <button type="button" class="action primary" id="print">Descargar PDF</button>
     </div>
     <p id="pdf-status" role="status"></p>
-    <section class="bridge" id="share-tree" aria-labelledby="share-title">
-      <h3 id="share-title">Enviar mi árbol al coach</h3>
-      <p class="help">Al enviar, tu coach recibirá tu nombre, las notas del árbol y las respuestas de cierre.</p>
-      <form id="send-tree">
-        <div class="fields">
-          <label for="participant-name">Tu nombre<input id="participant-name" maxlength="100" autocomplete="name" required></label>
-          <label for="invite-code">Código del coach<input id="invite-code" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="36" required></label>
-        </div>
-        <div class="controls"><button type="submit" class="action primary" id="send-result">Enviar al coach</button></div>
-      </form>
-      <p id="send-status" role="status"></p>
-    </section>
+    <div class="controls"><button type="button" class="action primary" id="finish-tree">Finalizar</button></div>
+    <p id="finish-status" role="status"></p>
   </section>
-  <p class="note">Tus respuestas se mantienen mientras la página esté abierta. Puedes descargar el PDF para conservarlas.</p>
+  </div>
   <footer class="note">Versión __SITE_VERSION__</footer>
 </main>
 <script type="module" src="/arbol.js?v=__ASSET_VERSION__"></script>
