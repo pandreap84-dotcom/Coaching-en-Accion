@@ -42,3 +42,9 @@ progress{width:80px;height:7px;accent-color:var(--green);margin-right:5px}
 @media(max-width:640px){.wrap{width:calc(100% - 24px)}.map{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"tree tree" "left right";padding:10px 12px 14px;gap:4px 9px}.tree-frame{width:min(100%,360px);margin:auto}.links{display:none}.rail{padding:0;align-items:stretch;display:flex;flex-direction:column}.card{flex:1 0 auto}.card-items{max-height:none}.intro{align-items:start;flex-direction:column;gap:8px}.focus-row{display:grid;gap:5px}.fields,.reflections{grid-template-columns:1fr}.instructions{align-items:start;flex-direction:column;gap:3px}.brand{font-size:1rem}.category{font-size:.78rem}}
 @media(max-width:330px){.card-title small{font-size:.73rem}.card-marker{height:13px;width:13px}.entry .add{padding-inline:8px}.category{display:none}}
 @media(max-width:480px){.entry{flex-wrap:wrap}.entry input{flex:1 0 100%}.entry button{min-height:44px}}
+
+.explorer-stages { margin:0 0 16px; }
+.explorer-stages .tabs,.explorer-directions { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:8px; }
+.explorer-stages button { font:inherit; padding:7px 11px; border:1px solid #b6aa96; border-radius:7px; background:#fffdf8; color:inherit; cursor:pointer; }
+.explorer-stages .active,.explorer-stages .primary { background:#263c30; color:white; }
+@media print { .explorer-stages { display:none; } }

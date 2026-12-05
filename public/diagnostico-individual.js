@@ -1,3 +1,4 @@
+import { explorerStages } from './explorador.js';
 import { strengthChoices, strengthCount, strengths, updateStrengthChoices } from './strengths.js';
 import { coachTabs, setupCoachTabs } from './coach-tabs.js';
 
@@ -31,7 +32,7 @@ const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 const formatCode = code => code.toUpperCase().match(/.{1,4}/g).join('-');
 const answerRows = answers => questions.map((question, index) => '<tr><th scope="row">' + question +
-  '</th><td>' + frequencies[answers[index]] + '</td></tr>').join('');
+  '</th><td>' + (frequencies[answers[index]] ?? '—') + '</td></tr>').join('');
 const diagnosisEndpoint = '/api/diagnosis';
 const accessEndpoint = code => '/api/diagnosis-access?codigo=' + encodeURIComponent(code);
 const diagnosisLink = code => '/diagnostico-individual?codigo=' + encodeURIComponent(code);
@@ -58,7 +59,8 @@ export function setupDiagnosis(root, { practice = false } = {}) {
   invitation.innerHTML = '<h2>Sesión con código</h2><form><label class="field">Código del equipo' +
     '<input name="code" required maxlength="24" autocomplete="off"></label>' +
     '<button class="button" type="submit">Entrar a la sesión</button></form><p role="status"></p>';
-  if (!practice) questionnaire.before(invitation);
+  questionnaire.before(invitation);
+  let explore;
   const joinStatus = invitation.querySelector('[role="status"]');
   let sessionCode = '';
   let participantKey = '';
@@ -96,6 +98,7 @@ export function setupDiagnosis(root, { practice = false } = {}) {
   }
   invitation.querySelector('form').addEventListener('submit', event => {
     event.preventDefault();
+    if (practice) { explore('questions'); return; }
     enter(new FormData(event.target).get('code'));
   });
   const invitedCode = new URLSearchParams(location.search).get('codigo');
@@ -135,6 +138,7 @@ export function setupDiagnosis(root, { practice = false } = {}) {
 
   form.addEventListener('submit', event => {
     event.preventDefault();
+    if (practice) { explore('result'); return; }
     if (!form.reportValidity()) return;
     const responses = new FormData(form);
     const selected = responses.getAll('strength').map(Number);
@@ -153,12 +157,27 @@ export function setupDiagnosis(root, { practice = false } = {}) {
   });
 
   root.querySelector('#diagnosis-edit').addEventListener('click', () => {
+    if (practice) { explore('questions'); return; }
     result.hidden = true;
     questionnaire.hidden = false;
     questionnaire.querySelector('h2').focus();
   });
 
   form.querySelector('button[type="submit"]').disabled = false;
+  if (practice) {
+    form.noValidate = share.noValidate = invitation.querySelector('form').noValidate = true;
+    share.hidden = false;
+    explore = explorerStages(root, [['access', 'Acceso'], ['questions', 'Cuestionario'], ['result', 'Resultado']], stage => {
+      invitation.hidden = stage !== 'access';
+      questionnaire.hidden = stage !== 'questions';
+      result.hidden = stage !== 'result';
+      if (stage !== 'result') return;
+      const values = new FormData(form);
+      root.querySelector('#diagnosis-chosen-strengths').innerHTML =
+        values.getAll('strength').map(index => '<li>' + strengths[index] + '</li>').join('');
+      answers.innerHTML = answerRows(questions.map((_, index) => values.get('question-' + index)));
+    }, 'questions');
+  }
 }
 
 export async function setupCoachDiagnosis(root) {

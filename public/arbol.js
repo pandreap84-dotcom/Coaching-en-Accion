@@ -1,3 +1,4 @@
+import { explorerStages } from './explorador.js';
 import { virtues } from './strengths.js';
 import { treeParts as parts, treeOrder as order, treeLimits, emptyTreePayload } from './arbol-model.js';
 import { drawTree } from './arbol-ilustracion.js';
@@ -17,6 +18,7 @@ let participantKey = "";
 let revision = 0;
 let completed = false;
 let practice = false;
+let explore;
 let finalizing = false;
 let savedSignature = "";
 let saveTimer;
@@ -48,7 +50,7 @@ Object.entries(rails).forEach(([side,keys]) => keys.forEach(key => {
   meaning.textContent = part.meaning;
   title.append(label,meaning);
   button.append(marker,title);
-  button.addEventListener("click",()=>selectPart(key,true));
+  button.addEventListener("click",()=>explore ? explore(key) : selectPart(key,true));
   const list = document.createElement("ul");
   list.className = "card-items";
   const empty = document.createElement("p");
@@ -89,7 +91,7 @@ function renderCards() {
     const linked = hasStrength || responses.some(item=>item.id===highlightedExperience || item.id===highlightedGoal);
     card.classList.toggle("linked",linked);
     button.setAttribute("aria-expanded",String(active));
-    button.disabled = completed || finalizing || Boolean(finalAttempt);
+    button.disabled = (!practice && completed) || finalizing || Boolean(finalAttempt);
     list.replaceChildren();
     if (hasStrength) {
       const item = document.createElement("li");
@@ -218,7 +220,7 @@ function renderEditor() {
 }
 function selectPart(key,moveFocus) {
   if (completed || finalizing || finalAttempt) return;
-  if (!reviewing && key !== session.active && !commitPhrase()) return;
+  if (!reviewing && key !== session.active && !commitPhrase() && !practice) return;
   reviewing = false;
   session.active = key;
   el("note-status").textContent = "";
@@ -244,7 +246,7 @@ function updateClosing() {
   if (goal) connection.append(" · Quiero aplicarla para: " + goal.text);
 }
 function showReview(moveFocus = true) {
-  if (!commitPhrase()) return;
+  if (!commitPhrase() && !practice) return;
   reviewing = true;
   el("editor").hidden = true;
   el("closing").hidden = false;
@@ -292,10 +294,11 @@ el("cancel-note").addEventListener("click",()=> {
   renderEditor();
   el("phrase").focus();
 });
-el("previous").addEventListener("click",()=>selectPart(order[order.indexOf(session.active)-1],true));
-el("next").addEventListener("click",()=>selectPart(order[order.indexOf(session.active)+1],true));
-el("review").addEventListener("click",()=>showReview());
-el("edit").addEventListener("click",()=>selectPart(session.active,true));
+const browsePart = key => explore ? explore(key) : selectPart(key,true);
+el("previous").addEventListener("click",()=>browsePart(order[order.indexOf(session.active)-1]));
+el("next").addEventListener("click",()=>browsePart(order[order.indexOf(session.active)+1]));
+el("review").addEventListener("click",()=>explore ? explore("closing") : showReview());
+el("edit").addEventListener("click",()=>browsePart(session.active));
 function resultPayload() {
   const { focus, insight, step, notes, strength, experience, goal } = session;
   return structuredClone({ focus, insight, step, notes, strength, experience, goal });
@@ -436,7 +439,8 @@ async function enterTree() {
 }
 el("tree-access-form").addEventListener("submit", event => {
   event.preventDefault();
-  enterTree();
+  if (explore) explore(order[0]);
+  else enterTree();
 });
 const linkCode = new URLSearchParams(location.hash.slice(1)).get("codigo") ||
   new URLSearchParams(location.search).get("codigo");
@@ -446,7 +450,7 @@ el("finish-tree").addEventListener("click", async () => {
   if (completed || finalizing) return;
   const status = el("finish-status");
   if (practice) {
-    showCompleted();
+    explore("closing");
     return;
   }
   if (!el("participant-name").value.trim()) {
@@ -551,7 +555,23 @@ async function openPractice() {
     el("tree-practice").hidden = false;
     el("sharing-notice").hidden = true;
     el("tree-activity").hidden = false;
-    renderCards();
+    const activity = el("tree-activity");
+    const access = el("tree-access");
+    const content = document.createElement("div");
+    access.before(content);
+    content.append(access, activity);
+    el("tree-access-form").hidden = false;
+    el("tree-access-form").noValidate = true;
+    el("tree-access-help").hidden = false;
+    el("access-title").textContent = "Entra con tu código";
+    el("access-status").textContent = "";
+    explore = explorerStages(content, [["access", "Acceso"], ...order.map(key => [key, parts[key].label]),
+      ["closing", "Cierre"]], stage => {
+      access.hidden = stage !== "access";
+      activity.hidden = stage === "access";
+      if (stage === "closing") showReview(false);
+      else if (stage !== "access") selectPart(stage,false);
+    }, order[0]);
   } catch {
     el("access-status").textContent = "No pudimos abrir la exploración. Recarga la página para volver a intentarlo.";
   }

@@ -1,3 +1,4 @@
+import { explorerStages } from './explorador.js';
 import { strengthChoices, strengthCount, updateStrengthChoices } from './strengths.js';
 
 const fearAreas = [
@@ -41,6 +42,8 @@ const commitmentFields = [
 export function createRetos({ app, request, html, button, notify, strengths, sessionId, onRender, standalone = false, shareInvite, factorDescriptions, practice = false }) {
   const root = () => app.querySelector('#retos');
   let data;
+  let explore;
+  let explorerStage;
   let coachStage = null;
   let memberStage = null;
   let approvalRequest = null;
@@ -93,7 +96,7 @@ export function createRetos({ app, request, html, button, notify, strengths, ses
   }
 
   const submit = (label, attributes = '') => '<button class="button primary" type="submit" ' + attributes + '>' + label + '</button>';
-  const form = (kind, content, label, attributes = '') => '<form data-reto-form="' + kind + '" ' + attributes + '>' + content +
+  const form = (kind, content, label, attributes = '') => '<form data-reto-form="' + kind + '" ' + attributes + (practice ? ' novalidate' : '') + '>' + content +
     '<div class="actions">' + submit(label) + '</div></form>';
   const noteField = (name, label, help, value = '', required = true) => '<label class="field">' + label +
     (help ? '<span class="small muted">' + help + '</span>' : '') + '<textarea name="' + name + '" rows="2" maxlength="600"' +
@@ -222,7 +225,7 @@ export function createRetos({ app, request, html, button, notify, strengths, ses
         playAudio(saved) : '') + '</div></div>';
     return '<section class="panel" aria-labelledby="reto-card-title-' + index + '"><h3 id="reto-card-title-' + index +
       '" tabindex="-1">' + name + '</h3><p>' + prompt + '</p>' +
-      (editing ? form('idea', (practice ? '' : recorder) + noteField('idea', 'Mi propuesta', practice ? 'Escribe una acción para el equipo de ejemplo.' : 'Escríbela o revisa la transcripción de tu audio.', draft.idea, false) +
+      (editing ? form('idea', recorder + noteField('idea', 'Mi propuesta', 'Escríbela o revisa la transcripción de tu audio.', draft.idea, false) +
         strengthSelect(draft.strength) + noteField('contribution', '¿Cómo puede contribuir mi fortaleza?',
           'Explica qué harías usando esa fortaleza para llevar tu propuesta a la práctica.', draft.contribution),
         saved?.idea || saved?.hasAudio ? 'Actualizar propuesta' : 'Compartir propuesta', 'data-area="' + index + '"') :
@@ -281,7 +284,7 @@ export function createRetos({ app, request, html, button, notify, strengths, ses
     const open = panel.querySelector('details[data-reto-fear-pending]')?.open;
     const signature = JSON.stringify([ready, pending]);
     if (next.dataset.signature === signature) return;
-    if (ready) next.innerHTML = fearActionForm();
+    if (practice || ready) next.innerHTML = fearActionForm();
     else next.innerHTML = '<p>Para continuar, cada integrante debe compartir al menos una propuesta.</p>' +
       (pending.length ? '<details data-reto-fear-pending' + (open ? ' open' : '') + '><summary>Ver quiénes faltan</summary><ul>' +
         pending.map(person => '<li>' + html(person.name) + '</li>').join('') + '</ul></details>' : '');
@@ -296,7 +299,8 @@ export function createRetos({ app, request, html, button, notify, strengths, ses
       return '<section class="reto-lead"><h3 tabindex="-1">Mis aportes</h3>' +
         '<p>Escribe o graba tu propuesta. Luego elige una de tus cinco fortalezas y explica cómo la usarás antes de compartir.</p>' +
         '<button class="button" type="button" data-retos-allocate>Volver al reparto</button></section>' +
-        fearAreas.map((_, index) => ownCard(index) ? cardEditor(index, true) : '').join('') +
+        (practice && !data.cards.length ? cardEditor(area ?? 0, true) :
+          fearAreas.map((_, index) => ownCard(index) ? cardEditor(index, true) : '').join('')) +
         (canSendOpenContribution() ? cardEditor(openContributionArea, true) : '') + sharedBoard() + advance;
     }
     const personal = canSelect ? '<p class="reto-selection" data-reto-selection role="status"></p>' : '';
@@ -479,12 +483,14 @@ export function createRetos({ app, request, html, button, notify, strengths, ses
       '<p class="reto-question">¿Qué fortaleza puedo convertir en una acción concreta?</p>' +
       '<p>Registra tu compromiso durante las próximas 24 horas. Tu equipo podrá consultar lo que acuerdes aquí.</p>' +
       form('commitment', fields, saved ? 'Actualizar mi compromiso' : 'Guardar mi compromiso') + '</section>';
-    const weeks = saved ? '<section class="panel stacked"><h3>Seguimiento con ' + html(saved.buddyName) + '</h3>' +
+    const followUp = practice && explorerStage === 'follow-up';
+    const weeks = saved || followUp ? '<section class="panel stacked"><h3>' +
+      (saved ? 'Seguimiento con ' + html(saved.buddyName) : 'Seguimiento') + '</h3>' +
       '<p>Anota qué hiciste, qué observaste y qué ajustarás en la próxima semana.</p>' +
       (readOnly() ? '<dl class="reto-details">' + saved.weeks.map((week, index) => item('Semana ' + (index + 1), week || 'Pendiente')).join('') + '</dl>' :
-        form('weeks', saved.weeks.map((week, index) => noteField('week' + index, 'Semana ' + (index + 1), '',
+        form('weeks', (saved?.weeks || ['', '', '']).map((week, index) => noteField('week' + index, 'Semana ' + (index + 1), '',
           drafts.weeks?.['week' + index] ?? week, false)).join(''), 'Guardar avances')) + '</section>' : '';
-    return teamGoal + personal + shared + weeks;
+    return followUp ? teamGoal + shared + weeks : teamGoal + personal + shared + weeks;
   }
 
   function pdfReport() {
@@ -588,7 +594,7 @@ export function createRetos({ app, request, html, button, notify, strengths, ses
     });
     const summary = target.querySelector('[data-reto-selection]');
     const work = target.querySelector('[data-retos-work]');
-    if (work) work.disabled = !chosen.length;
+    if (work) work.disabled = !practice && !chosen.length;
     const extra = target.querySelector('[data-retos-open-contribution]');
     if (extra) {
       extra.hidden = !canSendOpenContribution();
@@ -616,7 +622,7 @@ export function createRetos({ app, request, html, button, notify, strengths, ses
     const intro = '<header class="reto-header"><div class="reto-header-actions">' + back +
       (canRestart ? '<button class="button" type="button" data-reto-reset>Reiniciar Retos</button>' : '') + '</div>' +
       '<div><p>' + html(data.team) + '</p><h2 tabindex="-1">Retos del equipo</h2></div>' +
-      (isCoach() ? '<p class="score-state" role="status" data-reto-coach-progress>' +
+      (practice ? '' : isCoach() ? '<p class="score-state" role="status" data-reto-coach-progress>' +
         (allCommitted() ? 'Sesión completa · Seguimiento' : stage ? 'Etapa del equipo · ' +
           steps[stage - 1] : 'Retos aún no ha iniciado') + '</p>' +
         '<nav class="tabs" aria-label="Consultar etapas de Retos">' + steps.map((name, index) =>
@@ -873,6 +879,11 @@ export function createRetos({ app, request, html, button, notify, strengths, ses
     const { retoForm: kind, area } = event.target.dataset;
     if (!kind) return;
     event.preventDefault();
+    if (practice) {
+      const next = { join: 'strengths', strengths: 'focus', focus: 'fear', action: 'matrix', matrix: 'goal', goal: 'commitment', commitment: 'follow-up' }[kind];
+      if (next) explore(next);
+      return;
+    }
     if (capture) { notify('Detén la grabación antes de compartir.', true); return; }
     const submitted = new FormData(event.target);
     const fields = kind === 'goal' ? goalFields(submitted) : Object.fromEntries(submitted);
@@ -905,6 +916,12 @@ export function createRetos({ app, request, html, button, notify, strengths, ses
     if (!checkbox || !data) return;
     if (writing) { markCards(); return; }
     const index = Number(checkbox.dataset.retoPick);
+    if (practice) {
+      data.cards = data.cards.filter(card => card.area !== index);
+      if (checkbox.checked) data.cards.push({ area: index, person: data.own.id });
+      markCards();
+      return;
+    }
     pendingCards.add(index);
     markCards();
     try {
@@ -1086,7 +1103,11 @@ export function createRetos({ app, request, html, button, notify, strengths, ses
       (active || root().querySelector('.reto-header h2'))?.focus();
       return;
     }
-    if (control.matches('[data-reto-record]')) { await recordAudio(control); return; }
+    if (control.matches('[data-reto-record]')) {
+      if (practice) notify('La grabación está disponible durante una sesión en vivo.');
+      else await recordAudio(control);
+      return;
+    }
     if (control.matches('[data-reto-play]')) {
       try {
         const query = new URLSearchParams({ audio: control.dataset.audioArea, autor: control.dataset.retoPlay });
@@ -1118,6 +1139,27 @@ export function createRetos({ app, request, html, button, notify, strengths, ses
   });
 
   return {
+    mountExplorer(initial, wheel) {
+      const target = root();
+      data = initial;
+      target.retosWheel = target.querySelector('[data-reto-wheel]');
+      target.retosWheel.hidden = false;
+      target.retosWheel.innerHTML = wheel;
+      const stages = [
+        ['access', 'Acceso'], ['strengths', 'Perfil de fortalezas'], ['focus', steps[0]], ['fear', steps[1]],
+        ['matrix', steps[2]], ['goal', steps[3]], ['commitment', steps[4]], ['follow-up', 'Seguimiento'],
+      ];
+      explore = explorerStages(target, stages, stage => {
+        explorerStage = stage;
+        data.accessState = stage === 'access' ? 'name' : stage === 'strengths' ? stage : null;
+        data.own.strengths = drafts.strengths?.strengths ?? [];
+        data.plan.step = { access: 1, strengths: 1, focus: 1, fear: 2, matrix: 3, goal: 3, commitment: 4, 'follow-up': 4 }[stage];
+        data.plan.matrix = stage === 'goal' ? drafts.matrix ?? {} : null;
+        data.plan.goal = data.plan.step === 4 ? drafts.goal ?? {} : null;
+        myCards = false;
+        render();
+      }, 'focus');
+    },
     async mount(room, wheel, initial) {
       const target = root();
       if (!target) return;
@@ -1140,65 +1182,11 @@ export function createRetos({ app, request, html, button, notify, strengths, ses
   };
 }
 
-export function createPracticeWheel(factors) {
-  return { factors, summary: [7, 6, 8, 5, 7, 8, 6, 9].map(current => ({ current, goal: 10 })) };
-}
-
-export function createPracticeRetosRequest(factors) {
-  const member = { id: 'coach', name: 'Coach en práctica', number: 1, canLeadFocus: true };
-  const wheel = createPracticeWheel(factors);
-  const plan = { round: 1, step: 1, focusMember: member.id, workMember: member.id };
-  const cards = [];
-  const commitments = [];
-  const data = {
-    team: 'Equipo de ejemplo', members: [member], own: { id: member.id, strengths: [0, 2, 7, 12, 20] },
-    wheel, plan, cards, commitments, commitmentCount: 0, matrixNotes: [], archived: false,
-  };
-  return async (_path, method = 'GET', entry) => {
-    if (method === 'GET') return structuredClone(data);
-    const { kind, round, ...fields } = entry;
-    const card = cards.find(row => row.area === fields.area);
-    switch (kind) {
-      case 'focus':
-        Object.assign(plan, { focus: fields.focus, reason: fields.reason, step: 2 });
-        break;
-      case 'select':
-        if (fields.selected && !card) cards.push({ area: fields.area, person: member.id });
-        if (!fields.selected && card) cards.splice(cards.indexOf(card), 1);
-        break;
-      case 'idea':
-        if (!card || !fields.idea?.trim()) throw new Error('Escribe una propuesta antes de continuar.');
-        Object.assign(card, { idea: fields.idea.trim(), strength: fields.strength, contribution: fields.contribution });
-        break;
-      case 'action': {
-        const selected = cards.find(row => member.id + ':' + row.area === fields.proposal);
-        const chosenProposal = selected ? { name: member.name + ' · ' + member.number, area: selected.area } : null;
-        Object.assign(plan, { action: fields.action, chosenProposal, step: 3 });
-        break;
-      }
-      case 'work-member':
-        plan.workMember = member.id;
-        break;
-      case 'matrix':
-        plan.matrix = fields.notes;
-        break;
-      case 'goal':
-        if (fields.actions.some(row => row.due > fields.deadline)) throw new Error('Las acciones deben quedar dentro del plazo de la meta.');
-        plan.goal = { objective: fields.objective, indicator: fields.indicator, deadline: fields.deadline, date: fields.date,
-          actions: fields.actions.map(row => ({ ...row, ownerName: member.name })) };
-        plan.step = 4;
-        break;
-      case 'commitment':
-        commitments[0] = { ...fields, person: member.id, buddyName: 'Mi coach', weeks: commitments[0]?.weeks ?? ['', '', ''] };
-        data.commitmentCount = 1;
-        plan.step = 5;
-        break;
-      case 'weeks':
-        commitments[0].weeks = fields.weeks;
-        break;
-      default:
-        throw new Error('Esta acción no está disponible en la exploración.');
-    }
-    return { saved: true };
+export function createPracticeRetos(factors) {
+  return {
+    team: '', members: [], own: { id: 'explorador', strengths: [] },
+    wheel: { factors, summary: factors.map(() => ({ current: null, goal: 10 })) },
+    plan: { round: 1, focusMember: 'explorador', workMember: 'explorador' },
+    cards: [], commitments: [], commitmentCount: 0, matrixNotes: [], archived: false,
   };
 }

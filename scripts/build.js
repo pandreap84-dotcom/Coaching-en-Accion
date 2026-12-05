@@ -4,9 +4,14 @@ const assets = {};
 for (const [path, file, type] of [
   ['/', 'index.html', 'text/html; charset=utf-8'],
   ['/arbol-de-la-vida', 'arbol.html', 'text/html; charset=utf-8'],
+  ['/perfil-ejecutivo', 'perfil-ejecutivo.html', 'text/html; charset=utf-8'],
   ['/arbol.css', 'arbol.css', 'text/css; charset=utf-8'],
   ...['arbol', 'arbol-model', 'arbol-ilustracion', 'arbol-pdf', 'arbol-coach'].map(
     name => ['/' + name + '.js', name + '.js', 'text/javascript; charset=utf-8']),
+  ['/explorador.js', 'explorador.js', 'text/javascript; charset=utf-8'],
+  ['/vida-panel.js', 'vida-panel.js', 'text/javascript; charset=utf-8'],
+  ['/dafo-vida.js', 'dafo-vida.js', 'text/javascript; charset=utf-8'],
+  ['/dafo-vida.css', 'dafo-vida.css', 'text/css; charset=utf-8'],
   ['/rueda-vida.js', 'rueda-vida.js', 'text/javascript; charset=utf-8'],
   ['/style.css', 'style.css', 'text/css; charset=utf-8'],
   ['/disc-model.js', 'disc-model.js', 'text/javascript; charset=utf-8'],
@@ -61,8 +66,9 @@ export default {
         return Response.json({ error: 'No se pudo completar la solicitud.' }, { status: 500 });
       }
     }
-    const pageRoutes = ['/coaching-de-vida', '/coaching-de-vida/', '/rueda-de-la-vida', '/rueda-de-la-vida/', '/test-disc', '/test-disc/', '/coach', '/coaching-de-equipos', '/coaching-de-equipos/', '/rueda-de-equipos', '/rueda-de-equipos/', '/retos-del-equipo', '/retos-del-equipo/', '/diagnostico-individual', '/diagnostico-individual/'];
-    const asset = assets[pageRoutes.includes(path) ? '/' : path === '/arbol-de-la-vida/' ? '/arbol-de-la-vida' : path];
+    const pageRoutes = ['/coaching-de-vida', '/coaching-de-vida/', '/rueda-de-la-vida', '/rueda-de-la-vida/', '/dafo-de-la-vida', '/dafo-de-la-vida/', '/test-disc', '/test-disc/', '/coach', '/coaching-de-equipos', '/coaching-de-equipos/', '/rueda-de-equipos', '/rueda-de-equipos/', '/retos-del-equipo', '/retos-del-equipo/', '/diagnostico-individual', '/diagnostico-individual/'];
+    const assetPath = path === '/arbol-de-la-vida/' || path === '/perfil-ejecutivo/' ? path.slice(0, -1) : path;
+    const asset = assets[pageRoutes.includes(path) ? '/' : assetPath];
     if (!asset) return new Response('Página no encontrada.', { status: 404 });
     const body = asset.binary ? Uint8Array.from(atob(asset.body), character => character.charCodeAt(0)) : asset.body;
     return new Response(body, {

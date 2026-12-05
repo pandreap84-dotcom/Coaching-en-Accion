@@ -943,6 +943,35 @@ function lifeWheelPayload(input) {
   };
 }
 
+function lifeDafoPayload(input) {
+  if (!input || typeof input.topic !== 'string' || input.topic.length > 200 || !Array.isArray(input.cards) ||
+      input.cards.length > 80 || !input.picked || !input.plan) return null;
+  const cards = [];
+  const byId = new Map();
+  for (const card of input.cards) {
+    if (!card || !Number.isSafeInteger(card.id) || card.id < 1 || byId.has(card.id) ||
+        !['F', 'D', 'O', 'A'].includes(card.kind) || !textField(card.text, 180)) return null;
+    const cleanCard = { id: card.id, kind: card.kind, text: card.text.trim() };
+    cards.push(cleanCard);
+    byId.set(card.id, cleanCard);
+  }
+  const { own, outside } = input.picked;
+  if (own !== null && !['F', 'D'].includes(byId.get(own)?.kind)) return null;
+  if (outside !== null && !['O', 'A'].includes(byId.get(outside)?.kind)) return null;
+  const { action, owner, date, evidence } = input.plan;
+  if (typeof action !== 'string' || action.length > 500 || typeof owner !== 'string' || owner.length > 100 ||
+      typeof evidence !== 'string' || evidence.length > 500 || typeof date !== 'string') return null;
+  if (date) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+    const parsed = new Date(date + 'T12:00:00Z');
+    if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date) return null;
+  }
+  return {
+    topic: input.topic.trim(), cards, picked: { own, outside },
+    plan: { action: action.trim(), owner: owner.trim(), date, evidence: evidence.trim() },
+  };
+}
+
 const lifeTools = {
   tree: {
     path: '/api/life-tree', table: 'life_tree_sessions', stages: [...treeOrder, 'closing'], clean: treePayload, shareDraft: true,
@@ -955,6 +984,14 @@ const lifeTools = {
     complete: payload => payload.scores.every(score) && payload.focus !== null && payload.step && payload.review,
     invalid: 'Revisa las respuestas de la rueda antes de guardar.',
     incomplete: 'Completa los ocho puntajes, el área prioritaria, el primer paso y cómo lo revisarás.',
+  },
+  dafo: {
+    path: '/api/life-dafo', table: 'life_dafo_sessions',
+    stages: ['tema', 'matriz', 'cruce', 'acuerdo', 'closing'], clean: lifeDafoPayload,
+    complete: payload => payload.topic && payload.picked.own !== null &&
+      payload.picked.outside !== null && payload.plan.action,
+    invalid: 'Revisa el tema, las tarjetas y el acuerdo antes de guardar.',
+    incomplete: 'Para enviar el DAFO, escribe tu nombre y el tema, cruza dos tarjetas y define el primer paso.',
   },
 };
 

@@ -176,6 +176,13 @@
       "when": 1796437200000,
       "tag": "0024_life_wheel",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "6",
+      "when": 1796443200000,
+      "tag": "0025_life_dafo",
+      "breakpoints": true
     }
   ]
 }

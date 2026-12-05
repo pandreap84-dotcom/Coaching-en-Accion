@@ -43,10 +43,14 @@
             <span class="category-action">Ver herramientas</span>
           </div>
         </a>
-        <article class="category">
+        <a class="category category-link" href="/perfil-ejecutivo" aria-labelledby="executive-category-title">
           <span class="category-icon category-lead" aria-hidden="true"></span>
-          <div><h2>Coaching ejecutivo</h2><p>Liderazgo y toma de decisiones.</p></div>
-        </article>
+          <div>
+            <h2 id="executive-category-title">Coaching ejecutivo</h2>
+            <p>Perfil, competencias y plan de desarrollo.</p>
+            <span class="category-action">Ver demo</span>
+          </div>
+        </a>
         <a class="category category-link" href="/coaching-de-equipos" aria-labelledby="teams-category-title">
           <span class="category-icon category-team" aria-hidden="true"></span>
           <div>
@@ -65,6 +69,11 @@
         <a class="button primary" href="/rueda-de-la-vida">Abrir Rueda de la Vida</a>
       </article>
       <article class="panel team-tool">
+        <h2>DAFO de vida</h2>
+        <p>Explora una situación personal, cruza dos tarjetas y define un primer paso. Entra con el código o enlace de tu coach.</p>
+        <a class="button primary" href="/dafo-de-la-vida">Abrir DAFO de vida</a>
+      </article>
+      <article class="panel team-tool">
         <h2>Árbol de la Vida</h2>
         <p>Explora lo que te sostiene, conecta una fortaleza con tu historia y elige un próximo paso. Entra con el código o enlace de tu coach.</p>
         <a class="button primary" href="/arbol-de-la-vida">Abrir Árbol de la Vida</a>
@@ -74,6 +83,15 @@
         <p>Identifica cómo sueles comunicarte y elige algo que quieras probar en tu próxima conversación. Necesitas un código de tu coach.</p>
         <a class="button primary" href="/test-disc">Entrar al Test DISC</a>
       </article>
+      <article class="panel team-tool">
+        <h2>Comunicación y manejo de emociones</h2>
+        <p>Explora dos formas de manejar tus emociones con el ERQ y consulta un perfil de comunicación de ejemplo.</p>
+        <a class="button primary" href="/perfil-ejecutivo?vista=encuesta">Explorar el demo</a>
+      </article>
+    </section>
+    <section id="life-dafo-tool" hidden>
+      <div class="tool-heading"><div><p><a href="/coaching-de-vida">Coaching de vida</a></p><h1>DAFO de vida</h1></div></div>
+      <div data-life-dafo></div>
     </section>
     <section id="life-wheel-tool" hidden>
       <div class="tool-heading"><div><p><a href="/coaching-de-vida">Coaching de vida</a></p><h1>Rueda de la Vida</h1></div></div>

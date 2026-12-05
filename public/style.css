@@ -469,8 +469,12 @@ body[data-screen="inicio"] #begin-evaluation { display:inline-block; }
 .tool-index .coach-tool-entry { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .tool-index .coach-tool-entry .button { flex: none; width: auto; }
 
-.practice-charts { display:grid; gap:20px; }
-#practice-group dt, .life-wheel-result dt { font-weight:700; margin-top:12px; }
-#practice-group dd, .life-wheel-result dd { margin:4px 0 0; white-space:pre-wrap; overflow-wrap:anywhere; }
+.life-wheel-result dt { font-weight:700; margin-top:12px; }
+.life-wheel-result dd { margin:4px 0 0; white-space:pre-wrap; overflow-wrap:anywhere; }
 .life-wheel-scale th:last-child, .life-wheel-scale td:last-child { text-align:right; }
 .life-wheel-scale input[type=number] { width:76px; text-align:center; }
+
+.explorer-stages { margin:0 0 20px; }
+.explorer-stages .tabs { margin-bottom:8px; }
+.explorer-directions { display:flex; gap:8px; flex-wrap:wrap; }
+@media print { .explorer-stages, .coach-practice { display:none; } }

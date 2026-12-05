@@ -1,0 +1,87 @@
+.life-dafo .dafo-grid {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:14px;
+  align-items:start;
+}
+.life-dafo .dafo-grid:has(.dafo-quadrant) { align-items:stretch; }
+.life-dafo .dafo-column { margin:0 0 -8px; color:var(--muted); font-weight:700; font-size:.9rem; }
+.life-dafo .dafo-heading { display:flex; justify-content:space-between; align-items:center; gap:14px; margin-bottom:16px; flex-wrap:wrap; }
+.life-dafo .dafo-heading h2 { margin:0; }
+.life-dafo .dafo-heading p { margin:5px 0 0; }
+.life-dafo .dafo-topic { padding:9px 12px; background:#f3e9ed; border:1px solid #e7d5e0; border-radius:9px; overflow-wrap:anywhere; }
+.life-dafo [data-tone=F] { --tone:#226451; --wash:#e4f2e8; --edge:#b6d9ca; }
+.life-dafo [data-tone=O] { --tone:#3f548c; --wash:#ebeffd; --edge:#c5d1ee; }
+.life-dafo [data-tone=D] { --tone:#884423; --wash:#faecdf; --edge:#edd1be; }
+.life-dafo [data-tone=A] { --tone:#834069; --wash:#f6e8f1; --edge:#e3c2d9; }
+.life-dafo .dafo-quadrant {
+  padding:15px;
+  min-width:0;
+  background:var(--wash);
+  border:1px solid var(--edge);
+  border-radius:15px;
+}
+.life-dafo .dafo-quadrant.dafo-over { outline:3px solid var(--tone); outline-offset:2px; }
+.life-dafo .dafo-quadrant h3 { color:var(--tone); margin:0 0 6px; }
+.life-dafo .dafo-quadrant h3 span {
+  display:inline-grid;
+  place-items:center;
+  vertical-align:2px;
+  width:29px;
+  height:29px;
+  margin-right:8px;
+  border-radius:7px;
+  background:var(--tone);
+  color:white;
+  font:750 .94rem system-ui;
+}
+.life-dafo .dafo-note-form { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:7px; align-items:center; }
+.life-dafo .dafo-note-form input { min-width:0; }
+.life-dafo .dafo-note-form button { color:var(--tone); border-color:var(--edge); }
+.life-dafo .dafo-notes { margin:0 0 9px; padding:0; list-style:none; display:grid; gap:7px; }
+.life-dafo .dafo-notes:empty { display:none; }
+.life-dafo .dafo-note,.life-dafo .dafo-pick {
+  background:#fffefa;
+  border:1px solid var(--edge);
+  border-left:3px solid var(--tone);
+  border-radius:8px;
+  padding:8px 10px;
+  min-width:0;
+  overflow-wrap:anywhere;
+}
+.life-dafo .dafo-note { display:flex; justify-content:space-between; align-items:start; gap:8px; }
+.life-dafo .dafo-note[draggable] { cursor:grab; }
+.life-dafo .dafo-note strong,.life-dafo .dafo-pick strong { color:var(--tone); }
+.life-dafo .dafo-edit-link { flex:none; white-space:nowrap; border:0; padding:3px 0 3px 5px; background:transparent; color:var(--tone); font-weight:700; }
+.life-dafo .dafo-edit-link:hover { text-decoration:underline; }
+.life-dafo .dafo-picks { display:grid; gap:7px; }
+.life-dafo .dafo-pick { text-align:left; color:var(--ink); width:100%; cursor:pointer; }
+.life-dafo .dafo-pick strong { display:block; font-size:.88rem; margin-bottom:3px; }
+.life-dafo .dafo-pick[aria-pressed=true] { background:var(--wash); box-shadow:inset 0 0 0 1px var(--tone); }
+.life-dafo .dafo-question { background:#f6edf3; }
+.life-dafo .dafo-summary { display:grid; gap:11px; margin:12px 0 0; }
+.life-dafo .dafo-summary dt { font-size:.9rem; font-weight:700; color:var(--muted); }
+.life-dafo .dafo-summary dd { margin:2px 0 0; overflow-wrap:anywhere; white-space:pre-wrap; }
+.life-dafo .dafo-editor {
+  width:min(470px,calc(100% - 30px));
+  border:1px solid #dfcbd9;
+  border-radius:16px;
+  padding:22px;
+  background:#fffefa;
+  color:var(--ink);
+}
+.life-dafo .dafo-editor::backdrop { background:#27182980; }
+.life-dafo .dafo-status:empty { display:none; }
+.life-dafo .dafo-status { margin-top:12px; }
+.life-dafo .dafo-result-topic { overflow-wrap:anywhere; }
+.life-dafo .dafo-result .dafo-quadrant { break-inside:avoid; }
+.life-dafo .dafo-result .dafo-quadrant ul { overflow-wrap:anywhere; }
+@media(max-width:650px) {
+  .life-dafo .dafo-grid { grid-template-columns:1fr; }
+  .life-dafo .dafo-column { display:none; }
+}
+@media print {
+  .life-dafo .dafo-actions,.life-dafo .dafo-status,.life-dafo .dafo-result .actions { display:none; }
+  .life-dafo .dafo-result .dafo-grid { grid-template-columns:1fr 1fr; }
+  .life-dafo .dafo-result .panel { box-shadow:none; }
+}

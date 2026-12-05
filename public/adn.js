@@ -1,3 +1,4 @@
+import { explorerStages } from './explorador.js';
 import { coachTabs, setupCoachTabs } from './coach-tabs.js';
 
 const coachUrl = '/coach?adn=';
@@ -37,9 +38,10 @@ export async function setupAdn({ app, coach, id, strengths, html, field, notify,
     return;
   }
 
-  const practiceCall = practice ? createPracticeGame() : null;
+  let explore;
+  let practiceName = '';
+  let practiceStrengths = [];
   async function call(suffix = '', method = 'GET', payload) {
-    if (practiceCall) return practiceCall(suffix, payload);
     const headers = coach ? { 'X-Coach-Mode': '1' } : { 'X-Participant-Key': participantKey };
     if (!coach && teamKey) headers['X-Team-Key'] = teamKey;
     if (payload) headers['Content-Type'] = 'application/json';
@@ -111,8 +113,8 @@ export async function setupAdn({ app, coach, id, strengths, html, field, notify,
     if (!me && !canJoin) return '<p>El registro de esta actividad ya cerró o el equipo está completo.</p>';
     if (game.phase === 'collect' && !me?.submitted) {
       const choices = strengths.map((name, index) => '<label><input type="checkbox" name="strength" value="' +
-        index + '"> ' + html(name) + '</label>').join('');
-      const name = me ? '' : field('Tu nombre', 'name="name" autocomplete="name" required maxlength="100"');
+        index + '"' + (practice && practiceStrengths.includes(index) ? ' checked' : '') + '> ' + html(name) + '</label>').join('');
+      const name = me ? '' : field('Tu nombre', 'name="name" autocomplete="name" required maxlength="100"', practiceName);
       return '<form id="adn-strengths">' + name + '<fieldset class="adn-strengths"><legend>Selecciona tus cinco fortalezas</legend>' +
         choices + '</fieldset><button class="button primary">Enviar fortalezas</button></form>';
     }
@@ -123,6 +125,7 @@ export async function setupAdn({ app, coach, id, strengths, html, field, notify,
         card.values.map(value => html(strengths[value])).join(' · ') +
         '</p><label class="field">Participante<select required name="' + html(card.id) +
         '"><option value="">Selecciona un nombre</option>' + options + '</select></label></div>').join('') +
+        (practice && !cards.length ? '<p>Las tarjetas se muestran cuando los integrantes registran sus fortalezas.</p>' : '') +
         '<button class="button primary">Enviar respuestas</button></form>';
     }
     return game.phase === 'reveal' ? '' : '<p>¡Listo! Espera a que tu coach habilite la siguiente etapa.</p>';
@@ -133,6 +136,8 @@ export async function setupAdn({ app, coach, id, strengths, html, field, notify,
     for (const person of results) {
       for (const value of person.values) counts.set(value, (counts.get(value) || 0) + 1);
     }
+    if (!results.length) return '<h3>Resultados del equipo</h3><h3>ADN colectivo</h3>' +
+      '<h3>Fortalezas más frecuentes</h3><p>Los resultados aparecerán al revelar el juego.</p>';
     const winners = results.filter(person => person.points === results[0].points);
     const ranking = results.map(person => '<li>' + html(person.name) + ' · ' + person.points + ' puntos</li>').join('');
     const profiles = results.map(person => '<li><strong>' + html(person.name) + '</strong><br>' +
@@ -150,7 +155,7 @@ export async function setupAdn({ app, coach, id, strengths, html, field, notify,
     const { game, results, submitted, finished, total } = data;
     let content = navigation + '<section class="panel"><p>Reconoce las fortalezas de tus compañeros y descubre el potencial colectivo.</p>';
     if (game) {
-      content += '<h2>' + html(game.name) + '</h2><p>Fortalezas registradas: ' + submitted + ' de ' + total +
+      content += '<h2>' + html(game.name || (practice ? phaseNames[game.phase] : '')) + '</h2><p>Fortalezas registradas: ' + submitted + ' de ' + total +
         ' · Juego finalizado: ' + finished + ' de ' + total + '</p>';
       content += coach ? coachViews(data) : participantView(data);
       if (!coach && results) content += resultsView(results);
@@ -220,6 +225,7 @@ export async function setupAdn({ app, coach, id, strengths, html, field, notify,
     const form = event.target;
     if (!['adn-create', 'adn-strengths', 'adn-guess'].includes(form.id)) return;
     event.preventDefault();
+    if (practice) { explore(form.id === 'adn-strengths' ? 'play' : 'reveal'); return; }
     save(async () => {
       const data = new FormData(form);
       if (form.id === 'adn-create') {
@@ -229,7 +235,6 @@ export async function setupAdn({ app, coach, id, strengths, html, field, notify,
       }
       if (form.id === 'adn-strengths') {
         const values = data.getAll('strength').map(Number);
-        if (practice && values.length !== 5) throw new Error('Selecciona cinco fortalezas para continuar.');
         await call('/strengths', 'POST', { name: data.get('name'), values });
       } else {
         await call('/guess', 'POST', { values: Object.fromEntries(data) });
@@ -267,33 +272,25 @@ export async function setupAdn({ app, coach, id, strengths, html, field, notify,
     }
   });
 
+  if (practice) {
+    explore = explorerStages(app, Object.entries(phaseNames), phase => {
+      const form = app.querySelector('#adn-strengths');
+      if (form) {
+        const fields = new FormData(form);
+        practiceName = fields.get('name');
+        practiceStrengths = fields.getAll('strength').map(Number);
+      }
+      paint({
+        game: { name: '', phase }, canJoin: true,
+        me: phase === 'play' ? { finished: false } : null, cards: [], names: [],
+        submitted: 0, finished: 0, total: 0, results: phase === 'reveal' ? [] : undefined,
+      });
+      app.querySelectorAll('form').forEach(form => { form.noValidate = true; });
+    });
+    return;
+  }
   await refresh(true);
-  if (!practice && (coach || id)) setInterval(() => {
+  if (coach || id) setInterval(() => {
     if (!document.hidden) refresh();
   }, 2500);
-}
-
-function createPracticeGame() {
-  const game = { name: 'Equipo de ejemplo', phase: 'collect' };
-  const profiles = [
-    { id: 'camila', name: 'Camila', values: [0, 3, 12, 17, 20], points: 1 },
-    { id: 'julian', name: 'Julián', values: [2, 7, 10, 14, 18], points: 1 },
-  ];
-  let me;
-  return (suffix, payload) => {
-    if (suffix === '/strengths') {
-      me = { id: 'coach', name: payload.name.trim(), values: payload.values, submitted: true, finished: false };
-      game.phase = 'play';
-    } else if (suffix === '/guess') {
-      me.points = profiles.filter(person => payload.values[person.id] === person.id).length;
-      me.finished = true;
-      game.phase = 'reveal';
-    }
-    const result = game.phase === 'reveal' ? [...profiles, me].sort((a, b) => b.points - a.points) : undefined;
-    return {
-      game: { ...game }, me: me ? { ...me } : null, canJoin: true,
-      names: profiles, cards: profiles.slice().reverse().map(({ id, values }) => ({ id, values })),
-      submitted: me ? 3 : 2, finished: result ? 3 : 0, total: 3, results: result,
-    };
-  };
 }

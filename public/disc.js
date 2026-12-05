@@ -1,3 +1,4 @@
+import { explorerStages } from './explorador.js';
 import { coachTabs, setupCoachTabs } from './coach-tabs.js';
 
 const modelUrl = new URL('/disc-model.js', location.origin);
@@ -10,16 +11,20 @@ const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, character =>
 
 const listNames = new Intl.ListFormat('es-CO', { type: 'conjunction' });
 
+function scoreCards(styles, showCounts = true) {
+  const cards = styles.map(style => '<li class="disc-bird-card">' +
+    '<div aria-hidden="true" class="disc-portrait disc-portrait-' + style.code + '"></div>' +
+    '<strong>' + style.bird + '</strong><span>' + style.name + ' (' + style.code + ')</span>' +
+    '<span class="disc-count">' + (showCounts ? style.count + ' <small>' + (style.count === 1 ? 'marca' : 'marcas') + '</small>' : '—') + '</span></li>').join('');
+  return '<ul class="disc-bird-grid" aria-label="Puntuaciones DISC">' + cards + '</ul>';
+}
+
 function showReport(counts) {
   const { styles, leaders, runners, patterns } = discInterpretation(counts);
   const birds = group => listNames.format(group.map(style => style.bird));
   const allTied = leaders.length === styles.length;
   const headline = allTied ? 'No hay un estilo predominante en estas respuestas' :
     leaders.length === 1 ? birds(leaders) + ' tiene el mayor puntaje' : birds(leaders) + ' comparten el mayor puntaje';
-  const cards = styles.map(style => '<li class="disc-bird-card">' +
-    '<div aria-hidden="true" class="disc-portrait disc-portrait-' + style.code + '"></div>' +
-    '<strong>' + style.bird + '</strong><span>' + style.name + ' (' + style.code + ')</span>' +
-    '<span class="disc-count">' + style.count + ' <small>' + (style.count === 1 ? 'marca' : 'marcas') + '</small></span></li>').join('');
   const patternCards = patterns.map(pattern => '<article class="disc-pattern"><h4>' +
     pattern.codes.join(' + ') + ' · ' + pattern.name + '</h4><p><strong>Competencias del patrón.</strong> ' +
     pattern.competencies + '.</p><p><strong>En la vida cotidiana.</strong> ' + pattern.example + '</p></article>').join('');
@@ -29,7 +34,7 @@ function showReport(counts) {
     style.strength + '</li><li><strong>Cuando se usa en exceso.</strong> ' + style.excess +
     '</li><li><strong>Qué probar.</strong> ' + style.practice + '</li></ul></details>').join('');
 
-  return '<ul class="disc-bird-grid" aria-label="Puntuaciones DISC">' + cards + '</ul>' +
+  return scoreCards(styles) +
     '<h3 class="spaced">' + headline + '</h3>' +
     (leaders.length === 1 && runners.length ? '<p>Segundo puntaje: ' + birds(runners) +
       (runners.length > 1 ? ' (en empate).' : '.') + '</p>' : '') +
@@ -84,10 +89,12 @@ export function setupDisc(root, { practice = false } = {}) {
   const answers = discBlocks.map(({ groups }) => groups.map(() => null));
   let activeBlock = 0;
   let code;
+  let explore;
   codeField.value = (new URLSearchParams(location.hash.slice(1)).get('codigo') || '').slice(0, 32);
 
   accessForm.addEventListener('submit', async event => {
     event.preventDefault();
+    if (practice) { explore('more'); return; }
     const proposed = codeField.value;
     codeField.disabled = accessButton.disabled = true;
     accessStatus.textContent = 'Comprobando tu código…';
@@ -133,8 +140,10 @@ export function setupDisc(root, { practice = false } = {}) {
   }
 
   function renderResult(counts) {
-    root.querySelector('#disc-report').innerHTML = showReport(counts);
-    root.querySelector('#disc-review').innerHTML = showAnswers(answers);
+    root.querySelector('#disc-report').innerHTML = counts ? showReport(counts) :
+      scoreCards(discInterpretation([]).styles, false);
+    root.querySelector('#disc-review').innerHTML = practice && !counts ?
+      '<p class="muted">Aquí aparecen las respuestas y la lectura del perfil al completar el cuestionario.</p>' : showAnswers(answers);
     assessment.hidden = true;
     result.hidden = false;
     result.querySelector('h2').focus();
@@ -155,6 +164,7 @@ export function setupDisc(root, { practice = false } = {}) {
   });
   questionnaire.addEventListener('submit', event => {
     event.preventDefault();
+    if (practice) { explore(activeBlock === 0 ? 'less' : 'result'); return; }
     if (activeBlock === 0) {
       activeBlock = 1;
       renderBlock();
@@ -164,21 +174,31 @@ export function setupDisc(root, { practice = false } = {}) {
     if (counts) renderResult(counts);
   });
   previous.addEventListener('click', () => {
+    if (practice) { explore('more'); return; }
     activeBlock = 0;
     renderBlock();
   });
   edit.addEventListener('click', () => {
+    if (practice) { explore('less'); return; }
     result.hidden = true;
     assessment.hidden = false;
     renderBlock();
   });
 
   if (practice) {
-    access.hidden = true;
-    assessment.hidden = false;
-    sendForm.before(edit);
-    sendForm.hidden = true;
-    renderBlock(false);
+    accessForm.noValidate = questionnaire.noValidate = sendForm.noValidate = true;
+    sendForm.addEventListener('submit', event => event.preventDefault());
+    explore = explorerStages(root, [['access', 'Acceso'], ['more', 'Me considero más'],
+      ['less', 'Me considero menos'], ['result', 'Resultado']], stage => {
+      access.hidden = stage !== 'access';
+      assessment.hidden = stage !== 'more' && stage !== 'less';
+      result.hidden = stage !== 'result';
+      if (stage === 'result') renderResult(discCounts(answers));
+      if (!assessment.hidden) {
+        activeBlock = stage === 'more' ? 0 : 1;
+        renderBlock(false);
+      }
+    }, 'more');
     return;
   }
 
