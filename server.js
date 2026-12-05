@@ -137,9 +137,12 @@ types['/arbol-de-la-vida'] = ['arbol.html', 'text/html; charset=utf-8'];
 types['/arbol-de-la-vida/'] = types['/arbol-de-la-vida'];
 types['/perfil-ejecutivo'] = ['perfil-ejecutivo.html', 'text/html; charset=utf-8'];
 types['/perfil-ejecutivo/'] = types['/perfil-ejecutivo'];
+types['/sesion-ejecutiva'] = ['sesion-ejecutiva.html', 'text/html; charset=utf-8'];
+types['/sesion-ejecutiva/'] = types['/sesion-ejecutiva'];
+types['/sesion-ejecutiva.css'] = ['sesion-ejecutiva.css', 'text/css; charset=utf-8'];
 types['/dafo-vida.css'] = ['dafo-vida.css', 'text/css; charset=utf-8'];
 types['/arbol.css'] = ['arbol.css', 'text/css; charset=utf-8'];
-for (const file of ['explorador', 'rueda-vida', 'vida-panel', 'dafo-vida', 'arbol', 'arbol-model', 'arbol-ilustracion', 'arbol-pdf', 'arbol-coach']) {
+for (const file of ['explorador', 'rueda-vida', 'vida-panel', 'dafo-vida', 'arbol', 'arbol-model', 'arbol-ilustracion', 'arbol-pdf', 'arbol-coach', 'sesion-ejecutiva']) {
   types['/' + file + '.js'] = [file + '.js', 'text/javascript; charset=utf-8'];
 }
 const toolRoutes = ['/coaching-de-vida', '/coaching-de-vida/', '/rueda-de-la-vida', '/rueda-de-la-vida/', '/dafo-de-la-vida', '/dafo-de-la-vida/', '/test-disc', '/test-disc/', '/coaching-de-equipos', '/coaching-de-equipos/', '/rueda-de-equipos', '/rueda-de-equipos/', '/retos-del-equipo', '/retos-del-equipo/', '/diagnostico-individual', '/diagnostico-individual/'];

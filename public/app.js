@@ -1783,7 +1783,7 @@ const coachCategories = {
     ['Rueda de Equipos', coachWheelPath, 'rueda'], ['Retos del equipo', coachRetosPath, 'retos'], ['ADN del equipo', '/coach?adn=', 'adn'],
     ['Diagnóstico individual', '/coach?herramienta=diagnostico', 'diagnostico'],
   ] },
-  ejecutivo: { title: 'Coaching Ejecutivo', tools: [['Perfil ejecutivo y plan a 45 días · Demo', '/perfil-ejecutivo', 'perfil-ejecutivo']] },
+  ejecutivo: { title: 'Coaching Ejecutivo', tools: [['Conversaciones de liderazgo', '/sesion-ejecutiva?origen=coach', 'sesion-ejecutiva']] },
 };
 
 const practiceTools = new Map(Object.entries(coachCategories).flatMap(([category, { tools }]) =>
@@ -1804,8 +1804,8 @@ async function openCoachPractice(id) {
     location.replace('/arbol-de-la-vida?explorar=1');
     return;
   }
-  if (id === 'perfil-ejecutivo') {
-    location.replace('/perfil-ejecutivo?explorar=1');
+  if (id === 'sesion-ejecutiva') {
+    location.replace('/sesion-ejecutiva?explorar=1&origen=coach');
     return;
   }
   app.innerHTML = practiceHeader(id) + '<div id="coach-practice-tool"></div>';
