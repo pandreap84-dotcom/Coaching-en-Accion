@@ -16,6 +16,7 @@ let invitationCode = "";
 let participantKey = "";
 let revision = 0;
 let completed = false;
+let practice = false;
 let finalizing = false;
 let savedSignature = "";
 let saveTimer;
@@ -391,7 +392,8 @@ function showCompleted() {
   el("edit").hidden = true;
   el("finish-tree").hidden = true;
   el("sharing-notice").hidden = true;
-  el("sync-status").textContent = "Árbol finalizado. Disponible en los resultados del coach.";
+  el("sync-status").textContent = practice ? "Exploración finalizada. Puedes descargar el PDF." :
+    "Árbol finalizado. Disponible en los resultados del coach.";
   showReview(false);
 }
 
@@ -443,6 +445,10 @@ if (linkCode) el("invite-code").value = linkCode.slice(0, 36);
 el("finish-tree").addEventListener("click", async () => {
   if (completed || finalizing) return;
   const status = el("finish-status");
+  if (practice) {
+    showCompleted();
+    return;
+  }
   if (!el("participant-name").value.trim()) {
     status.textContent = "Escribe tu nombre antes de finalizar.";
     el("participant-name").focus();
@@ -528,4 +534,28 @@ renderCards();
 const resize = new ResizeObserver(drawLinks);
 resize.observe(el("map"));
 Object.values(cards).forEach(({card})=>resize.observe(card));
-if (linkCode) enterTree();
+async function openPractice() {
+  el("tree-access-form").hidden = true;
+  el("tree-access-help").hidden = true;
+  el("access-title").textContent = "Explorar Árbol de la Vida";
+  el("access-status").textContent = "Verificando el acceso al panel…";
+  try {
+    const response = await fetch("/api/coach-practice");
+    if (response.status === 401) {
+      location.replace("/coach?explorar=arbol");
+      return;
+    }
+    if (!response.ok) throw new Error();
+    practice = true;
+    el("tree-access").hidden = true;
+    el("tree-practice").hidden = false;
+    el("sharing-notice").hidden = true;
+    el("tree-activity").hidden = false;
+    renderCards();
+  } catch {
+    el("access-status").textContent = "No pudimos abrir la exploración. Recarga la página para volver a intentarlo.";
+  }
+}
+
+if (new URLSearchParams(location.search).get("explorar") === "1") openPractice();
+else if (linkCode) enterTree();

@@ -5,7 +5,7 @@ const teamUrl = '/coaching-de-equipos';
 const phaseNames = { collect: 'Registro de fortalezas', play: 'Juego', reveal: 'Resultados' };
 const returnLink = url => '<p><a href="' + url + '">Volver</a></p>';
 
-export async function setupAdn({ app, coach, id, strengths, html, field, notify, coachGate, request, navigation = '' }) {
+export async function setupAdn({ app, coach, id, strengths, html, field, notify, coachGate, request, navigation = '', practice = false }) {
   const invitation = new URLSearchParams(location.hash.slice(1));
   const teamKey = invitation.get('equipo') || '';
   let participantKey = invitation.get('clave') || '';
@@ -29,7 +29,7 @@ export async function setupAdn({ app, coach, id, strengths, html, field, notify,
     app.setAttribute('aria-busy', 'false');
   }
 
-  if (!coach && !id) {
+  if (!coach && !id && !practice) {
     render('<section class="panel"><h2>Reconoce las fortalezas del equipo</h2>' +
       '<p>Abre el enlace que te compartió tu coach para participar.</p>' +
       '<a class="button primary" href="' + coachUrl + '">Crear actividad en el panel del coach</a>' +
@@ -37,7 +37,9 @@ export async function setupAdn({ app, coach, id, strengths, html, field, notify,
     return;
   }
 
+  const practiceCall = practice ? createPracticeGame() : null;
   async function call(suffix = '', method = 'GET', payload) {
+    if (practiceCall) return practiceCall(suffix, payload);
     const headers = coach ? { 'X-Coach-Mode': '1' } : { 'X-Participant-Key': participantKey };
     if (!coach && teamKey) headers['X-Team-Key'] = teamKey;
     if (payload) headers['Content-Type'] = 'application/json';
@@ -166,7 +168,7 @@ export async function setupAdn({ app, coach, id, strengths, html, field, notify,
       return;
     }
     const focused = app.contains(document.activeElement) ? document.activeElement.dataset.coachTab : null;
-    render(content + returnLink(coach ? (id ? coachUrl : '/coach') : teamUrl) + '</section>');
+    render(content + (practice ? '' : returnLink(coach ? (id ? coachUrl : '/coach') : teamUrl)) + '</section>');
     if (coach) setupCoachTabs(app, coachStage || game.phase);
     if (focused) app.querySelector('[data-coach-tab="' + focused + '"]')?.focus({ preventScroll: true });
   }
@@ -226,7 +228,9 @@ export async function setupAdn({ app, coach, id, strengths, html, field, notify,
         return;
       }
       if (form.id === 'adn-strengths') {
-        await call('/strengths', 'POST', { name: data.get('name'), values: data.getAll('strength').map(Number) });
+        const values = data.getAll('strength').map(Number);
+        if (practice && values.length !== 5) throw new Error('Selecciona cinco fortalezas para continuar.');
+        await call('/strengths', 'POST', { name: data.get('name'), values });
       } else {
         await call('/guess', 'POST', { values: Object.fromEntries(data) });
       }
@@ -264,7 +268,32 @@ export async function setupAdn({ app, coach, id, strengths, html, field, notify,
   });
 
   await refresh(true);
-  if (coach || id) setInterval(() => {
+  if (!practice && (coach || id)) setInterval(() => {
     if (!document.hidden) refresh();
   }, 2500);
+}
+
+function createPracticeGame() {
+  const game = { name: 'Equipo de ejemplo', phase: 'collect' };
+  const profiles = [
+    { id: 'camila', name: 'Camila', values: [0, 3, 12, 17, 20], points: 1 },
+    { id: 'julian', name: 'Julián', values: [2, 7, 10, 14, 18], points: 1 },
+  ];
+  let me;
+  return (suffix, payload) => {
+    if (suffix === '/strengths') {
+      me = { id: 'coach', name: payload.name.trim(), values: payload.values, submitted: true, finished: false };
+      game.phase = 'play';
+    } else if (suffix === '/guess') {
+      me.points = profiles.filter(person => payload.values[person.id] === person.id).length;
+      me.finished = true;
+      game.phase = 'reveal';
+    }
+    const result = game.phase === 'reveal' ? [...profiles, me].sort((a, b) => b.points - a.points) : undefined;
+    return {
+      game: { ...game }, me: me ? { ...me } : null, canJoin: true,
+      names: profiles, cards: profiles.slice().reverse().map(({ id, values }) => ({ id, values })),
+      submitted: me ? 3 : 2, finished: result ? 3 : 0, total: 3, results: result,
+    };
+  };
 }

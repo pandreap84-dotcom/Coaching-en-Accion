@@ -63,7 +63,7 @@ const jsonPost = data => ({
   body: JSON.stringify(data),
 });
 
-export function setupDisc(root) {
+export function setupDisc(root, { practice = false } = {}) {
   const access = root.querySelector('#disc-access');
   const accessForm = root.querySelector('#disc-unlock');
   const codeField = accessForm.elements.namedItem('code');
@@ -172,6 +172,15 @@ export function setupDisc(root) {
     assessment.hidden = false;
     renderBlock();
   });
+
+  if (practice) {
+    access.hidden = true;
+    assessment.hidden = false;
+    sendForm.before(edit);
+    sendForm.hidden = true;
+    renderBlock(false);
+    return;
+  }
 
   sendForm.addEventListener('submit', async event => {
     event.preventDefault();

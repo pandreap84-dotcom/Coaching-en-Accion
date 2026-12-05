@@ -3,7 +3,7 @@ import { coachTabs, setupCoachTabs } from './coach-tabs.js';
 
 const retosModule = new URL('./retos.js', import.meta.url);
 retosModule.search = new URL(import.meta.url).search;
-const { createRetos } = await import(retosModule);
+const { createRetos, createPracticeRetosRequest, createPracticeWheel } = await import(retosModule);
 
 const app = document.querySelector('#app');
 const status = document.querySelector('#status');
@@ -30,9 +30,14 @@ const draftKey = 'rueda-diagnostico-' + (sessionId || 'individual');
 const roomDraftKey = 'rueda-grupo-borrador-' + sessionId;
 const flow = ['registro', 'fortalezas', 'rueda', 'resultado', 'sala', 'autoevaluacion', 'mi-rueda', 'dialogo', 'desarrollo', 'analisis', 'retos'];
 const wheelPath = '/rueda-de-equipos';
+const lifeWheelPath = '/rueda-de-la-vida';
+const coachLifeWheelPath = '/coach?herramienta=rueda-vida';
+const lifeWheelRoute = [lifeWheelPath, lifeWheelPath + '/'].includes(location.pathname);
 const lifeRoute = ['/coaching-de-vida', '/coaching-de-vida/'].includes(location.pathname);
 const discRoute = ['/test-disc', '/test-disc/'].includes(location.pathname);
 const coachTool = params.get('herramienta');
+const practiceTool = coachRoute && !sessionId ? params.get('explorar') : null;
+const practiceWheel = practiceTool === 'rueda';
 const coachDiscRoute = coachRoute && !sessionId && coachTool === 'disc';
 const coachWheelPath = '/coach?herramienta=rueda';
 const coachRetosPath = '/coach?herramienta=retos';
@@ -75,7 +80,7 @@ let selectedPerson = '';
 let responseRevision = '';
 let selectedCard = null;
 let busy = false;
-const retos = retosRoute ? null : createRetos({ app, request, html, button, notify, strengths, sessionId,
+const retos = retosRoute || practiceTool === 'retos' ? null : createRetos({ app, request, html, button, notify, strengths, sessionId,
   onRender: drawWheel, shareInvite: shareChallenges, factorDescriptions: wheelFactorDescriptions });
 
 function notify(message = '', error = false) {
@@ -84,7 +89,7 @@ function notify(message = '', error = false) {
 }
 
 async function request(path = '', method = 'GET', payload) {
-  const url = ['/coach', '/coach-auth', '/inbox', '/group-inbox', '/individual-send', '/individual-status'].includes(path) ? '/api' + path : sessionId ? '/api/sessions/' + encodeURIComponent(sessionId) + path : '/api/sessions';
+  const url = ['/coach', '/coach-auth', '/coach-practice', '/inbox', '/group-inbox', '/individual-send', '/individual-status'].includes(path) ? '/api' + path : sessionId ? '/api/sessions/' + encodeURIComponent(sessionId) + path : '/api/sessions';
   const headers = { 'Content-Type': 'application/json' };
   if (coachRoute) headers['X-Coach-Mode'] = '1';
   if (path === '/claim') headers['X-Coach-Key'] = sessionStorage.getItem(claimKey) || '';
@@ -122,14 +127,14 @@ function saveLocal(key, value) {
 }
 
 function saveDraft() {
-  localSaved = saveLocal(draftKey, participant);
+  localSaved = practiceWheel || saveLocal(draftKey, participant);
   participantDirty = !localSaved;
 }
 
 function selectedStep() {
   const step = location.hash.slice(1);
   if (session.expectedCount && (participant.sent || session.strengthProfile)) return 'sala';
-  if (!flow.includes(step)) return 'inicio';
+  if (!flow.includes(step)) return practiceWheel ? 'registro' : 'inicio';
   if (step === 'registro') return session.groupSent && participant.sent ? 'resultado' : step;
   const teamStep = ['sala', 'desarrollo', 'analisis', 'retos'].includes(step);
   if (teamStep && !sessionId) return 'inicio';
@@ -179,10 +184,10 @@ function landing() {
 
 function registration() {
   return '<section class="panel flow-panel"><h2 tabindex="-1">Registro</h2><p>Escribe tu nombre y pulsa <strong>Continuar a fortalezas</strong>.</p>' +
-    '<p class="muted">' + (session.expectedCount ? 'Tu coach verá que guardaste tus fortalezas. Recibirá tu calificación cuando la envíes.' :
+    '<p class="muted">' + (practiceWheel ? 'Puedes usar un nombre de prueba.' : session.expectedCount ? 'Tu coach verá que guardaste tus fortalezas. Recibirá tu calificación cuando la envíes.' :
       'Tu coach recibirá tu nombre, tus cinco fortalezas y tu calificación cuando la envíes.') + '</p>' +
     '<form id="register">' + field('Tu nombre', 'name="person" maxlength="100" required autocomplete="off"', participant.name) +
-    '<div class="actions"><button class="button primary" type="submit">Continuar a fortalezas</button>' + stepLink('inicio', 'Volver al inicio') +
+    '<div class="actions"><button class="button primary" type="submit">Continuar a fortalezas</button>' + (practiceWheel ? '' : stepLink('inicio', 'Volver al inicio')) +
     '</div></form></section>';
 }
 
@@ -215,9 +220,10 @@ function scoreTable(scores, editable, names = session.factors, showQuestions = f
     scoreRows(scores, editable, names, showQuestions) + '</tbody></table></div>';
 }
 
-function wheelPanel(title, showAverage = false, assign = false) {
+function wheelPanel(title, showAverage = false, assign = false, showGoal = true) {
   return '<section class="panel"><h3>' + title + '</h3><canvas class="wheel' + (assign ? ' drop-wheel' : '') + '" width="1040" height="880" role="img" aria-label="Rueda de evaluación. Los puntajes exactos están en la tabla."></canvas>' +
-    '<div class="legend"><span><i style="--color:' + colors.current + '"></i> Actual</span><span><i style="--color:' + colors.goal + '"></i> Meta</span>' +
+    '<div class="legend"><span><i style="--color:' + colors.current + '"></i> Actual</span>' +
+    (showGoal ? '<span><i style="--color:' + colors.goal + '"></i> Meta</span>' : '') +
     (showAverage ? '<span><i style="--color:' + colors.average + '"></i> Promedio individual actual</span>' : '') + '</div></section>';
 }
 
@@ -335,7 +341,8 @@ function individual() {
     '<textarea maxlength="2000" data-contribution>' + html(participant.contribution) + '</textarea></label>' +
     '<p id="individual-error" class="inline-error" role="alert" hidden></p><div class="actions">' +
     stepLink('fortalezas', 'Anterior') + button('save-individual-draft', 'Guardar') +
-    '<button class="button primary" type="submit">Enviar resultados al Coach</button>' + joinLink(true) +
+    '<button class="button primary" type="submit">' + (practiceWheel ? 'Ver resultado de práctica' : 'Enviar resultados al Coach') +
+    '</button>' + joinLink(true) +
     '</div></form>' + (sessionId && !participant.sent ? '<p class="small muted spaced">Al confirmar el envío, podrás ingresar a la sesión grupal desde este panel.</p>' : '') + '</section>' + wheelPanel('Tu rueda individual') + '</div>';
 }
 
@@ -351,11 +358,11 @@ function individualResult() {
     '<h3 class="spaced">Tus principales fortalezas</h3><ol class="rank-list">' +
     participant.strengths.map(index => '<li>' + strengths[index] + '</li>').join('') + '</ol>' +
     (participant.contribution ? '<h3 class="spaced">Tu aporte al equipo</h3><p>' + html(participant.contribution) + '</p>' : '') +
-    '<p class="callout">' + (participant.sent ? 'Resultados individuales enviados al Coach.' +
+    '<p class="callout">' + (practiceWheel ? 'Resultado de tu exploración.' : participant.sent ? 'Resultados individuales enviados al Coach.' +
       (participant.submittedAt ? ' ' + receiptTime(participant.submittedAt) : '') :
       'Resultado guardado en este navegador. Envíalo al Coach para registrarlo en su bandeja.') + '</p>' +
     '<div class="actions">' + (!session.groupSent ? stepLink('rueda', 'Anterior') : '') +
-    (participant.sent ? (sessionId ? '<span>El siguiente paso es conversar y calificar en la sesión grupal.</span>' + joinLink() : stepLink('inicio', 'Finalizar sesión', true)) :
+    (practiceWheel ? stepLink('rueda-grupal', 'Continuar a la rueda grupal', true) : participant.sent ? (sessionId ? '<span>El siguiente paso es conversar y calificar en la sesión grupal.</span>' + joinLink() : stepLink('inicio', 'Finalizar sesión', true)) :
       button('send-individual', 'Enviar resultados al Coach', true)) + '</div></section>' +
     wheelPanel('Tu rueda individual') + '</div>';
 }
@@ -1009,9 +1016,113 @@ async function publishRoom(payload, control) {
   }
 }
 
+const practiceGroup = {
+  step: 0, groupScores: emptyScores(), selfScores: emptyScores(),
+  focus: '', strength: '', action: '', review: '',
+  notes: roomQuestions.map(() => ''),
+};
+
+function renderPracticeGroup() {
+  const { step, groupScores, selfScores, focus, strength, action, review, notes } = practiceGroup;
+  const titles = ['Calificación grupal de práctica', 'Promedio del equipo', 'Mi autoevaluación', 'Diálogo del equipo', 'Fortalezas y plan', 'Resultado de la exploración'];
+  const labels = ['Ver promedio del equipo', 'Continuar a mi autoevaluación', 'Continuar al diálogo', 'Continuar a fortalezas y plan', 'Finalizar exploración'];
+  const sample = createPracticeWheel(soloFactors);
+  const average = { factors: soloFactors, summary: sample.summary.map((row, index) => ({
+    current: (row.current * 2 + groupScores[index].current) / 3, goal: 10,
+  })) };
+  const personal = { factors: soloFactors, summary: selfScores };
+  const options = (values, selected, placeholder) => '<option value="">' + placeholder + '</option>' +
+    values.map(value => '<option' + (value === selected ? ' selected' : '') + '>' + html(value) + '</option>').join('');
+  let content = '';
+  let charts = [];
+  if (step === 0) {
+    content = '<p>Imagina que eres parte de este equipo. Califica cada factor de 1 a 10 según cómo ves al equipo hoy.</p>' +
+      scoreTable(groupScores, true, soloFactors, true);
+  } else if (step === 1) {
+    content = '<p>Este promedio combina tu calificación con las respuestas de dos integrantes ficticios.</p>' +
+      scoreTable(average.summary, false, soloFactors);
+    charts = [['Rueda grupal consolidada', average]];
+  } else if (step === 2) {
+    content = '<p>Califica tu propio aporte a cada factor. Usa 1 para muy bajo y 10 para excelente.</p>' +
+      scoreTable(selfScores, true, soloFactors, true);
+    charts = [['Mi rueda de autoevaluación', personal]];
+  } else if (step === 3) {
+    content = '<p>Compara las dos ruedas y usa las preguntas para conversar. Puedes anotar tus ideas o continuar al plan.</p>' +
+      roomQuestions.map((question, index) => teamNote('name="note-' + index + '"', question, notes[index], true)).join('');
+    charts = [['Promedio del equipo', average], ['Mi rueda de autoevaluación', personal]];
+  } else if (step === 4) {
+    const available = participant.strengths.length ? participant.strengths.map(index => strengths[index]) : strengths;
+    content = '<label class="field">¿Qué factor quieren trabajar?<select name="focus" required>' +
+      options(soloFactors, focus, 'Seleccionen un factor') + '</select></label>' +
+      '<label class="field">¿Qué fortaleza usarán?<select name="strength" required>' +
+      options(available, strength, 'Seleccionen una fortaleza') + '</select></label>' +
+      teamNote('name="action"', '¿Qué acción concreta van a realizar?', action, true, true) +
+      teamNote('name="review"', '¿Cuándo y cómo revisarán el avance?', review, true, true);
+    charts = [['Promedio del equipo', average]];
+  } else {
+    content = '<p class="callout">Completaste la práctica grupal.</p><dl><dt>Factor elegido</dt><dd>' + html(focus) +
+      '</dd><dt>Fortaleza</dt><dd>' + html(strength) + '</dd><dt>Acción</dt><dd>' + html(action) +
+      '</dd><dt>Seguimiento</dt><dd>' + html(review) + '</dd></dl>' +
+      (notes.some(note => note.trim()) ? '<details><summary>Ver notas del diálogo</summary><dl>' +
+        notes.map((note, index) => note.trim() ? '<dt>' + html(roomQuestions[index]) + '</dt><dd>' + html(note) + '</dd>' : '').join('') +
+        '</dl></details>' : '');
+    charts = [['Promedio del equipo', average], ['Mi rueda de autoevaluación', personal]];
+  }
+  app.innerHTML = practiceHeader('rueda') + '<div class="layout"><section class="panel">' +
+    '<p class="score-state">Paso ' + (step + 1) + ' de ' + titles.length + '</p>' +
+    '<h2 id="practice-group-title" tabindex="-1">' + titles[step] + '</h2>' +
+    '<form id="practice-group">' + content + '<div class="actions">' +
+    (step ? '<button type="button" class="button" data-practice-back>Anterior</button>' : '') +
+    (labels[step] ? '<button type="submit" class="button primary">' + labels[step] + '</button>' :
+      '<a class="button primary" href="/coach?explorar=retos">Explorar Retos del equipo</a>') +
+    '</div></form></section>' +
+    (charts.length ? '<div class="practice-charts">' + charts.map(([title]) => wheelPanel(title)).join('') + '</div>' : '') + '</div>';
+  const canvases = app.querySelectorAll('canvas.wheel');
+  charts.forEach(([, wheel], index) => paintWheel(canvases[index], wheel));
+  const form = app.querySelector('#practice-group');
+  function go(next) {
+    practiceGroup.step = next;
+    renderPracticeGroup();
+    app.querySelector('#practice-group-title').focus();
+  }
+  form.addEventListener('input', event => {
+    event.stopPropagation();
+    const input = event.target;
+    if (input.dataset.score) {
+      const index = Number(input.dataset.score.split(':')[0]);
+      const rows = step === 0 ? groupScores : selfScores;
+      rows[index].current = numericScore(input.valueAsNumber) ? input.valueAsNumber : '';
+      clearGap(index, rows[index]);
+      if (step === 2) paintWheel(canvases[0], personal);
+    } else if (input.name.startsWith('note-')) {
+      notes[Number(input.name.slice(5))] = input.value;
+    } else {
+      practiceGroup[input.name] = input.value;
+      input.setCustomValidity('');
+    }
+  });
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    event.stopPropagation();
+    if (!labels[step]) return;
+    for (const input of form.querySelectorAll('textarea[required]')) {
+      if (input.value.trim()) continue;
+      input.setCustomValidity('Escribe una respuesta para continuar.');
+      input.reportValidity();
+      return;
+    }
+    go(step + 1);
+  });
+  form.querySelector('[data-practice-back]')?.addEventListener('click', () => go(step - 1));
+}
+
 function render() {
   app.setAttribute('aria-busy', 'false');
   if (!session) return;
+  if (practiceWheel && location.hash === '#rueda-grupal') {
+    renderPracticeGroup();
+    return;
+  }
   if (!isCoach) {
     const screens = { inicio: landing, registro: registration, fortalezas: strengthPicker, rueda: individual, resultado: individualResult, sala: teamRoom };
     view = selectedStep();
@@ -1021,7 +1132,10 @@ function render() {
     }
     if (view === 'rueda' && session.groupSent && participant.sent) view = 'resultado';
     document.body.dataset.screen = view;
-    app.innerHTML = screens[view]();
+    if (practiceWheel) {
+      document.body.dataset.screen = 'coach';
+      app.innerHTML = practiceHeader('rueda') + screens[view]();
+    } else app.innerHTML = screens[view]();
     drawWheel();
     if (app.querySelector('#retos')) retos.mount(room, wheelPanel('Rueda grupal')).catch(error => notify(error.message, true));
     startRoomPolling();
@@ -1106,6 +1220,12 @@ async function saveParticipant() {
   }
   if (ranking.length !== strengthCount) throw new Error('Selecciona tus cinco fortalezas antes de completar tu evaluación.');
   if (!name.trim() || ![...scores, ...extra].every(row => numericScore(row.current))) throw new Error('Completa el nombre y todos los puntajes antes de enviar.');
+  if (practiceWheel) {
+    participant.saved = true;
+    participantDirty = false;
+    showStep('resultado');
+    return;
+  }
   if (!participantKey) {
     participantKey = token();
     try { localStorage.setItem(participantKeyName, participantKey); } catch {}
@@ -1633,7 +1753,7 @@ window.addEventListener('hashchange', () => {
     scoreReview = '';
     notify();
     render();
-    app.querySelector('h2')?.focus();
+    (app.querySelector('#practice-group-title') || app.querySelector('h2[tabindex]'))?.focus();
   }
 });
 
@@ -1643,6 +1763,16 @@ function loadDiagnosisModule() {
   return import(moduleUrl);
 }
 
+function loadLifeWheelModule() {
+  const moduleUrl = new URL('/rueda-vida.js', location.origin);
+  moduleUrl.search = new URL(import.meta.url).search;
+  return import(moduleUrl);
+}
+
+function lifeWheelChart(root, factors, scores) {
+  paintWheel(root.querySelector('canvas.wheel'), { factors, summary: scores.map(current => ({ current })) });
+}
+
 function loadDiscModule() {
   const moduleUrl = new URL('/disc.js', location.origin);
   moduleUrl.search = new URL(import.meta.url).search;
@@ -1650,15 +1780,73 @@ function loadDiscModule() {
 }
 
 const coachCategories = {
-  vida: { title: 'Coaching de Vida', tools: [['Árbol de la Vida', '/coach?herramienta=arbol'], ['Test DISC', '/coach?herramienta=disc']] },
+  vida: { title: 'Coaching de Vida', tools: [['Rueda de la Vida', coachLifeWheelPath, 'rueda-vida'], ['Árbol de la Vida', '/coach?herramienta=arbol', 'arbol'], ['Test DISC', '/coach?herramienta=disc', 'disc']] },
   equipos: { title: 'Coaching de Equipos', tools: [
-    ['Rueda de Equipos', coachWheelPath], ['Retos del equipo', coachRetosPath], ['ADN del equipo', '/coach?adn='],
-    ['Diagnóstico individual', '/coach?herramienta=diagnostico'],
+    ['Rueda de Equipos', coachWheelPath, 'rueda'], ['Retos del equipo', coachRetosPath, 'retos'], ['ADN del equipo', '/coach?adn=', 'adn'],
+    ['Diagnóstico individual', '/coach?herramienta=diagnostico', 'diagnostico'],
   ] },
   ejecutivo: { title: 'Coaching Ejecutivo', tools: [] },
 };
 
+const practiceTools = new Map(Object.entries(coachCategories).flatMap(([category, { tools }]) =>
+  tools.map(([name, path, id]) => [id, { name, path, category }])));
+const exploreLink = (id, name = '') => '<a class="button" href="/coach?explorar=' + id + '"' +
+  (name ? ' aria-label="Explorar ' + name + '"' : '') + '>Explorar herramienta</a>';
+
+function practiceHeader(id) {
+  const { name, path, category } = practiceTools.get(id);
+  const sample = ['rueda', 'retos', 'adn'].includes(id) ? ' Los datos del equipo son ficticios.' : '';
+  return coachNavigation(category) + '<section class="panel coach-practice"><h2>' + name + '</h2>' +
+    '<p>Modo exploración. Las respuestas de prueba se quedan en esta pantalla.' + sample + '</p>' +
+    '<a href="' + path + '">Volver a la herramienta en el panel</a>' +
+    (id === 'rueda' ? '<nav class="actions" aria-label="Explorar la Rueda">' + stepLink('registro', 'Evaluación individual') +
+      stepLink('rueda-grupal', 'Rueda grupal de práctica') + '</nav>' : '') + '</section>';
+}
+
+async function openCoachPractice(id) {
+  document.querySelector('#begin-evaluation').hidden = true;
+  if (id === 'arbol') {
+    location.replace('/arbol-de-la-vida?explorar=1');
+    return;
+  }
+  if (id === 'rueda') {
+    session = { name: '', factors: soloFactors };
+    participant = blankParticipant();
+    render();
+    return;
+  }
+
+  app.innerHTML = practiceHeader(id) + '<div id="coach-practice-tool"></div>';
+  const target = app.querySelector('#coach-practice-tool');
+  if (id === 'disc' || id === 'diagnostico') {
+    const tool = document.querySelector(id === 'disc' ? '#disc-tool' : '#individual-diagnosis');
+    tool.querySelector('.tool-heading').remove();
+    target.append(tool);
+    tool.hidden = false;
+    if (id === 'disc') (await loadDiscModule()).setupDisc(tool, { practice: true });
+    else (await loadDiagnosisModule()).setupDiagnosis(tool, { practice: true });
+  } else if (id === 'rueda-vida') {
+    const { setupLifeWheel } = await loadLifeWheelModule();
+    setupLifeWheel(target, { practice: true, html, chart: lifeWheelChart,
+      chartPanel: wheelPanel('Mi rueda de la vida', false, false, false) });
+  } else if (id === 'adn') {
+    const module = new URL('./adn.js', import.meta.url);
+    module.search = new URL(import.meta.url).search;
+    const { setupAdn } = await import(module);
+    await setupAdn({ app: target, practice: true, strengths, html, field, notify });
+  } else if (id === 'retos') {
+    target.innerHTML = '<div id="retos"><div data-reto-wheel hidden></div></div>';
+    const practiceRequest = createPracticeRetosRequest(soloFactors);
+    const challenge = createRetos({ app: target, request: practiceRequest, html, button, notify, strengths, practice: true,
+      onRender: wheel => { if (wheel) target.querySelectorAll('canvas.wheel').forEach(canvas => paintWheel(canvas, wheel)); },
+      factorDescriptions: wheelFactorDescriptions });
+    await challenge.mount(null, wheelPanel('Rueda grupal de ejemplo'));
+  }
+  app.setAttribute('aria-busy', 'false');
+}
+
 function coachNavigation(category, toolPath, toolName) {
+  const tool = coachCategories[category].tools.find(([, path]) => path === toolPath);
   const tabs = Object.entries(coachCategories).map(([id, { title }]) =>
     '<a class="tab' + (category === id ? ' active" aria-current="page' : '') + '" href="/coach?tipo=' + id + '">' +
     title + '</a>').join('');
@@ -1666,15 +1854,16 @@ function coachNavigation(category, toolPath, toolName) {
     button('coach-logout', 'Cerrar sesión') + '</div>' +
     (toolPath ? '<nav class="coach-nav-links spaced" aria-label="Ubicación">' +
       '<a href="/coach?tipo=' + category + '">' + coachCategories[category].title + '</a>' +
-      '<a href="' + toolPath + '">' + toolName + '</a></nav>' : '');
+      '<a href="' + toolPath + '">' + toolName + '</a></nav>' +
+      (tool ? '<div class="actions coach-explore">' + exploreLink(tool[2]) + '</div>' : '') : '');
 }
 
 function coachHome() {
   const category = Object.hasOwn(coachCategories, params.get('tipo')) ? params.get('tipo') : 'equipos';
   const { title, tools } = coachCategories[category];
   return coachNavigation(category) + '<section class="panel"><h2>' + title + '</h2>' +
-    (tools.length ? '<ul class="session-list tool-index">' + tools.map(([name, path]) =>
-      '<li><a href="' + path + '"><strong>' + name + '</strong></a></li>').join('') + '</ul>' :
+    (tools.length ? '<ul class="session-list tool-index">' + tools.map(([name, path, id]) =>
+      '<li class="coach-tool-entry"><a href="' + path + '"><strong>' + name + '</strong></a>' + exploreLink(id, name) + '</li>').join('') + '</ul>' :
       '<p>Aún no hay herramientas de coaching ejecutivo en el sitio.</p>') + '</section>';
 }
 
@@ -1865,6 +2054,11 @@ async function init() {
   }
   try {
     if (coachRoute) {
+      if (practiceTools.has(practiceTool)) {
+        await request('/coach-practice');
+        await openCoachPractice(practiceTool);
+        return;
+      }
       const dashboard = await request('/coach');
       if (coachDiscRoute) {
         const { coachDisc, setupCoachDisc } = await loadDiscModule();
@@ -1923,6 +2117,13 @@ async function init() {
         } else if (coachTool === 'retos') {
           const { rooms } = await request('/group-inbox');
           app.innerHTML = coachChallenges(dashboard.sessions, rooms);
+        } else if (coachTool === 'rueda-vida') {
+          const { setupCoachLifeWheel } = await loadLifeWheelModule();
+          app.innerHTML = coachNavigation('vida', coachLifeWheelPath, 'Rueda de la Vida') +
+            '<div id="coach-life-wheel"></div>';
+          await setupCoachLifeWheel(app.querySelector('#coach-life-wheel'), {
+            html, chart: lifeWheelChart, chartPanel: wheelPanel('Rueda de la vida', false, false, false),
+          });
         } else if (coachTool === 'arbol') {
           const module = new URL('./arbol-coach.js', import.meta.url);
           module.search = new URL(import.meta.url).search;
@@ -2003,7 +2204,17 @@ async function init() {
     if (!coachRoute) notify(error.message, true);
   }
 }
-if (lifeRoute || discRoute) {
+if (lifeWheelRoute) {
+  document.querySelector('#catalog').hidden = true;
+  const tool = document.querySelector('#life-wheel-tool');
+  tool.hidden = false;
+  document.title = 'Rueda de la Vida · Herramientas de Coaching';
+  loadLifeWheelModule().then(({ setupLifeWheel }) => setupLifeWheel(tool.querySelector('[data-life-wheel]'), {
+    html, chart: lifeWheelChart, chartPanel: wheelPanel('Mi rueda de la vida', false, false, false),
+  })).catch(() => {
+    tool.querySelector('[data-life-wheel]').textContent = 'No se pudo abrir la rueda. Recarga la página para intentarlo de nuevo.';
+  });
+} else if (lifeRoute || discRoute) {
   document.querySelector('#catalog').hidden = true;
   const tool = document.querySelector(discRoute ? '#disc-tool' : '#life-tools');
   tool.hidden = false;

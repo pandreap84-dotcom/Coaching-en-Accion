@@ -38,7 +38,7 @@ const commitmentFields = [
   ['evidence', 'Qué evidencia compartiré', 'Algo que mi compañero pueda observar o revisar.'],
 ];
 
-export function createRetos({ app, request, html, button, notify, strengths, sessionId, onRender, standalone = false, shareInvite, factorDescriptions }) {
+export function createRetos({ app, request, html, button, notify, strengths, sessionId, onRender, standalone = false, shareInvite, factorDescriptions, practice = false }) {
   const root = () => app.querySelector('#retos');
   let data;
   let coachStage = null;
@@ -74,7 +74,7 @@ export function createRetos({ app, request, html, button, notify, strengths, ses
     (!fearAreas.some((_, index) => ownCard(index)) && fearAreas.every((_, index) => topicIsFull(index)));
 
   try {
-    const stored = JSON.parse(sessionStorage.getItem(storageKey));
+    const stored = practice ? null : JSON.parse(sessionStorage.getItem(storageKey));
     if (stored?.forms) {
       drafts = stored.forms;
       draftRound = stored.round;
@@ -83,6 +83,7 @@ export function createRetos({ app, request, html, button, notify, strengths, ses
     }
   } catch {}
   function storeDrafts() {
+    if (practice) return;
     try { sessionStorage.setItem(storageKey, JSON.stringify({ round: draftRound, forms: drafts })); } catch {}
   }
   function setDraft(form, value) {
@@ -221,7 +222,7 @@ export function createRetos({ app, request, html, button, notify, strengths, ses
         playAudio(saved) : '') + '</div></div>';
     return '<section class="panel" aria-labelledby="reto-card-title-' + index + '"><h3 id="reto-card-title-' + index +
       '" tabindex="-1">' + name + '</h3><p>' + prompt + '</p>' +
-      (editing ? form('idea', recorder + noteField('idea', 'Mi propuesta', 'Escríbela o revisa la transcripción de tu audio.', draft.idea, false) +
+      (editing ? form('idea', (practice ? '' : recorder) + noteField('idea', 'Mi propuesta', practice ? 'Escribe una acción para el equipo de ejemplo.' : 'Escríbela o revisa la transcripción de tu audio.', draft.idea, false) +
         strengthSelect(draft.strength) + noteField('contribution', '¿Cómo puede contribuir mi fortaleza?',
           'Explica qué harías usando esa fortaleza para llevar tu propuesta a la práctica.', draft.contribution),
         saved?.idea || saved?.hasAudio ? 'Actualizar propuesta' : 'Compartir propuesta', 'data-area="' + index + '"') :
@@ -610,7 +611,7 @@ export function createRetos({ app, request, html, button, notify, strengths, ses
     const room = data.wheel || target.retosRoom;
     const wheel = target.retosWheel;
     const canRestart = isCoach() && !readOnly() && step > 0;
-    const back = standalone ? '<a class="button" href="/retos-del-equipo">Cambiar de equipo</a>' :
+    const back = practice ? '' : standalone ? '<a class="button" href="/retos-del-equipo">Cambiar de equipo</a>' :
       button('shared-dialogo', 'Volver al diálogo');
     const intro = '<header class="reto-header"><div class="reto-header-actions">' + back +
       (canRestart ? '<button class="button" type="button" data-reto-reset>Reiniciar Retos</button>' : '') + '</div>' +
@@ -1136,5 +1137,68 @@ export function createRetos({ app, request, html, button, notify, strengths, ses
       if (!initial) await refresh();
     },
     refresh,
+  };
+}
+
+export function createPracticeWheel(factors) {
+  return { factors, summary: [7, 6, 8, 5, 7, 8, 6, 9].map(current => ({ current, goal: 10 })) };
+}
+
+export function createPracticeRetosRequest(factors) {
+  const member = { id: 'coach', name: 'Coach en práctica', number: 1, canLeadFocus: true };
+  const wheel = createPracticeWheel(factors);
+  const plan = { round: 1, step: 1, focusMember: member.id, workMember: member.id };
+  const cards = [];
+  const commitments = [];
+  const data = {
+    team: 'Equipo de ejemplo', members: [member], own: { id: member.id, strengths: [0, 2, 7, 12, 20] },
+    wheel, plan, cards, commitments, commitmentCount: 0, matrixNotes: [], archived: false,
+  };
+  return async (_path, method = 'GET', entry) => {
+    if (method === 'GET') return structuredClone(data);
+    const { kind, round, ...fields } = entry;
+    const card = cards.find(row => row.area === fields.area);
+    switch (kind) {
+      case 'focus':
+        Object.assign(plan, { focus: fields.focus, reason: fields.reason, step: 2 });
+        break;
+      case 'select':
+        if (fields.selected && !card) cards.push({ area: fields.area, person: member.id });
+        if (!fields.selected && card) cards.splice(cards.indexOf(card), 1);
+        break;
+      case 'idea':
+        if (!card || !fields.idea?.trim()) throw new Error('Escribe una propuesta antes de continuar.');
+        Object.assign(card, { idea: fields.idea.trim(), strength: fields.strength, contribution: fields.contribution });
+        break;
+      case 'action': {
+        const selected = cards.find(row => member.id + ':' + row.area === fields.proposal);
+        const chosenProposal = selected ? { name: member.name + ' · ' + member.number, area: selected.area } : null;
+        Object.assign(plan, { action: fields.action, chosenProposal, step: 3 });
+        break;
+      }
+      case 'work-member':
+        plan.workMember = member.id;
+        break;
+      case 'matrix':
+        plan.matrix = fields.notes;
+        break;
+      case 'goal':
+        if (fields.actions.some(row => row.due > fields.deadline)) throw new Error('Las acciones deben quedar dentro del plazo de la meta.');
+        plan.goal = { objective: fields.objective, indicator: fields.indicator, deadline: fields.deadline, date: fields.date,
+          actions: fields.actions.map(row => ({ ...row, ownerName: member.name })) };
+        plan.step = 4;
+        break;
+      case 'commitment':
+        commitments[0] = { ...fields, person: member.id, buddyName: 'Mi coach', weeks: commitments[0]?.weeks ?? ['', '', ''] };
+        data.commitmentCount = 1;
+        plan.step = 5;
+        break;
+      case 'weeks':
+        commitments[0].weeks = fields.weeks;
+        break;
+      default:
+        throw new Error('Esta acción no está disponible en la exploración.');
+    }
+    return { saved: true };
   };
 }

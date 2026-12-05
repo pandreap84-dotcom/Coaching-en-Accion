@@ -48,7 +48,7 @@ async function diagnosisRequest(path, payload, method = payload ? 'POST' : 'GET'
   return data;
 }
 
-export function setupDiagnosis(root) {
+export function setupDiagnosis(root, { practice = false } = {}) {
   const questionnaire = root.querySelector('#diagnosis-questionnaire');
   const result = root.querySelector('#diagnosis-result');
   const form = root.querySelector('#diagnosis-form');
@@ -58,7 +58,7 @@ export function setupDiagnosis(root) {
   invitation.innerHTML = '<h2>Sesión con código</h2><form><label class="field">Código del equipo' +
     '<input name="code" required maxlength="24" autocomplete="off"></label>' +
     '<button class="button" type="submit">Entrar a la sesión</button></form><p role="status"></p>';
-  questionnaire.before(invitation);
+  if (!practice) questionnaire.before(invitation);
   const joinStatus = invitation.querySelector('[role="status"]');
   let sessionCode = '';
   let participantKey = '';
@@ -99,10 +99,11 @@ export function setupDiagnosis(root) {
     enter(new FormData(event.target).get('code'));
   });
   const invitedCode = new URLSearchParams(location.search).get('codigo');
-  if (invitedCode) enter(invitedCode);
+  if (!practice && invitedCode) enter(invitedCode);
 
   share.addEventListener('submit', async event => {
     event.preventDefault();
+    if (practice) return;
     const submit = event.submitter;
     const status = share.querySelector('[role="status"]');
     submit.disabled = true;

@@ -13,7 +13,7 @@
   <div class="intro"><div><h1>Árbol de la Vida</h1><p class="help">Explora lo que te sostiene y elige qué quieres cultivar.</p></div></div>
   <section class="editor access" id="tree-access" aria-labelledby="access-title">
     <h2 id="access-title">Entra con tu código</h2>
-    <p class="help">Usa el código que te compartió tu coach o abre su enlace de invitación.</p>
+    <p class="help" id="tree-access-help">Usa el código que te compartió tu coach o abre su enlace de invitación.</p>
     <form id="tree-access-form">
       <label for="invite-code">Código de invitación</label>
       <div class="entry">
@@ -24,6 +24,10 @@
     <p id="access-status" role="status"></p>
   </section>
   <div id="tree-activity" hidden>
+  <div class="access editor" id="tree-practice" hidden>
+    <p class="help">Modo exploración. Tus notas de prueba se quedan en esta pantalla.</p>
+    <a href="/coach?herramienta=arbol">Volver al panel del coach</a>
+  </div>
   <p class="help" id="sharing-notice">Tu coach podrá ver lo que guardes mientras avanzas.</p>
   <div class="focus-row"><label for="participant-name">Tu nombre</label><input id="participant-name" maxlength="100" autocomplete="name"></div>
   <div class="focus-row"><label for="session-focus">Tu foco de hoy</label><input id="session-focus" maxlength="170" placeholder="¿Qué te gustaría entender mejor en esta sesión?"></div>

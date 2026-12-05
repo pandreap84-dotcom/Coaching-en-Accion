@@ -102,6 +102,7 @@ if (!storage.prepare('PRAGMA table_info(life_tree_sessions)').all().some(column 
     throw error;
   }
 }
+storage.exec(await readFile(new URL('./drizzle/0024_life_wheel.sql', import.meta.url), 'utf8'));
 const db = {
   run: (sql, ...args) => storage.prepare(sql).run(...args),
   first: (sql, ...args) => storage.prepare(sql).get(...args),
@@ -134,10 +135,10 @@ types['/jspdf.js'] = ['../node_modules/jspdf/dist/jspdf.umd.min.js', 'text/javas
 types['/arbol-de-la-vida'] = ['arbol.html', 'text/html; charset=utf-8'];
 types['/arbol-de-la-vida/'] = types['/arbol-de-la-vida'];
 types['/arbol.css'] = ['arbol.css', 'text/css; charset=utf-8'];
-for (const file of ['arbol', 'arbol-model', 'arbol-ilustracion', 'arbol-pdf', 'arbol-coach']) {
+for (const file of ['rueda-vida', 'arbol', 'arbol-model', 'arbol-ilustracion', 'arbol-pdf', 'arbol-coach']) {
   types['/' + file + '.js'] = [file + '.js', 'text/javascript; charset=utf-8'];
 }
-const toolRoutes = ['/coaching-de-vida', '/coaching-de-vida/', '/test-disc', '/test-disc/', '/coaching-de-equipos', '/coaching-de-equipos/', '/rueda-de-equipos', '/rueda-de-equipos/', '/retos-del-equipo', '/retos-del-equipo/', '/diagnostico-individual', '/diagnostico-individual/'];
+const toolRoutes = ['/coaching-de-vida', '/coaching-de-vida/', '/rueda-de-la-vida', '/rueda-de-la-vida/', '/test-disc', '/test-disc/', '/coaching-de-equipos', '/coaching-de-equipos/', '/rueda-de-equipos', '/rueda-de-equipos/', '/retos-del-equipo', '/retos-del-equipo/', '/diagnostico-individual', '/diagnostico-individual/'];
 const { values: flags } = parseArgs({ options: { host: { type: 'string' }, port: { type: 'string' }, strictPort: { type: 'boolean' } } });
 const port = Number(flags.port || process.env.PORT || 3000);
 createServer(async (incoming, outgoing) => {
