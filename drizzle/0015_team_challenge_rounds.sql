@@ -1,0 +1,1 @@
+ALTER TABLE team_challenges ADD COLUMN round INTEGER NOT NULL DEFAULT 1;

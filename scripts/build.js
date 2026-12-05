@@ -3,19 +3,26 @@ import { readSiteHtml } from '../site-html.js';
 const assets = {};
 for (const [path, file, type] of [
   ['/', 'index.html', 'text/html; charset=utf-8'],
+  ['/arbol-de-la-vida', 'arbol.html', 'text/html; charset=utf-8'],
+  ['/arbol.css', 'arbol.css', 'text/css; charset=utf-8'],
+  ...['arbol', 'arbol-model', 'arbol-ilustracion', 'arbol-pdf', 'arbol-coach'].map(
+    name => ['/' + name + '.js', name + '.js', 'text/javascript; charset=utf-8']),
   ['/style.css', 'style.css', 'text/css; charset=utf-8'],
   ['/disc-model.js', 'disc-model.js', 'text/javascript; charset=utf-8'],
   ['/disc.js', 'disc.js', 'text/javascript; charset=utf-8'],
+  ['/strengths.js', 'strengths.js', 'text/javascript; charset=utf-8'],
   ['/adn.js', 'adn.js', 'text/javascript; charset=utf-8'],
+  ['/coach-tabs.js', 'coach-tabs.js', 'text/javascript; charset=utf-8'],
   ['/app.js', 'app.js', 'text/javascript; charset=utf-8'],
   ['/diagnostico-individual.js', 'diagnostico-individual.js', 'text/javascript; charset=utf-8'],
+  ['/retos.js', 'retos.js', 'text/javascript; charset=utf-8'],
   ['/informe.js', 'informe.js', 'text/javascript; charset=utf-8'],
   ['/jspdf.js', '../node_modules/jspdf/dist/jspdf.umd.min.js', 'text/javascript; charset=utf-8'],
   ['/consejo.webp', 'consejo.webp', 'image/webp'],
   ['/portada-floral.webp', 'portada-floral.webp', 'image/webp'],
 ]) {
   const binary = type.startsWith('image/');
-  const body = file === 'index.html' ? await readSiteHtml() : await readFile('public/' + file, binary ? 'base64' : 'utf8');
+  const body = file.endsWith('.html') ? await readSiteHtml(file) : await readFile('public/' + file, binary ? 'base64' : 'utf8');
   assets[path] = { body, type, binary };
 }
 await mkdir('dist/server', { recursive: true });
@@ -28,8 +35,10 @@ try {
 const auth = await readFile('coach-auth.js', 'utf8');
 const disc = assets['/disc-model.js'].body;
 const api = (await readFile('api.js', 'utf8')).replace("import { coachAuth, hasCoachSession } from './coach-auth.js';", '')
-  .replace("import { discCounts, discEdition } from './public/disc-model.js';", '');
-await writeFile('dist/server/index.js', auth + '\n' + disc + '\n' + api + '\nconst assets = ' + JSON.stringify(assets) + ';\n' + `
+  .replace("import { discCounts, discEdition } from './public/disc-model.js';", '')
+  .replace("import { strengths } from './public/strengths.js';", '')
+  .replace("import { treeOrder, treeLimits } from './public/arbol-model.js';", '');
+await writeFile('dist/server/index.js', auth + '\n' + disc + '\n' + assets['/strengths.js'].body + '\n' + assets['/arbol-model.js'].body + '\n' + api + '\nconst assets = ' + JSON.stringify(assets) + ';\n' + `
 export default {
   async fetch(request, env) {
     const path = new URL(request.url).pathname;
@@ -51,8 +60,8 @@ export default {
         return Response.json({ error: 'No se pudo completar la solicitud.' }, { status: 500 });
       }
     }
-    const pageRoutes = ['/coaching-de-vida', '/coaching-de-vida/', '/test-disc', '/test-disc/', '/coach', '/coaching-de-equipos', '/coaching-de-equipos/', '/rueda-de-equipos', '/rueda-de-equipos/', '/diagnostico-individual', '/diagnostico-individual/'];
-    const asset = assets[pageRoutes.includes(path) ? '/' : path];
+    const pageRoutes = ['/coaching-de-vida', '/coaching-de-vida/', '/test-disc', '/test-disc/', '/coach', '/coaching-de-equipos', '/coaching-de-equipos/', '/rueda-de-equipos', '/rueda-de-equipos/', '/retos-del-equipo', '/retos-del-equipo/', '/diagnostico-individual', '/diagnostico-individual/'];
+    const asset = assets[pageRoutes.includes(path) ? '/' : path === '/arbol-de-la-vida/' ? '/arbol-de-la-vida' : path];
     if (!asset) return new Response('Página no encontrada.', { status: 404 });
     const body = asset.binary ? Uint8Array.from(atob(asset.body), character => character.charCodeAt(0)) : asset.body;
     return new Response(body, {

@@ -131,3 +131,181 @@ export async function saveDiagnosisPdf(report) {
   const pdf = buildDiagnosisPdf(globalThis.jspdf.jsPDF, report);
   pdf.save('Diagnostico-Rueda-de-Equipos.pdf');
 }
+
+export function buildRetosPdf(JsPDF, report) {
+  const pdf = new JsPDF({ format: 'a4', unit: 'mm', compress: true, putOnlyUsedFonts: true });
+  const colors = {
+    wine: '#50223c', green: '#244f47', ink: '#33262d', muted: '#61565b',
+    ivory: '#f7f0e6', sage: '#edf3ef', line: '#ded4d7', white: '#ffffff',
+  };
+  const margin = 18;
+  const width = 174;
+  const bottom = 272;
+  const fallback = 'Sin anotaciones';
+  const number = new Intl.NumberFormat('es-CO', { maximumFractionDigits: 2 });
+  let y = margin;
+
+  function style(size, { bold = false, color = colors.ink, font = 'helvetica' } = {}) {
+    pdf.setFont(font, bold ? 'bold' : 'normal').setFontSize(size).setTextColor(color);
+  }
+
+  function rule(at) {
+    pdf.setDrawColor(colors.line).setLineWidth(0.25).line(margin, at, margin + width, at);
+  }
+
+  function reserve(height) {
+    if (y + height <= bottom) return;
+    pdf.addPage();
+    y = margin;
+  }
+
+  function paragraph(text, { size = 10.5, gap = 3, ...typography } = {}) {
+    style(size, typography);
+    const lineHeight = size * 0.43;
+    for (const line of pdf.splitTextToSize(String(text || fallback), width)) {
+      reserve(lineHeight);
+      pdf.text(line, margin, y, { baseline: 'top' });
+      y += lineHeight;
+    }
+    y += gap;
+  }
+
+  function heading(title) {
+    reserve(25);
+    y += 3;
+    rule(y);
+    y += 4;
+    paragraph(title, { size: 17, font: 'times', bold: true, color: colors.wine, gap: 4 });
+  }
+
+  function subheading(title) {
+    reserve(20);
+    paragraph(title, { size: 11, bold: true, color: colors.green, gap: 2.5 });
+  }
+
+  function entry(label, value) {
+    reserve(13);
+    paragraph(label, { size: 9.5, bold: true, color: colors.green, gap: 0.8 });
+    paragraph(value);
+  }
+
+  function table(columns, rows, title) {
+    const padding = 3;
+    const lineHeight = 4.35;
+    const headerHeight = 9;
+    const titleSize = 11;
+    const titleGap = 3;
+    const headerSpace = headerHeight + (title ? titleSize * 0.43 + titleGap : 0);
+    function header() {
+      if (title) paragraph(title, { size: titleSize, bold: true, color: colors.green, gap: titleGap });
+      pdf.setFillColor(colors.green).rect(margin, y, width, headerHeight, 'F');
+      style(9, { bold: true, color: colors.white });
+      let x = margin;
+      for (const [title, size, align = 'left'] of columns) {
+        pdf.text(title, align === 'right' ? x + size - padding : x + padding, y + 2.5, { align, baseline: 'top' });
+        x += size;
+      }
+      y += headerHeight;
+    }
+    const laidOut = rows.map(row => {
+      style(10);
+      const cells = row.map((value, index) =>
+        pdf.splitTextToSize(String(value || fallback), columns[index][1] - padding * 2));
+      return { cells, height: Math.max(...cells.map(cell => cell.length)) * lineHeight + padding * 2 };
+    });
+    reserve(headerSpace + laidOut[0].height);
+    header();
+    laidOut.forEach(({ cells, height }, index) => {
+      if (y + height > bottom) {
+        reserve(headerSpace + height);
+        header();
+      }
+      pdf.setFillColor(index % 2 === 0 ? colors.sage : colors.white).rect(margin, y, width, height, 'F');
+      style(10);
+      let x = margin;
+      cells.forEach((lines, cell) => {
+        const [, size, align = 'left'] = columns[cell];
+        const origin = align === 'right' ? x + size - padding : x + padding;
+        lines.forEach((line, lineIndex) => {
+          pdf.text(line, origin, y + padding + lineIndex * lineHeight, { align, baseline: 'top' });
+        });
+        x += size;
+      });
+      y += height;
+      rule(y);
+    });
+    y += 5;
+  }
+
+  const { team, focus, reason, scores, action, reference, proposalGroups, matrix, goal, commitments } = report;
+  pdf.setFillColor(colors.wine).rect(margin, y, width, 1.2, 'F');
+  y += 7;
+  paragraph('PAOLA ANDREA PEÑA  /  COACHING DE EQUIPOS', { size: 9, bold: true, color: colors.green, gap: 4 });
+  paragraph('Retos del equipo', { size: 29, font: 'times', bold: true, color: colors.wine, gap: 3 });
+  paragraph(team, { size: 13, bold: true, gap: 6 });
+  pdf.setFillColor(colors.ivory).rect(margin, y, width, 12, 'F');
+  style(12, { bold: true, color: colors.wine });
+  pdf.text('Resumen ejecutivo', margin + 4, y + 3.5, { baseline: 'top' });
+  y += 16;
+  entry('Foco acordado', focus);
+  entry('Meta del equipo', goal.objective);
+  entry('Acción acordada', action);
+  entry('Fecha de revisión', goal.review);
+
+  heading('1. Foco y puntajes de la Rueda');
+  entry('Por qué eligieron este foco', reason);
+  if (scores.length) table([['Factor', 92], ['Promedio / 10', 41, 'right'], ['Meta / 10', 41, 'right']],
+    scores.map(row => [row.factor, number.format(row.current), number.format(row.goal)]));
+  else paragraph('No hay puntajes grupales registrados.', { color: colors.muted });
+
+  heading('2. Círculo FEAR');
+  if (reference) entry('Propuesta de referencia para la acción', reference);
+  for (const group of proposalGroups) {
+    subheading(group.theme);
+    for (const proposal of group.proposals) {
+      entry(proposal.author, proposal.idea || 'Propuesta en audio disponible en la sesión.');
+      entry('Fortaleza aplicada', proposal.strength);
+      entry('Cómo la usará', proposal.contribution);
+      if (proposal.idea && proposal.hasAudio) {
+        paragraph('Grabación disponible en la sesión.', { size: 9, color: colors.muted });
+      }
+    }
+  }
+
+  heading('3. Matriz de acuerdos');
+  matrix.forEach(([label, value]) => entry(label, value));
+
+  heading('4. Meta SMART');
+  entry('Indicador de éxito', goal.indicator);
+  entry('Fecha límite de la meta', goal.deadline);
+  if (goal.actions.length) table([['Acción', 80], ['Responsable', 52], ['Fecha de ejecución', 42]], goal.actions, 'Plan de ejecución');
+  else paragraph('Sin acciones de ejecución registradas.', { color: colors.muted });
+
+  heading('5. Compromisos de los integrantes');
+  for (const commitment of commitments) {
+    subheading(commitment.member);
+    commitment.fields.forEach(([label, value]) => entry(label, value));
+  }
+
+  const pages = pdf.getNumberOfPages();
+  for (let page = 1; page <= pages; page++) {
+    pdf.setPage(page);
+    rule(281);
+    style(8.5, { color: colors.muted });
+    pdf.text('Paola Andrea Peña · Retos del equipo', margin, 287);
+    pdf.text(page + ' / ' + pages, margin + width, 287, { align: 'right' });
+  }
+  pdf.setProperties({
+    title: 'Retos del equipo · ' + team,
+    subject: 'Foco, meta, plan de ejecución y compromisos',
+    author: 'Paola Andrea Peña',
+    creator: 'Herramientas de Coaching',
+  });
+  return pdf;
+}
+
+export async function saveRetosPdf(report) {
+  await import('/jspdf.js');
+  const pdf = buildRetosPdf(globalThis.jspdf.jsPDF, report);
+  pdf.save('Retos-del-equipo.pdf');
+}

@@ -30,6 +30,68 @@ if (!storage.prepare('PRAGMA table_info(disc_invitations)').all().some(column =>
   storage.exec(await readFile(new URL('./drizzle/0010_disc_result_deletion.sql', import.meta.url), 'utf8'));
 }
 storage.exec(await readFile(new URL('./drizzle/0011_team_dna.sql', import.meta.url), 'utf8'));
+if (!storage.prepare('PRAGMA table_info(adn_games)').all().some(column => column.name === 'team_size')) {
+  storage.exec(await readFile(new URL('./drizzle/0012_shared_team_dna.sql', import.meta.url), 'utf8'));
+}
+storage.exec(await readFile(new URL('./drizzle/0013_tool_sessions.sql', import.meta.url), 'utf8'));
+storage.exec(await readFile(new URL('./drizzle/0014_team_challenges.sql', import.meta.url), 'utf8'));
+if (!storage.prepare('PRAGMA table_info(team_challenges)').all().some(column => column.name === 'round')) {
+  storage.exec(await readFile(new URL('./drizzle/0015_team_challenge_rounds.sql', import.meta.url), 'utf8'));
+}
+if (!storage.prepare('PRAGMA table_info(team_challenges)').all().some(column => column.name === 'access_code')) {
+  storage.exec('BEGIN');
+  try {
+    storage.exec(await readFile(new URL('./drizzle/0016_retos_invitations.sql', import.meta.url), 'utf8'));
+    storage.exec('COMMIT');
+  } catch (error) {
+    storage.exec('ROLLBACK');
+    throw error;
+  }
+}
+if (!storage.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'retos_roster'").get()) {
+  storage.exec('BEGIN');
+  try {
+    storage.exec(await readFile(new URL('./drizzle/0017_retos_access_and_audio.sql', import.meta.url), 'utf8'));
+    storage.exec('COMMIT');
+  } catch (error) {
+    storage.exec('ROLLBACK');
+    throw error;
+  }
+}
+if (!storage.prepare('PRAGMA table_info(team_challenges)').all().some(column => column.name === 'matrix')) {
+  storage.exec('BEGIN');
+  try {
+    storage.exec(await readFile(new URL('./drizzle/0018_diagnosis_strengths_and_retos_matrix.sql', import.meta.url), 'utf8'));
+    storage.exec('COMMIT');
+  } catch (error) {
+    storage.exec('ROLLBACK');
+    throw error;
+  }
+}
+if (!storage.prepare('PRAGMA table_info(team_challenges)').all().some(column => column.name === 'focus_member_key')) {
+  storage.exec(await readFile(new URL('./drizzle/0019_retos_focus_member.sql', import.meta.url), 'utf8'));
+}
+if (!storage.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'room_strength_profiles'").get()) {
+  storage.exec('BEGIN');
+  try {
+    storage.exec(await readFile(new URL('./drizzle/0020_room_strength_profiles.sql', import.meta.url), 'utf8'));
+    storage.exec('COMMIT');
+  } catch (error) {
+    storage.exec('ROLLBACK');
+    throw error;
+  }
+}
+if (!storage.prepare('PRAGMA table_info(team_challenges)').all().some(column => column.name === 'work_member_key')) {
+  storage.exec('BEGIN');
+  try {
+    storage.exec(await readFile(new URL('./drizzle/0021_retos_work_recorder.sql', import.meta.url), 'utf8'));
+    storage.exec('COMMIT');
+  } catch (error) {
+    storage.exec('ROLLBACK');
+    throw error;
+  }
+}
+storage.exec(await readFile(new URL('./drizzle/0022_life_tree.sql', import.meta.url), 'utf8'));
 const db = {
   run: (sql, ...args) => storage.prepare(sql).run(...args),
   first: (sql, ...args) => storage.prepare(sql).get(...args),
@@ -48,15 +110,24 @@ const db = {
 };
 
 const types = { '/': ['index.html', 'text/html; charset=utf-8'], '/style.css': ['style.css', 'text/css; charset=utf-8'],
+  '/coach-tabs.js': ['coach-tabs.js', 'text/javascript; charset=utf-8'],
   '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/consejo.webp': ['consejo.webp', 'image/webp'], '/coach': ['index.html', 'text/html; charset=utf-8'] };
 types['/portada-floral.webp'] = ['portada-floral.webp', 'image/webp'];
 types['/disc-model.js'] = ['disc-model.js', 'text/javascript; charset=utf-8'];
+types['/strengths.js'] = ['strengths.js', 'text/javascript; charset=utf-8'];
 types['/adn.js'] = ['adn.js', 'text/javascript; charset=utf-8'];
 types['/disc.js'] = ['disc.js', 'text/javascript; charset=utf-8'];
 types['/diagnostico-individual.js'] = ['diagnostico-individual.js', 'text/javascript; charset=utf-8'];
+types['/retos.js'] = ['retos.js', 'text/javascript; charset=utf-8'];
 types['/informe.js'] = ['informe.js', 'text/javascript; charset=utf-8'];
 types['/jspdf.js'] = ['../node_modules/jspdf/dist/jspdf.umd.min.js', 'text/javascript; charset=utf-8'];
-const toolRoutes = ['/coaching-de-vida', '/coaching-de-vida/', '/test-disc', '/test-disc/', '/coaching-de-equipos', '/coaching-de-equipos/', '/rueda-de-equipos', '/rueda-de-equipos/', '/diagnostico-individual', '/diagnostico-individual/'];
+types['/arbol-de-la-vida'] = ['arbol.html', 'text/html; charset=utf-8'];
+types['/arbol-de-la-vida/'] = types['/arbol-de-la-vida'];
+types['/arbol.css'] = ['arbol.css', 'text/css; charset=utf-8'];
+for (const file of ['arbol', 'arbol-model', 'arbol-ilustracion', 'arbol-pdf', 'arbol-coach']) {
+  types['/' + file + '.js'] = [file + '.js', 'text/javascript; charset=utf-8'];
+}
+const toolRoutes = ['/coaching-de-vida', '/coaching-de-vida/', '/test-disc', '/test-disc/', '/coaching-de-equipos', '/coaching-de-equipos/', '/rueda-de-equipos', '/rueda-de-equipos/', '/retos-del-equipo', '/retos-del-equipo/', '/diagnostico-individual', '/diagnostico-individual/'];
 const { values: flags } = parseArgs({ options: { host: { type: 'string' }, port: { type: 'string' }, strictPort: { type: 'boolean' } } });
 const port = Number(flags.port || process.env.PORT || 3000);
 createServer(async (incoming, outgoing) => {
@@ -75,7 +146,7 @@ createServer(async (incoming, outgoing) => {
       });
     } else if (types[path] || toolRoutes.includes(path)) {
       const [file, type] = types[path] || types['/'];
-      const body = file === 'index.html' ? await readSiteHtml() : await readFile(new URL('./public/' + file, import.meta.url));
+      const body = file.endsWith('.html') ? await readSiteHtml(file) : await readFile(new URL('./public/' + file, import.meta.url));
       response = new Response(body, { headers: { 'Content-Type': type } });
     } else {
       response = new Response('Página no encontrada.', { status: 404 });

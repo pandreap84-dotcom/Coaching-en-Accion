@@ -85,6 +85,83 @@
       "when": 1796094000000,
       "tag": "0011_team_dna",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1796097600000,
+      "tag": "0012_shared_team_dna",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1796101200000,
+      "tag": "0013_tool_sessions",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "6",
+      "when": 1796104800000,
+      "tag": "0014_team_challenges",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "6",
+      "when": 1796108400000,
+      "tag": "0015_team_challenge_rounds",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "6",
+      "when": 1796112000000,
+      "tag": "0016_retos_invitations",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1796115600000,
+      "tag": "0017_retos_access_and_audio",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "6",
+      "when": 1796121000000,
+      "tag": "0018_diagnosis_strengths_and_retos_matrix",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "6",
+      "when": 1796124600000,
+      "tag": "0019_retos_focus_member",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1796128200000,
+      "tag": "0020_room_strength_profiles",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "6",
+      "when": 1796131800000,
+      "tag": "0021_retos_work_recorder",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "6",
+      "when": 1796430000000,
+      "tag": "0022_life_tree",
+      "breakpoints": true
     }
   ]
 }
