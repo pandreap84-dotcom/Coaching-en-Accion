@@ -121,9 +121,11 @@ const db = {
   },
 };
 
-const types = { '/': ['index.html', 'text/html; charset=utf-8'], '/style.css': ['style.css', 'text/css; charset=utf-8'],
+const types = { '/': ['portada.html', 'text/html; charset=utf-8'],
+  '/herramientas': ['index.html', 'text/html; charset=utf-8'], '/style.css': ['style.css', 'text/css; charset=utf-8'],
   '/coach-tabs.js': ['coach-tabs.js', 'text/javascript; charset=utf-8'],
   '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/consejo.webp': ['consejo.webp', 'image/webp'], '/coach': ['index.html', 'text/html; charset=utf-8'] };
+types['/herramientas/'] = types['/herramientas'];
 types['/portada-floral.webp'] = ['portada-floral.webp', 'image/webp'];
 types['/disc-model.js'] = ['disc-model.js', 'text/javascript; charset=utf-8'];
 types['/strengths.js'] = ['strengths.js', 'text/javascript; charset=utf-8'];
@@ -157,7 +159,9 @@ createServer(async (incoming, outgoing) => {
       method: incoming.method, headers: incoming.headers,
       ...(incoming.method !== 'GET' && incoming.method !== 'HEAD' ? { body: incoming, duplex: 'half' } : {}),
     });
-    const path = new URL(request.url).pathname;
+    const url = new URL(request.url);
+    const path = url.pathname;
+    const legacyHome = path === '/' && (url.searchParams.get('sesion') || url.searchParams.has('adn'));
     let response;
     if (path.startsWith('/api/')) {
       response = await api(request, db, {
@@ -166,7 +170,7 @@ createServer(async (incoming, outgoing) => {
         secureCookies: false,
       });
     } else if (types[path] || toolRoutes.includes(path)) {
-      const [file, type] = types[path] || types['/'];
+      const [file, type] = legacyHome || toolRoutes.includes(path) ? types['/herramientas'] : types[path];
       const body = file.endsWith('.html') ? await readSiteHtml(file) : await readFile(new URL('./public/' + file, import.meta.url));
       response = new Response(body, { headers: { 'Content-Type': type } });
     } else {

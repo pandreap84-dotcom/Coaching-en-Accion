@@ -50,7 +50,7 @@ const coachRetosPath = '/coach?herramienta=retos';
 const teamsRoute = ['/coaching-de-equipos', '/coaching-de-equipos/'].includes(location.pathname);
 const retosPath = '/retos-del-equipo';
 const retosRoute = [retosPath, retosPath + '/'].includes(location.pathname);
-const catalogRoute = location.pathname === '/' && !sessionId && !oldCoachKey &&
+const catalogRoute = ['/', '/herramientas', '/herramientas/'].includes(location.pathname) && !sessionId && !oldCoachKey &&
   location.hash !== '#equipo' && !flow.includes(location.hash.slice(1));
 const questions = [
   '¿En qué difieren la percepción del equipo y las actitudes individuales?',
