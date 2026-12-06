@@ -214,13 +214,10 @@ function localDate() {
   const day = new Date();
   return [day.getFullYear(), String(day.getMonth() + 1).padStart(2,'0'), String(day.getDate()).padStart(2,'0')].join('-');
 }
-function clearForm() {
-  form.reset();
-  form.elements.date.value = localDate();
-}
 function initialize(kind, focus = 'heading') {
   state = newState(kind);
-  clearForm();
+  form.reset();
+  form.elements.date.value = kind === 'practice' ? '' : localDate();
   document.querySelectorAll('[data-pdf-status]').forEach(status => status.textContent = '');
   if (kind === 'sample') {
     const pattern = [[4,3,2,1],[3,2,1,4],[2,3,4,1]];
@@ -237,10 +234,18 @@ function initialize(kind, focus = 'heading') {
     for (const [name, value] of Object.entries(example)) form.elements[name].value = value;
   }
   const url = new URL(location.href);
-  if (kind === 'sample') url.searchParams.set('explorar','1');
+  if (kind !== 'personal') url.searchParams.set('explorar','1');
   else url.searchParams.delete('explorar');
+  if (kind === 'sample') url.searchParams.set('ejemplo','1');
+  else url.searchParams.delete('ejemplo');
   if (url.href !== location.href) history.replaceState(null,'',url);
-  byId('mode').textContent = kind === 'sample' ? 'Modo exploración · Caso de ejemplo editable' : 'Modo sesión · Tus respuestas';
+  byId('mode').textContent = {
+    sample:'Modo exploración · Caso de ejemplo editable',
+    practice:'Modo exploración · Recorre las etapas libremente',
+    personal:'Modo sesión · Tus respuestas',
+  }[kind];
+  byId('sample').hidden = kind !== 'practice';
+  byId('explore').textContent = kind === 'sample' ? 'Explorar en blanco' : 'Explorar herramienta';
   byId('demo-nav').hidden = false;
   openStage(kind === 'sample' ? 'results' : 'disc',focus);
 }
@@ -259,7 +264,8 @@ function configureNavigation() {
   }
   const explore = new URL(location.href);
   explore.searchParams.set('explorar','1');
-  byId('sample').href = explore.href;
+  explore.searchParams.delete('ejemplo');
+  byId('explore').href = explore.href;
 }
 function askRestart(description, action) {
   pendingRestart = action;
@@ -371,13 +377,13 @@ function renderDisc(focusQuestion = false) {
 }
 function discMove(delta) { state.discIndex += delta; renderDisc(true); }
 byId('disc-next').addEventListener('click', () => {
-  if (!completeDisc(state.disc[state.discIndex])) {
+  if (state.kind === 'personal' && !completeDisc(state.disc[state.discIndex])) {
     byId('disc-status').textContent = 'Asigna los cuatro números antes de seguir.';
     return;
   }
   if (state.discIndex < blocks.length - 1) { discMove(1); return; }
   const incomplete = state.disc.findIndex(row => !completeDisc(row));
-  if (incomplete >= 0) {
+  if (state.kind === 'personal' && incomplete >= 0) {
     state.discIndex = incomplete;
     renderDisc(true);
     byId('disc-status').textContent = 'Te llevamos al primer bloque pendiente.';
@@ -429,13 +435,13 @@ byId('erq-mode').addEventListener('click', () => {
   } else change();
 });
 byId('erq-next').addEventListener('click', () => {
-  if (state.erq[state.erqIndex] === null) {
+  if (state.kind === 'personal' && state.erq[state.erqIndex] === null) {
     byId('erq-status').textContent = 'Elige un número del 1 al 7 antes de seguir.';
     return;
   }
   if (state.erqIndex < practiceErq.length - 1) { state.erqIndex++; renderErq(true); return; }
   const incomplete = state.erq.indexOf(null);
-  if (incomplete >= 0) {
+  if (state.kind === 'personal' && incomplete >= 0) {
     state.erqIndex = incomplete;
     renderErq(true);
     byId('erq-status').textContent = 'Te llevamos a la primera pregunta pendiente.';
@@ -684,10 +690,16 @@ function renderCompetence(root) {
   renderCompetenceLevels(root,plan);
 }
 function renderResults() {
-  byId('results-title').textContent = state.kind === 'sample' ? 'Resultados del caso de ejemplo' : 'Tus resultados';
-  byId('results-note').textContent = state.kind === 'sample' ?
-    'Caso respondido de ejemplo. Explora un punto y las barras. Luego mira cómo una conducta útil y un ajuste pasan al plan.' :
-    'Empieza por los puntos y las dos barras de emociones. Luego anota una conducta que quieres mantener y una que quieres ajustar.';
+  byId('results-title').textContent = {
+    sample:'Resultados del caso de ejemplo',
+    practice:'Vista de resultados',
+    personal:'Tus resultados',
+  }[state.kind];
+  byId('results-note').textContent = {
+    sample:'Caso respondido de ejemplo. Explora un punto y las barras. Luego mira cómo una conducta útil y un ajuste pasan al plan.',
+    practice:'Los puntajes aparecen al completar cada cuestionario. Puedes abrir el caso de ejemplo para ver un informe con resultados.',
+    personal:'Empieza por los puntos y las dos barras de emociones. Luego anota una conducta que quieres mantener y una que quieres ajustar.',
+  }[state.kind];
   renderCommunication(byId('disc-report'));
   renderRegulation(byId('erq-report'));
   renderCompetence(byId('competency-report'));
@@ -880,7 +892,11 @@ function buildReportPdf(Pdf, plan) {
   const emotional = erqScores();
   out.text('COACHING PAOLA',{size:9,color:'#662b50',bold:true});
   out.title('Informe de Coaching Ejecutivo');
-  out.text(state.kind === 'sample' ? 'Recorrido con respuestas de ejemplo' : 'Resultados y plan de la sesión');
+  out.text({
+    sample:'Recorrido con respuestas de ejemplo',
+    practice:'Recorrido de exploración',
+    personal:'Resultados y plan de la sesión',
+  }[state.kind]);
   out.heading('Comunicación en el trabajo · Alza el Vuelo');
   if (communication) {
     out.plot(communication,15,60);
@@ -951,10 +967,11 @@ function renderContextExamples() {
   }
 }
 byId('start').addEventListener('click', () => start('personal'));
-byId('sample').addEventListener('click', event => {
+byId('sample').addEventListener('click', () => start('sample'));
+byId('explore').addEventListener('click', event => {
   if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
   event.preventDefault();
-  start('sample');
+  start('practice');
 });
 document.querySelectorAll('[data-download]').forEach(button => button.addEventListener('click',downloadReport));
 form.addEventListener('submit', event => event.preventDefault());
@@ -979,4 +996,6 @@ for (const select of form.querySelectorAll('.level')) {
 }
 renderContextExamples();
 configureNavigation();
-if (initialParameters.get('explorar') === '1') initialize('sample',null);
+if (initialParameters.get('explorar') === '1') {
+  initialize(initialParameters.get('ejemplo') === '1' ? 'sample' : 'practice',null);
+}

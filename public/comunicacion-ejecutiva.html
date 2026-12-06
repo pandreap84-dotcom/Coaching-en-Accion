@@ -20,7 +20,7 @@
       <p>Explora la combinación de tus estilos de comunicación y cómo manejas tus emociones. Elige una conducta para practicar durante 45 días.</p>
       <div class="actions">
         <button class="button primary" type="button" id="start">Responder los cuestionarios</button>
-        <a class="button" id="sample" href="/comunicacion-ejecutiva?explorar=1">Explorar herramienta</a>
+        <a class="button" id="explore" href="/comunicacion-ejecutiva?explorar=1">Explorar herramienta</a>
       </div>
     </div>
     <div class="hero-art" role="img" aria-label="Ilustración del loro, la paloma, el águila y el búho en un jardín"></div>
@@ -35,13 +35,16 @@
     </details>
   </section>
   <div class="page-nav" id="demo-nav" hidden>
-    <nav class="tabs" aria-label="Etapas del demo" role="tablist">
+    <nav class="tabs" aria-label="Etapas de la herramienta" role="tablist">
       <button type="button" id="tab-disc" role="tab" aria-controls="disc" aria-selected="true" data-stage="disc">Comunicación</button>
       <button type="button" id="tab-erq" role="tab" aria-controls="erq" aria-selected="false" tabindex="-1" data-stage="erq">Regulación emocional</button>
       <button type="button" id="tab-results" role="tab" aria-controls="results" aria-selected="false" tabindex="-1" data-stage="results">Resultados</button>
       <button type="button" id="tab-plan" role="tab" aria-controls="plan" aria-selected="false" tabindex="-1" data-stage="plan">Plan y PDF</button>
     </nav>
-    <span class="fine" id="mode" role="status"></span>
+    <div class="actions">
+      <span class="fine" id="mode" role="status"></span>
+      <button class="button" type="button" id="sample" hidden>Ver caso de ejemplo</button>
+    </div>
   </div>
   <section class="panel" id="disc" role="tabpanel" aria-labelledby="tab-disc" hidden>
     <div class="heading-row"><h2 tabindex="-1">Tu estilo de comunicación</h2><span class="counter" id="disc-counter"></span></div>
