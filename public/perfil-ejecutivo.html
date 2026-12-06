@@ -306,7 +306,13 @@ function initTabs() {
   const tabs=[...nav.querySelectorAll('[role=tab]')];
   const params = new URLSearchParams(location.search);
   const backLink = get('back-link');
-  if (params.get('explorar') === '1') {
+  if (params.get('origen') === 'sesion') {
+    const sessionParams = new URLSearchParams();
+    if (params.get('coach') === '1') sessionParams.set('origen', 'coach');
+    if (params.get('explorar') === '1') sessionParams.set('explorar', '1');
+    backLink.href = '/sesion-ejecutiva' + (sessionParams.size ? '?' + sessionParams : '');
+    backLink.textContent = 'Volver a Conversaciones de liderazgo';
+  } else if (params.get('origen') === 'coach' || params.get('explorar') === '1') {
     backLink.href = '/coach?tipo=ejecutivo';
     backLink.textContent = 'Volver al panel del coach';
   } else if (params.get('vista') === 'encuesta') {

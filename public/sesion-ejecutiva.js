@@ -117,6 +117,14 @@ function showStage(index, moveFocus = true) {
 }
 
 function configureMode() {
+  const communicationLink = new URL(get('communication-link').href);
+  if (fromCoach) communicationLink.searchParams.set('coach', '1');
+  if (exploring) {
+    communicationLink.searchParams.set('explorar', '1');
+    communicationLink.searchParams.set('desde-explorador', '1');
+  }
+  get('communication-link').href = communicationLink.href;
+
   if (fromCoach) {
     const back = get('return-link');
     back.textContent = 'Volver al panel del coach';

@@ -38,9 +38,11 @@ const lifeWheelPath = '/rueda-de-la-vida';
 const coachLifeWheelPath = '/coach?herramienta=rueda-vida';
 const lifeWheelRoute = [lifeWheelPath, lifeWheelPath + '/'].includes(location.pathname);
 const lifeRoute = ['/coaching-de-vida', '/coaching-de-vida/'].includes(location.pathname);
+const executiveRoute = ['/coaching-ejecutivo', '/coaching-ejecutivo/'].includes(location.pathname);
 const discRoute = ['/test-disc', '/test-disc/'].includes(location.pathname);
 const coachTool = params.get('herramienta');
-const practiceTool = coachRoute && !sessionId ? params.get('explorar') : null;
+const requestedPractice = coachRoute && !sessionId ? params.get('explorar') : null;
+const practiceTool = requestedPractice === 'perfil-ejecutivo' ? 'comunicacion-ejecutiva' : requestedPractice;
 const practiceWheel = practiceTool === 'rueda';
 const coachDiscRoute = coachRoute && !sessionId && coachTool === 'disc';
 const coachWheelPath = '/coach?herramienta=rueda';
@@ -1783,7 +1785,10 @@ const coachCategories = {
     ['Rueda de Equipos', coachWheelPath, 'rueda'], ['Retos del equipo', coachRetosPath, 'retos'], ['ADN del equipo', '/coach?adn=', 'adn'],
     ['Diagnóstico individual', '/coach?herramienta=diagnostico', 'diagnostico'],
   ] },
-  ejecutivo: { title: 'Coaching Ejecutivo', tools: [['Conversaciones de liderazgo', '/sesion-ejecutiva?origen=coach', 'sesion-ejecutiva']] },
+  ejecutivo: { title: 'Coaching Ejecutivo', tools: [
+    ['Comunicación y regulación emocional', '/comunicacion-ejecutiva?origen=coach', 'comunicacion-ejecutiva'],
+    ['Conversaciones de liderazgo', '/sesion-ejecutiva?origen=coach', 'sesion-ejecutiva'],
+  ] },
 };
 
 const practiceTools = new Map(Object.entries(coachCategories).flatMap(([category, { tools }]) =>
@@ -1806,6 +1811,10 @@ async function openCoachPractice(id) {
   }
   if (id === 'sesion-ejecutiva') {
     location.replace('/sesion-ejecutiva?explorar=1&origen=coach');
+    return;
+  }
+  if (id === 'comunicacion-ejecutiva') {
+    location.replace('/comunicacion-ejecutiva?explorar=1&origen=coach');
     return;
   }
   app.innerHTML = practiceHeader(id) + '<div id="coach-practice-tool"></div>';
@@ -2223,6 +2232,10 @@ if (lifeDafoRoute) {
   })).catch(() => {
     tool.querySelector('[data-life-wheel]').textContent = 'No se pudo abrir la rueda. Recarga la página para intentarlo de nuevo.';
   });
+} else if (executiveRoute) {
+  document.querySelector('#catalog').hidden = true;
+  document.querySelector('#executive-tools').hidden = false;
+  document.title = 'Coaching ejecutivo · Herramientas de Coaching';
 } else if (lifeRoute || discRoute) {
   document.querySelector('#catalog').hidden = true;
   const tool = document.querySelector(discRoute ? '#disc-tool' : '#life-tools');
