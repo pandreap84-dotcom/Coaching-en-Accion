@@ -1,7 +1,7 @@
 .executive-main{padding-block:40px 28px;max-width:1080px}
 .executive-sitebar .topbar-inner{flex-wrap:wrap;align-content:center;padding-block:12px}
 .executive-sitebar #return-link{font-size:.94rem}
-.executive-intro{display:grid;grid-template-columns:minmax(0,1fr) minmax(206px,.28fr);gap:22px;align-items:center;padding:clamp(23px,4vw,42px);background:#f5eee2;border:1px solid var(--line);border-radius:22px}
+.executive-intro{display:grid;grid-template-columns:minmax(0,1fr) minmax(206px,.28fr);gap:22px;align-items:center;padding:clamp(23px,4vw,42px);background:var(--coaching-soft-hero);border:1px solid var(--line);border-radius:var(--coaching-card-radius)}
 .executive-intro h1{font-size:clamp(2.25rem,5vw,4rem);max-width:16ch}
 .executive-intro p:last-child{margin-bottom:0;max-width:57ch}
 .executive-kicker{font-size:.875rem;font-weight:750;color:var(--accent);margin-bottom:10px}
@@ -13,7 +13,7 @@
 .executive-step{display:grid;grid-template-columns:minmax(0,1fr) minmax(210px,.42fr);gap:26px;align-items:start}
 .executive-step h2:focus{outline:none}
 .executive-step[hidden],.executive-controls [hidden],.executive-session-actions[hidden]{display:none}
-.executive-aside{background:#edf4ee;border:1px solid #d5e3d8;color:#213d36;padding:18px;border-radius:14px}
+.executive-aside{background:var(--coaching-mint);border:1px solid var(--coaching-line);color:var(--coaching-ink);padding:18px;border-radius:14px}
 .executive-aside h3{font-size:1.2rem}
 .executive-aside p{font-size:.95rem}
 .executive-aside p:last-child{margin-bottom:0}
@@ -25,13 +25,13 @@
 .executive-session-actions p{margin:0}
 .executive-reset{padding:0;color:var(--deep);border:0;background:none;text-decoration:underline}
 .executive-session-actions dialog{width:min(480px,calc(100% - 36px));border:1px solid var(--line);border-radius:18px;color:var(--ink);padding:24px}
-.executive-session-actions dialog::backdrop{background:#30232485}
+.executive-session-actions dialog::backdrop{background:var(--coaching-overlay)}
 .executive-summary{display:block}
 .executive-summary .actions{align-items:center}
 .executive-pdf-note{margin:0;font-size:.92rem}
 .executive-print-heading{display:none}
 #session-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:0}
-#session-summary div{padding:13px;background:#faf7f0;border:1px solid var(--line);border-radius:12px;break-inside:avoid}
+#session-summary div{padding:13px;background:var(--coaching-paper);border:1px solid var(--line);border-radius:12px;break-inside:avoid}
 #session-summary dt{font-weight:700;margin-bottom:5px}
 #session-summary dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
 .executive-footer{display:flex;justify-content:space-between;gap:12px;padding-block:16px 28px;border-top:1px solid var(--line);font-size:.88rem;color:var(--muted)}
@@ -57,3 +57,5 @@
   .executive-kicker{color:black}
   #session-summary div{background:white;border-color:#888}
 }
+
+#session-access[hidden], #session-activity[hidden], #coach-exploration[hidden], #session-finish[hidden]{display:none!important}

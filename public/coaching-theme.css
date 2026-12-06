@@ -1,0 +1,26 @@
+:root {
+  --coaching-font: "Segoe UI", Arial, sans-serif;
+  --coaching-green: #103e35;
+  --coaching-deep: #0c302a;
+  --coaching-green-light: #155648;
+  --coaching-ink: #19352e;
+  --coaching-muted: #5d6b65;
+  --coaching-paper: #faf8f4;
+  --coaching-header: #fbf9f4;
+  --coaching-surface: #fff;
+  --coaching-line: #e7e0d5;
+  --coaching-input-border: #8e9c94;
+  --coaching-sand: #f4ede0;
+  --coaching-mint: #e8f0e9;
+  --coaching-gold: #ae8541;
+  --coaching-gold-text: #855f29;
+  --coaching-on-dark: #dce8e1;
+  --coaching-card-radius: 22px;
+  --coaching-button-radius: 100px;
+  --coaching-field-radius: 10px;
+  --coaching-shadow: 0 14px 28px #26453912;
+  --coaching-overlay: #071f1b9c;
+  --coaching-hero: linear-gradient(125deg, #0f3f35, var(--coaching-green-light));
+  --coaching-soft-hero: linear-gradient(120deg, #f8f6f1 0%, #f8f5ef 60%, #e8e5dc 100%);
+  accent-color: var(--coaching-green);
+}

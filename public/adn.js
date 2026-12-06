@@ -32,9 +32,31 @@ export async function setupAdn({ app, coach, id, strengths, html, field, notify,
 
   if (!coach && !id && !practice) {
     render('<section class="panel"><h2>Reconoce las fortalezas del equipo</h2>' +
-      '<p>Abre el enlace que te compartió tu coach para participar.</p>' +
-      '<a class="button primary" href="' + coachUrl + '">Crear actividad en el panel del coach</a>' +
+      '<p>Abre el enlace del equipo o ingresa el código que te compartió tu coach.</p>' +
+      '<form><label class="field">Código del equipo<input required name="code" maxlength="40" autocomplete="off"></label>' +
+      '<button class="button primary" type="submit">Ingresar con código</button><p role="status"></p></form>' +
       returnLink(teamUrl) + '</section>');
+    const form = app.querySelector('form');
+    const status = form.querySelector('[role="status"]');
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      const code = form.elements.code.value.replace(/[-\s]/g, '').toLowerCase();
+      const control = form.querySelector('button');
+      control.disabled = true;
+      try {
+        const response = await fetch('/api/adn-access', { method: 'POST',
+          headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error);
+        const link = new URL(teamUrl, location.origin);
+        link.searchParams.set('adn', data.id);
+        link.hash = new URLSearchParams({ equipo: code }).toString();
+        location.assign(link);
+      } catch (error) {
+        status.textContent = error.message || 'No se pudo abrir la actividad.';
+        control.disabled = false;
+      }
+    });
     return;
   }
 
@@ -90,7 +112,8 @@ export async function setupAdn({ app, coach, id, strengths, html, field, notify,
     const participants = people.map(person => '<li><strong>' + html(person.name) + '</strong> · ' +
       (person.submitted ? 'Fortalezas listas' : 'Pendiente') +
       (invite ? '' : copyInvitation(game.id, 'clave', person.invite, 'Enlace individual de ' + person.name)) + '</li>').join('');
-    const invitation = invite ? '<p>Comparte este enlace con todo el equipo.</p>' +
+    const invitation = invite ? '<p>Comparte el código o el enlace con todo el equipo.</p>' +
+      '<label class="field">Código del equipo<input readonly value="' + html(invite.match(/.{1,4}/g).join('-').toUpperCase()) + '"></label>' +
       copyInvitation(game.id, 'equipo', invite, 'Enlace del equipo') :
       '<p>Comparte cada enlace únicamente con su participante.</p>';
     const advance = (label, ready) => '<div class="actions"><button type="button" class="button primary" id="adn-next"' +

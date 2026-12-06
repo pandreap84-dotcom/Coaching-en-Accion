@@ -1,11 +1,12 @@
+import { openIndividualSession } from './sesion-individual.js';
+
 const get = id => document.getElementById(id);
 const form = get('session-form');
 const panels = [...form.querySelectorAll('[data-panel]')];
 const stages = [...document.querySelectorAll('[data-stage]')];
-const params = new URLSearchParams(location.search);
-const exploring = params.get('explorar') === '1';
-const fromCoach = params.get('origen') === 'coach';
-const draftKey = 'coaching.ejecutivo.sesion';
+const stageKeys = ['conversation', 'rehearsal', 'plan', 'closing'];
+let readOnly = false;
+let saveDraft = () => {};
 const fields = {
   person: 'Nombre o iniciales',
   sessionDate: 'Fecha de la sesión',
@@ -43,21 +44,7 @@ const example = {
 const dateFormatter = new Intl.DateTimeFormat('es-CO', {
   day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC',
 });
-const draftNote = get('draft-note');
 let current = 0;
-
-function draftUnavailable() {
-  draftNote.textContent = 'Puedes trabajar en esta página. Guarda el PDF antes de recargarla o cerrarla.';
-}
-
-function readDraft() {
-  try {
-    return JSON.parse(sessionStorage.getItem(draftKey));
-  } catch {
-    draftUnavailable();
-    return null;
-  }
-}
 
 function readFields() {
   return Object.entries(fields).flatMap(([name, label]) => {
@@ -65,17 +52,6 @@ function readFields() {
     const value = input.value.trim();
     return value ? [{ name, label, value, type: input.type }] : [];
   });
-}
-
-function saveDraft() {
-  if (exploring) return;
-  const values = Object.fromEntries(readFields().map(({ name, value }) => [name, value]));
-  try {
-    sessionStorage.setItem(draftKey, JSON.stringify({ current, values }));
-  } catch {
-    draftUnavailable();
-  }
-  get('reset-session').hidden = !Object.keys(values).length;
 }
 
 function renderSummary() {
@@ -112,59 +88,51 @@ function showStage(index, moveFocus = true) {
   get('previous-step').hidden = index === 0;
   get('next-step').hidden = index === panels.length - 1;
   if (index === panels.length - 1) renderSummary();
+  get('session-actions').hidden = index !== panels.length - 1 || readOnly;
   if (moveFocus) panels[index].querySelector('h2').focus();
   saveDraft();
 }
 
-function configureMode() {
-  const communicationLink = new URL(get('communication-link').href);
-  if (fromCoach) communicationLink.searchParams.set('coach', '1');
-  if (exploring) {
-    communicationLink.searchParams.set('explorar', '1');
-    communicationLink.searchParams.set('desde-explorador', '1');
-  }
-  get('communication-link').href = communicationLink.href;
-
-  if (fromCoach) {
+function load(record, mode, locked) {
+  readOnly = locked;
+  const exploring = mode === 'explore';
+  get('coach-exploration').hidden = !exploring;
+  if (exploring || mode === 'coach') {
     const back = get('return-link');
     back.textContent = 'Volver al panel del coach';
-    back.href = '/coach?tipo=ejecutivo';
-    get('session-link').href = '/sesion-ejecutiva?origen=coach';
-    get('explorer-link').href = '/sesion-ejecutiva?explorar=1&origen=coach';
+    back.href = '/coach?herramienta=sesion-ejecutiva';
   }
   if (exploring) {
-    const exploreLink = get('explorer-link');
-    const workLink = get('session-link');
-    exploreLink.setAttribute('aria-current', 'page');
-    exploreLink.classList.add('primary');
-    workLink.removeAttribute('aria-current');
-    workLink.classList.remove('primary');
-    get('mode-description').textContent = 'Modo exploración. Recorre todos los pasos con un caso de ejemplo. Puedes editarlo para practicar.';
-    get('session-actions').hidden = true;
+    get('session-link').hidden = true;
+    get('communication-link').href = '/comunicacion-ejecutiva?explorar=1&origen=coach';
+    get('mode-description').textContent = 'Modo exploración. Recorre todos los pasos con un caso de ejemplo.';
     get('print-mode').hidden = false;
   }
+  const values = exploring ? example : { ...record?.payload, person: record?.name };
+  for (const name of Object.keys(fields)) {
+    const input = form.elements.namedItem(name);
+    input.value = values[name] || '';
+    input.readOnly = readOnly;
+  }
+  const restored = stageKeys.indexOf(record?.stage);
+  showStage(locked && record?.payload ? 3 : Math.max(0, restored), false);
+  if (record?.submittedAt) get('mode-description').textContent = 'Resultado enviado al coach.';
+  else if (mode === 'coach') get('mode-description').textContent = record?.payload ?
+    'Avance de la sesión. La persona todavía puede completar sus respuestas.' : 'La sesión aún no tiene respuestas.';
 }
 
-configureMode();
-const draft = exploring ? { values: example } : readDraft();
-for (const name of Object.keys(fields)) {
-  const value = draft?.values?.[name];
-  if (typeof value === 'string') form.elements.namedItem(name).value = value;
+function read() {
+  const { person = '', ...payload } = Object.fromEntries(readFields().map(({ name, value }) => [name, value]));
+  return { name: person, payload, stage: stageKeys[current] };
 }
-showStage(Number.isInteger(draft?.current) && panels[draft.current] ? draft.current : 0, false);
 
 stages.forEach((button, index) => button.addEventListener('click', () => showStage(index)));
 get('previous-step').addEventListener('click', () => showStage(current - 1));
 get('next-step').addEventListener('click', () => showStage(current + 1));
 form.addEventListener('submit', event => event.preventDefault());
-form.addEventListener('input', saveDraft);
 get('print-button').addEventListener('click', () => window.print());
 
-const resetDialog = get('reset-dialog');
-get('reset-session').addEventListener('click', () => resetDialog.showModal());
-get('cancel-reset').addEventListener('click', () => resetDialog.close());
-get('confirm-reset').addEventListener('click', () => {
-  form.reset();
-  resetDialog.close();
-  showStage(0);
+saveDraft = await openIndividualSession('sesion-ejecutiva', {
+  access: get('session-access'), activity: get('session-activity'), sync: get('session-sync'),
+  finalButton: get('session-finish'), read, load,
 });

@@ -20,9 +20,10 @@ const field = (label, control) => '<label class="field">' + label + control + '<
 const submit = label => '<button class="button primary" type="submit">' + label + '</button>';
 const errorBox = '<p class="inline-error" role="alert" hidden></p>';
 
-export async function setupCoachLifePanel(root, { html, call, title, participantPath, coachPath, resultView, afterResult }) {
+export async function setupCoachLifePanel(root, { html, call, title, participantPath, coachPath, resultView, afterResult, resultHref, showProgress = false }) {
   const response = new URLSearchParams(location.search).get('respuesta');
   if (response !== null) {
+    if (resultHref) { location.replace(resultHref(response)); return; }
     try {
       const result = await call('?respuesta=' + encodeURIComponent(response));
       const back = '<div class="actions"><a class="button" href="' + coachPath + '">Volver a sesiones</a></div>';
@@ -47,7 +48,11 @@ export async function setupCoachLifePanel(root, { html, call, title, participant
         const url = new URL(link, location.origin);
         return '<li><div><strong>' + html(session.label) + '</strong><p class="muted">' +
           (session.submittedAt ? 'Resultado recibido' : session.updatedAt ? 'En curso' : 'Pendiente') + '</p>' +
-          (session.submittedAt ? '<a href="' + coachPath + '&amp;respuesta=' + encodeURIComponent(session.id) + '">Ver resultado</a>' :
+          (session.submittedAt || (showProgress && session.updatedAt) ?
+            '<p><a href="' + html(resultHref ? resultHref(session.id) :
+              coachPath + '&respuesta=' + encodeURIComponent(session.id)) + '">' +
+              (session.submittedAt ? 'Ver resultado' : 'Ver avance') + '</a></p>' : '') +
+          (session.submittedAt ? '' :
             '<details' + (session.id === new URLSearchParams(location.search).get('creada') ? ' open' : '') + '><summary>Compartir invitación</summary>' +
             field('Código', '<input readonly value="' + html(formatCode(session.code)) + '">') +
             field('Enlace', '<input readonly data-life-invite value="' + html(url.href) + '">') +

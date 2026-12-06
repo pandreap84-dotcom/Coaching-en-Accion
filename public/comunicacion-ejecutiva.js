@@ -1,4 +1,4 @@
-'use strict';
+import { openIndividualSession } from './sesion-individual.js';
 const byId = id => document.getElementById(id);
 const initialParameters = new URLSearchParams(location.search);
 const blocks = [
@@ -184,6 +184,9 @@ const numberFormat = new Intl.NumberFormat('es-CO', {maximumFractionDigits:1});
 const dateFormat = new Intl.DateTimeFormat('es-CO', {day:'numeric',month:'long',year:'numeric',timeZone:'UTC'});
 let state = newState();
 let pendingRestart;
+let readOnly = false;
+let currentStage = 'disc';
+let saveProgress = () => {};
 function newState(kind = 'personal') {
   return {kind, disc:blocks.map(() => [null,null,null,null]), erq:practiceErq.map(() => null), discIndex:0, erqIndex:0, published:false};
 }
@@ -233,12 +236,6 @@ function initialize(kind, focus = 'heading') {
     };
     for (const [name, value] of Object.entries(example)) form.elements[name].value = value;
   }
-  const url = new URL(location.href);
-  if (kind !== 'personal') url.searchParams.set('explorar','1');
-  else url.searchParams.delete('explorar');
-  if (kind === 'sample') url.searchParams.set('ejemplo','1');
-  else url.searchParams.delete('ejemplo');
-  if (url.href !== location.href) history.replaceState(null,'',url);
   byId('mode').textContent = {
     sample:'Modo exploración · Caso de ejemplo editable',
     practice:'Modo exploración · Recorre las etapas libremente',
@@ -286,6 +283,7 @@ byId('restart-dialog').addEventListener('close', event => {
   pendingRestart = undefined;
 });
 function openStage(stage, focus = 'heading') {
+  currentStage = stage;
   for (const name of stages) {
     const active = name === stage;
     byId(name).hidden = !active;
@@ -297,6 +295,10 @@ function openStage(stage, focus = 'heading') {
   if (stage === 'erq') renderErq();
   if (stage === 'results') renderResults();
   if (stage === 'plan') renderPlan(byId('plan-report'));
+  if (readOnly) {
+    byId('erq-options').querySelectorAll('input').forEach(input => input.disabled = true);
+    byId('erq-jump').disabled = false;
+  } else saveProgress();
   if (!focus) return;
   if (focus === 'tab') byId('tab-' + stage).focus();
   else {
@@ -356,6 +358,7 @@ function renderDisc(focusQuestion = false) {
     const label = node('label', undefined, 'choice');
     add(label, 'span', text);
     const select = add(label, 'select');
+    select.disabled = readOnly;
     select.add(new Option('Elegir',''));
     for (const value of [4,3,2,1]) select.add(new Option(value,value));
     select.value = row[index] ?? '';
@@ -375,7 +378,7 @@ function renderDisc(focusQuestion = false) {
   }));
   if (focusQuestion) root.querySelector('select').focus();
 }
-function discMove(delta) { state.discIndex += delta; renderDisc(true); }
+function discMove(delta) { state.discIndex += delta; renderDisc(true); saveProgress(); }
 byId('disc-next').addEventListener('click', () => {
   if (state.kind === 'personal' && !completeDisc(state.disc[state.discIndex])) {
     byId('disc-status').textContent = 'Asigna los cuatro números antes de seguir.';
@@ -392,7 +395,7 @@ byId('disc-next').addEventListener('click', () => {
   openStage('erq');
 });
 byId('disc-back').addEventListener('click', () => discMove(-1));
-byId('disc-jump').addEventListener('change', event => { state.discIndex = Number(event.target.value); renderDisc(); });
+byId('disc-jump').addEventListener('change', event => { state.discIndex = Number(event.target.value); renderDisc(); saveProgress(); });
 function renderErq(focusQuestion = false) {
   const i = state.erqIndex;
   byId('erq-counter').textContent = state.erq.filter(value => value !== null).length + ' de 10 respondidas';
@@ -421,14 +424,17 @@ function renderErq(focusQuestion = false) {
     });
     return label;
   }));
+  if (readOnly) root.querySelectorAll('input').forEach(input => input.disabled = true);
   if (focusQuestion) (root.querySelector('input:checked') ?? root.querySelector('input')).focus();
 }
 byId('erq-mode').addEventListener('click', () => {
   const change = () => {
+    if (readOnly) return;
     state.erq.fill(null);
     state.published = !state.published;
     state.erqIndex = 0;
     renderErq(true);
+    saveProgress();
   };
   if (state.erq.some(value => value !== null)) {
     askRestart('Se borrarán solo las respuestas de regulación emocional para mantener un mismo formulario.', change);
@@ -439,7 +445,7 @@ byId('erq-next').addEventListener('click', () => {
     byId('erq-status').textContent = 'Elige un número del 1 al 7 antes de seguir.';
     return;
   }
-  if (state.erqIndex < practiceErq.length - 1) { state.erqIndex++; renderErq(true); return; }
+  if (state.erqIndex < practiceErq.length - 1) { state.erqIndex++; renderErq(true); saveProgress(); return; }
   const incomplete = state.erq.indexOf(null);
   if (state.kind === 'personal' && incomplete >= 0) {
     state.erqIndex = incomplete;
@@ -453,6 +459,7 @@ byId('erq-back').addEventListener('click', () => {
   if (state.erqIndex === 0) { openStage('disc'); return; }
   state.erqIndex--;
   renderErq(true);
+  saveProgress();
 });
 byId('erq-jump').addEventListener('change', event => { state.erqIndex = Number(event.target.value); renderErq(); });
 const svgNS = 'http://www.w3.org/2000/svg';
@@ -966,7 +973,6 @@ function renderContextExamples() {
     }
   }
 }
-byId('start').addEventListener('click', () => start('personal'));
 byId('sample').addEventListener('click', () => start('sample'));
 byId('explore').addEventListener('click', event => {
   if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -996,6 +1002,39 @@ for (const select of form.querySelectorAll('.level')) {
 }
 renderContextExamples();
 configureNavigation();
-if (initialParameters.get('explorar') === '1') {
-  initialize(initialParameters.get('ejemplo') === '1' ? 'sample' : 'practice',null);
+
+function readSession() {
+  const payload = { disc: state.disc, erq: state.erq, published: state.published,
+    discIndex: state.discIndex, erqIndex: state.erqIndex, plan: Object.fromEntries(new FormData(form)) };
+  return { name: byId('session-name').value.trim(), payload: structuredClone(payload), stage: currentStage };
 }
+
+function loadSession(record, mode, locked) {
+  const exploring = mode === 'explore';
+  readOnly = locked;
+  byId('coach-exploration').hidden = !exploring;
+  byId('session-name-label').hidden = exploring;
+  byId('session-name').value = record?.name || '';
+  byId('session-name').readOnly = readOnly;
+  initialize(exploring ? 'practice' : 'personal', null);
+  if (record?.payload) {
+    const { plan, ...answers } = record.payload;
+    state = { ...state, ...answers };
+    for (const [name, value] of Object.entries(plan)) {
+      const field = form.elements.namedItem(name);
+      if (field) field.value = value;
+    }
+  }
+  if (readOnly) {
+    byId('mode').textContent = record?.submittedAt ? 'Resultado enviado al coach' : 'Avance de la sesión';
+    for (const field of form.querySelectorAll('input, textarea')) field.readOnly = true;
+    for (const select of form.querySelectorAll('select')) select.inert = true;
+    byId('erq-mode').hidden = true;
+  }
+  openStage(readOnly ? 'results' : stages.includes(record?.stage) ? record.stage : 'disc', null);
+}
+
+saveProgress = await openIndividualSession('comunicacion-ejecutiva', {
+  access: byId('session-access'), activity: byId('session-activity'), sync: byId('session-sync'),
+  finalButton: byId('session-finish'), read: readSession, load: loadSession,
+});

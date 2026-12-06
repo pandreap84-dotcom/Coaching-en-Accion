@@ -90,7 +90,9 @@ export function setupDisc(root, { practice = false } = {}) {
   let activeBlock = 0;
   let code;
   let explore;
-  codeField.value = (new URLSearchParams(location.hash.slice(1)).get('codigo') || '').slice(0, 32);
+  const linkCode = new URLSearchParams(location.hash.slice(1)).get('codigo') ||
+    new URLSearchParams(location.search).get('codigo');
+  codeField.value = (linkCode || '').slice(0, 32);
 
   accessForm.addEventListener('submit', async event => {
     event.preventDefault();
@@ -224,6 +226,7 @@ export function setupDisc(root, { practice = false } = {}) {
     }
   });
   renderBlock(false);
+  if (linkCode) accessForm.requestSubmit();
 }
 
 const coachDiscPath = '/coach?herramienta=disc';

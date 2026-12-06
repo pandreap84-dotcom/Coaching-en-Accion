@@ -6,9 +6,10 @@
 <meta name="color-scheme" content="light">
 <meta name="description" content="Explora tus estilos de comunicación y regulación emocional y crea un plan de práctica a 45 días.">
 <title>Comunicación y regulación emocional · Coaching Ejecutivo</title>
+<link rel="stylesheet" href="/coaching-theme.css?v=__ASSET_VERSION__">
 <link rel="stylesheet" href="/comunicacion-ejecutiva.css?v=__ASSET_VERSION__">
 <script src="/jspdf.js?v=__ASSET_VERSION__" defer></script>
-<script src="/comunicacion-ejecutiva.js?v=__ASSET_VERSION__" defer></script>
+<script type="module" src="/comunicacion-ejecutiva.js?v=__ASSET_VERSION__"></script>
 
 </head>
 <body>
@@ -18,13 +19,24 @@
     <div class="hero-copy">
       <h1 id="hero-title">Comunicación en el trabajo</h1>
       <p>Explora la combinación de tus estilos de comunicación y cómo manejas tus emociones. Elige una conducta para practicar durante 45 días.</p>
-      <div class="actions">
-        <button class="button primary" type="button" id="start">Responder los cuestionarios</button>
-        <a class="button" id="explore" href="/comunicacion-ejecutiva?explorar=1">Explorar herramienta</a>
-      </div>
     </div>
     <div class="hero-art" role="img" aria-label="Ilustración del loro, la paloma, el águila y el búho en un jardín"></div>
   </section>
+  <section class="panel" id="session-access">
+    <h2>Entra con tu código</h2>
+    <p>Usa el código o enlace que te compartió tu coach.</p>
+    <form><label>Código de invitación<input name="code" maxlength="35" required autocomplete="off"></label>
+      <button class="button primary" type="submit">Ingresar con código</button>
+    </form>
+    <p role="status"></p>
+  </section>
+  <div id="session-activity" hidden>
+    <div class="actions" id="coach-exploration" hidden>
+      <a class="button" id="explore" href="/comunicacion-ejecutiva?explorar=1">Explorar herramienta</a>
+    </div>
+    <label class="note" id="session-name-label">Tu nombre
+      <input id="session-name" data-session-name maxlength="100" autocomplete="name">
+    </label>
   <section class="quick-guide" aria-labelledby="scope-title">
     <h3 id="scope-title">Qué exploras en esta sesión</h3>
     <p>En comunicación, responde pensando en el trabajo. En regulación emocional, responde según tus hábitos generales. Con tu coach, lleva ambos resultados a una situación laboral concreta.</p>
@@ -167,12 +179,15 @@
             <button class="button" type="button" data-go="results">Volver a resultados</button>
           </div>
           <p class="wide fine pdf-status" data-pdf-status role="status"></p>
+          <div class="actions wide"><button class="button primary" id="session-finish" type="button" hidden>Enviar al coach</button></div>
+          <p class="wide fine" id="session-sync" role="status"></p>
         </form>
         <p class="fine">Descarga el PDF para conservar el informe de esta sesión.</p>
       </article>
       <article class="panel record" id="plan-report"></article>
     </div>
   </section>
+  </div>
 </main>
 <footer class="shell site-footer">Versión __SITE_VERSION__</footer>
 <dialog class="panel" id="restart-dialog">

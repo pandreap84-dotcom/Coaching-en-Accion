@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Trabaja una conversación real en coaching ejecutivo y crea un plan de práctica a 45 días.">
   <title>Conversaciones de liderazgo | Coaching ejecutivo</title>
+  <link rel="stylesheet" href="/coaching-theme.css?v=__ASSET_VERSION__">
   <link rel="stylesheet" href="/style.css?v=__ASSET_VERSION__">
   <link rel="stylesheet" href="/sesion-ejecutiva.css?v=__ASSET_VERSION__">
   <script type="module" src="/sesion-ejecutiva.js?v=__ASSET_VERSION__"></script>
@@ -23,13 +24,22 @@
         <h1>Conversaciones de liderazgo</h1>
         <p id="mode-description">Trabaja una conversación real con tu coach, ensaya una respuesta y define qué practicar durante 45 días.</p>
       </div>
-      <nav aria-label="Opciones de la sesión ejecutiva">
+      <nav aria-label="Opciones de la sesión ejecutiva" id="coach-exploration" hidden>
         <a class="button primary" id="session-link" href="/sesion-ejecutiva" aria-current="page">Trabajar en sesión</a>
         <a class="button" id="explorer-link" href="/sesion-ejecutiva?explorar=1">Explorar herramienta</a>
         <a class="button" id="communication-link" href="/comunicacion-ejecutiva?origen=sesion">Comunicación y regulación emocional</a>
       </nav>
     </header>
 
+    <section class="panel" id="session-access">
+      <h2>Entra con tu código</h2>
+      <p>Usa el código o enlace que te compartió tu coach.</p>
+      <form><label class="field">Código de invitación<input name="code" maxlength="35" required autocomplete="off"></label>
+        <button class="button primary" type="submit">Ingresar con código</button>
+      </form>
+      <p role="status"></p>
+    </section>
+    <div id="session-activity" hidden>
     <nav class="executive-stages" aria-label="Pasos de la sesión">
       <button class="tab active" type="button" data-stage="0" aria-current="step"><span>1</span> Conversación</button>
       <button class="tab" type="button" data-stage="1"><span>2</span> Ensayo</button>
@@ -43,7 +53,7 @@
           <h2 id="conversation-title" tabindex="-1">Ubica la conversación</h2>
           <p class="muted">Elige una situación concreta. Registra lo que ocurrió y qué querías lograr.</p>
           <div class="executive-pair">
-            <label class="field">Nombre o iniciales <input name="person" maxlength="100" autocomplete="off"></label>
+            <label class="field">Nombre o iniciales <input name="person" data-session-name maxlength="100" autocomplete="off"></label>
             <label class="field">Fecha de la sesión <input name="sessionDate" type="date"></label>
           </div>
           <label class="field">¿Qué conversación quieres trabajar?
@@ -138,18 +148,11 @@
         <button class="button primary" id="next-step" type="button">Siguiente</button>
       </div>
       <div class="executive-session-actions" id="session-actions">
-        <p class="muted" id="draft-note">El borrador queda en esta pestaña mientras esté abierta. Guarda el PDF para conservar una copia.</p>
-        <button class="executive-reset" id="reset-session" type="button" hidden>Empezar una sesión nueva</button>
-        <dialog id="reset-dialog" aria-labelledby="reset-title">
-          <h2 id="reset-title">Empezar otra sesión</h2>
-          <p>Se borrarán los datos de esta pestaña. Guarda el PDF primero si quieres conservarlos.</p>
-          <div class="actions">
-            <button class="button" id="cancel-reset" type="button" autofocus>Cancelar</button>
-            <button class="button primary" id="confirm-reset" type="button">Borrar y empezar</button>
-          </div>
-        </dialog>
+        <button class="button primary" id="session-finish" type="button" hidden>Enviar al coach</button>
+        <p class="muted" id="session-sync" role="status"></p>
       </div>
     </form>
+    </div>
     <noscript><p class="callout">Activa JavaScript para navegar por la sesión.</p></noscript>
   </main>
   <footer class="frame executive-footer">Herramientas de Coaching <span>Versión __SITE_VERSION__</span></footer>

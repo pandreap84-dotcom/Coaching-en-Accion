@@ -104,6 +104,7 @@ if (!storage.prepare('PRAGMA table_info(life_tree_sessions)').all().some(column 
 }
 storage.exec(await readFile(new URL('./drizzle/0024_life_wheel.sql', import.meta.url), 'utf8'));
 storage.exec(await readFile(new URL('./drizzle/0025_life_dafo.sql', import.meta.url), 'utf8'));
+storage.exec(await readFile(new URL('./drizzle/0026_executive_sessions.sql', import.meta.url), 'utf8'));
 const db = {
   run: (sql, ...args) => storage.prepare(sql).run(...args),
   first: (sql, ...args) => storage.prepare(sql).get(...args),
@@ -126,6 +127,7 @@ const types = { '/': ['portada.html', 'text/html; charset=utf-8'],
   '/coach-tabs.js': ['coach-tabs.js', 'text/javascript; charset=utf-8'],
   '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/consejo.webp': ['consejo.webp', 'image/webp'], '/coach': ['index.html', 'text/html; charset=utf-8'] };
 types['/herramientas/'] = types['/herramientas'];
+types['/coaching-theme.css'] = ['coaching-theme.css', 'text/css; charset=utf-8'];
 types['/portada-floral.webp'] = ['portada-floral.webp', 'image/webp'];
 types['/disc-model.js'] = ['disc-model.js', 'text/javascript; charset=utf-8'];
 types['/strengths.js'] = ['strengths.js', 'text/javascript; charset=utf-8'];
@@ -137,8 +139,6 @@ types['/informe.js'] = ['informe.js', 'text/javascript; charset=utf-8'];
 types['/jspdf.js'] = ['../node_modules/jspdf/dist/jspdf.umd.min.js', 'text/javascript; charset=utf-8'];
 types['/arbol-de-la-vida'] = ['arbol.html', 'text/html; charset=utf-8'];
 types['/arbol-de-la-vida/'] = types['/arbol-de-la-vida'];
-types['/perfil-ejecutivo'] = ['perfil-ejecutivo.html', 'text/html; charset=utf-8'];
-types['/perfil-ejecutivo/'] = types['/perfil-ejecutivo'];
 types['/comunicacion-ejecutiva'] = ['comunicacion-ejecutiva.html', 'text/html; charset=utf-8'];
 types['/comunicacion-ejecutiva/'] = types['/comunicacion-ejecutiva'];
 types['/comunicacion-ejecutiva.css'] = ['comunicacion-ejecutiva.css', 'text/css; charset=utf-8'];
@@ -147,7 +147,7 @@ types['/sesion-ejecutiva/'] = types['/sesion-ejecutiva'];
 types['/sesion-ejecutiva.css'] = ['sesion-ejecutiva.css', 'text/css; charset=utf-8'];
 types['/dafo-vida.css'] = ['dafo-vida.css', 'text/css; charset=utf-8'];
 types['/arbol.css'] = ['arbol.css', 'text/css; charset=utf-8'];
-for (const file of ['explorador', 'rueda-vida', 'vida-panel', 'dafo-vida', 'arbol', 'arbol-model', 'arbol-ilustracion', 'arbol-pdf', 'arbol-coach', 'sesion-ejecutiva', 'comunicacion-ejecutiva']) {
+for (const file of ['explorador', 'rueda-vida', 'vida-panel', 'dafo-vida', 'arbol', 'arbol-model', 'arbol-ilustracion', 'arbol-pdf', 'arbol-coach', 'sesion-ejecutiva', 'comunicacion-ejecutiva', 'sesion-individual']) {
   types['/' + file + '.js'] = [file + '.js', 'text/javascript; charset=utf-8'];
 }
 const toolRoutes = ['/coaching-de-vida', '/coaching-de-vida/', '/coaching-ejecutivo', '/coaching-ejecutivo/', '/rueda-de-la-vida', '/rueda-de-la-vida/', '/dafo-de-la-vida', '/dafo-de-la-vida/', '/test-disc', '/test-disc/', '/coaching-de-equipos', '/coaching-de-equipos/', '/rueda-de-equipos', '/rueda-de-equipos/', '/retos-del-equipo', '/retos-del-equipo/', '/diagnostico-individual', '/diagnostico-individual/'];
@@ -169,6 +169,10 @@ createServer(async (incoming, outgoing) => {
         pepper: process.env.COACH_PASSWORD_PEPPER,
         secureCookies: false,
       });
+    } else if (/^\/perfil-ejecutivo\/?$/.test(path)) {
+      const destination = new URL('/comunicacion-ejecutiva', url);
+      if (url.searchParams.has('codigo')) destination.searchParams.set('codigo', url.searchParams.get('codigo'));
+      response = new Response(null, { status: 302, headers: { Location: destination.pathname + destination.search } });
     } else if (types[path] || toolRoutes.includes(path)) {
       const [file, type] = legacyHome || toolRoutes.includes(path) ? types['/herramientas'] : types[path];
       const body = file.endsWith('.html') ? await readSiteHtml(file) : await readFile(new URL('./public/' + file, import.meta.url));

@@ -138,12 +138,12 @@ function saveDraft() {
 }
 
 function selectedStep() {
+  if (!sessionId) return 'inicio';
   const step = location.hash.slice(1);
   if (session.expectedCount && (participant.sent || session.strengthProfile)) return 'sala';
   if (!flow.includes(step)) return 'inicio';
   if (step === 'registro') return session.groupSent && participant.sent ? 'resultado' : step;
   const teamStep = ['sala', 'desarrollo', 'analisis', 'retos'].includes(step);
-  if (teamStep && !sessionId) return 'inicio';
   if (!participant.name.trim()) return 'registro';
   if (session.expectedCount) return 'fortalezas';
   if (step === 'fortalezas' || participant.strengths.length !== strengthCount) return 'fortalezas';
@@ -165,9 +165,7 @@ function stepLink(step, label, primary = false) {
 
 function landing() {
   const intro = '<section class="panel session-intro"><h2 tabindex="-1">' + (sessionId ? html(session.name) : 'Explora cómo está tu equipo') +
-    '</h2><p>Usa la rueda para conversar sobre cómo trabaja tu equipo, qué hace bien y qué puede mejorar.</p>' +
-    (!sessionId && participant.saved ? '<div class="actions">' + stepLink('resultado', 'Ver mi resultado') + '</div>' :
-      !sessionId && participant.name ? '<div class="actions">' + stepLink('rueda', 'Continuar borrador') + '</div>' : '') + '</section>';
+    '</h2><p>Usa la rueda para conversar sobre cómo trabaja tu equipo, qué hace bien y qué puede mejorar.</p></section>';
   const instructions = '<aside class="panel session-instructions"><h3>Cómo funciona</h3><ol>' +
     '<li><strong>Prepárate.</strong> Escribe tu nombre y elige tus cinco fortalezas.</li>' +
     (session.expectedCount ? '<li><strong>Acuerden los factores.</strong> Una persona guarda los dos factores elegidos por el equipo. Aparecerán para todos.</li>' +
@@ -185,7 +183,7 @@ function landing() {
   }
   return '<div class="layout">' + intro + instructions + '</div>' +
     '<section class="panel wheel-join" id="codigo"><h2>Entrar a una sesión de equipo</h2>' +
-    '<p>Si tu coach te dio un código, ingrésalo aquí antes de comenzar para guardar tus respuestas en la sesión correcta.</p>' + joinForm() + '</section>';
+    '<p>Para empezar, ingresa el código que te compartió tu coach o abre su enlace de invitación.</p>' + joinForm() + '</section>';
 }
 
 function registration() {
@@ -1786,8 +1784,8 @@ const coachCategories = {
     ['Diagnóstico individual', '/coach?herramienta=diagnostico', 'diagnostico'],
   ] },
   ejecutivo: { title: 'Coaching Ejecutivo', tools: [
-    ['Comunicación y regulación emocional', '/comunicacion-ejecutiva?origen=coach', 'comunicacion-ejecutiva'],
-    ['Conversaciones de liderazgo', '/sesion-ejecutiva?origen=coach', 'sesion-ejecutiva'],
+    ['Comunicación y regulación emocional', '/coach?herramienta=comunicacion-ejecutiva', 'comunicacion-ejecutiva'],
+    ['Conversaciones de liderazgo', '/coach?herramienta=sesion-ejecutiva', 'sesion-ejecutiva'],
   ] },
 };
 
@@ -2140,6 +2138,11 @@ async function init() {
           app.innerHTML = coachNavigation('vida', '/coach?herramienta=arbol', 'Árbol de la Vida') +
             '<div id="coach-tree"></div>';
           await setupCoachTree(app.querySelector('#coach-tree'), params.get('respuesta'));
+        } else if (['comunicacion-ejecutiva', 'sesion-ejecutiva'].includes(coachTool)) {
+          const { setupExecutiveCoach, executiveSessions } = await import('./sesion-individual.js');
+          const path = '/coach?herramienta=' + coachTool;
+          app.innerHTML = coachNavigation('ejecutivo', path, executiveSessions[coachTool].title) + '<div id="coach-executive"></div>';
+          await setupExecutiveCoach(app.querySelector('#coach-executive'), coachTool, html);
         } else if (coachTool === 'diagnostico') {
           const { setupCoachDiagnosis } = await loadDiagnosisModule();
           app.innerHTML = coachNavigation('equipos', '/coach?herramienta=diagnostico', 'Diagnóstico individual') +
@@ -2291,7 +2294,7 @@ if (lifeDafoRoute) {
 } else if (!catalogRoute) {
   document.querySelector('#catalog').hidden = true;
   document.querySelector('#workspace').hidden = false;
-  if (sessionId) document.querySelector('#begin-evaluation').hidden = true;
+  document.querySelector('#begin-evaluation').hidden = true;
   document.title = coachRoute ? 'Panel del coach · Herramientas de Coaching' : 'Rueda de Equipos · Herramientas de Coaching';
   if (coachRoute) {
     document.querySelector('#tool-category').hidden = true;

@@ -109,9 +109,10 @@ function roomReceipt(row) {
 export async function api(request, db, settings = {}) {
   const denyCoach = () => failure('Inicia sesión con tu usuario y contraseña.', 401);
   const url = new URL(request.url);
-  const path = url.pathname === '/api/individual-send' && request.method === 'PUT'
-    ? '/api/sessions/' + individualIntake + '/participant' :
-    url.pathname === '/api/individual-status' && request.method === 'GET' ? '/api/sessions/' + individualIntake : url.pathname;
+  if (url.pathname === '/api/individual-send' && request.method === 'PUT') {
+    return failure('Usa el código o enlace de una sesión habilitada por tu coach.', 403);
+  }
+  const path = url.pathname === '/api/individual-status' && request.method === 'GET' ? '/api/sessions/' + individualIntake : url.pathname;
   const method = request.method;
   const lifeTool = Object.values(lifeTools).find(tool =>
     ['', '-access', '-progress', '-submit'].some(suffix => path === tool.path + suffix));
@@ -179,6 +180,14 @@ export async function api(request, db, settings = {}) {
       return failure('Solicitud del coach no válida.', 403);
     }
     const owner = coachRequest && await hasCoachSession(request, db, settings);
+    if (path === '/api/adn-access' && method === 'POST') {
+      if (origin && origin !== url.origin) return failure('Solicitud no válida.', 403);
+      const { code: raw } = await body() ?? {};
+      const code = typeof raw === 'string' ? raw.replace(/[-\s]/g, '').toLowerCase() : '';
+      if (!keyPattern.test(code)) return failure('Ingresa el código de ADN que te compartió tu coach.');
+      const game = await db.first('SELECT id FROM adn_games WHERE team_key = ?', code);
+      return game ? reply({ id: game.id }) : failure('No encontramos una actividad con ese código.', 404);
+    }
     if (path === '/api/adn' || path.startsWith('/api/adn/')) {
       const coach = request.headers.get('X-Coach-Mode') === '1';
       if (coach && !owner) return denyCoach();
@@ -809,6 +818,7 @@ export async function api(request, db, settings = {}) {
     }
 
     if (method === 'PUT' && section === 'participant') {
+      if (id === individualIntake) return failure('Usa una invitación nueva de tu coach.', 403);
       if (receipt) {
         const existing = unified && keyPattern.test(participantKey) && await db.first(
           'SELECT response FROM participants WHERE session_id = ? AND participant_key = ?', id, participantKey);
@@ -972,7 +982,59 @@ function lifeDafoPayload(input) {
   };
 }
 
+const executivePlanFields = {
+  competence: 60, date: 10, baseline: 400, behavior: 400, evidence: 400, owner: 100,
+  startLevel: 1, goalLevel: 1, followLevel: 1, keepDoing: 400, improve: 400,
+};
+const executiveLeadershipFields = {
+  sessionDate: 10, situation: 450, behavior: 450, response: 450, goal: 450, rehearsal: 450,
+  adjustment: 450, practice: 450, baseline: 160, target: 160, evidence: 450,
+  checkIn: 10, reviewDate: 10, outcome: 450,
+};
+
+function sessionFields(input, limits, dates) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
+  const entries = [];
+  for (const [name, limit] of Object.entries(limits)) {
+    const value = input[name] ?? '';
+    if (typeof value !== 'string' || value.length > limit) return null;
+    if (value && dates.includes(name)) {
+      const time = new Date(value + 'T12:00:00Z');
+      if (!Number.isFinite(time.getTime()) || time.toISOString().slice(0, 10) !== value) return null;
+    }
+    entries.push([name, value.trim()]);
+  }
+  return Object.fromEntries(entries);
+}
+
+function executiveCommunicationPayload(input) {
+  if (!input || !listOf(input.disc, 15, row => listOf(row, 4, value => value === null ||
+      Number.isInteger(value) && value >= 1 && value <= 4) && unique(row.filter(value => value !== null))) ||
+      !listOf(input.erq, 10, value => value === null || Number.isInteger(value) && value >= 1 && value <= 7) ||
+      typeof input.published !== 'boolean' || !Number.isInteger(input.discIndex) || input.discIndex < 0 ||
+      input.discIndex >= 15 || !Number.isInteger(input.erqIndex) || input.erqIndex < 0 || input.erqIndex >= 10) return null;
+  const plan = sessionFields(input.plan, executivePlanFields, ['date']);
+  if (!plan || ['startLevel', 'goalLevel', 'followLevel'].some(name => plan[name] && !/^[1-4]$/.test(plan[name]))) return null;
+  return { disc: input.disc, erq: input.erq, published: input.published, discIndex: input.discIndex,
+    erqIndex: input.erqIndex, plan };
+}
+
 const lifeTools = {
+  communication: {
+    path: '/api/executive-communication', table: 'executive_communication_sessions',
+    stages: ['disc', 'erq', 'results', 'plan', 'closing'], clean: executiveCommunicationPayload, shareDraft: true,
+    complete: payload => payload.disc.every(row => row.every(Boolean)) && payload.erq.every(Boolean),
+    invalid: 'Revisa las respuestas y el plan antes de guardar.',
+    incomplete: 'Escribe tu nombre y responde todos los bloques de Comunicación y Regulación emocional.',
+  },
+  leadership: {
+    path: '/api/executive-leadership', table: 'executive_leadership_sessions',
+    stages: ['conversation', 'rehearsal', 'plan', 'closing'], shareDraft: true,
+    clean: input => sessionFields(input, executiveLeadershipFields, ['sessionDate', 'checkIn', 'reviewDate']),
+    complete: payload => Boolean(payload.situation),
+    invalid: 'Revisa los datos de la conversación antes de guardar.',
+    incomplete: 'Escribe tu nombre y describe la conversación antes de enviar.',
+  },
   tree: {
     path: '/api/life-tree', table: 'life_tree_sessions', stages: [...treeOrder, 'closing'], clean: treePayload, shareDraft: true,
     complete: payload => Object.values(payload.notes).some(list => list.length) || payload.strength || payload.insight || payload.step,

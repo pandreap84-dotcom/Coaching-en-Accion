@@ -9,7 +9,7 @@
 .life-dafo .dafo-heading { display:flex; justify-content:space-between; align-items:center; gap:14px; margin-bottom:16px; flex-wrap:wrap; }
 .life-dafo .dafo-heading h2 { margin:0; }
 .life-dafo .dafo-heading p { margin:5px 0 0; }
-.life-dafo .dafo-topic { padding:9px 12px; background:#f3e9ed; border:1px solid #e7d5e0; border-radius:9px; overflow-wrap:anywhere; }
+.life-dafo .dafo-topic { padding:9px 12px; background:var(--coaching-mint); border:1px solid var(--coaching-line); border-radius:9px; overflow-wrap:anywhere; }
 .life-dafo [data-tone=F] { --tone:#226451; --wash:#e4f2e8; --edge:#b6d9ca; }
 .life-dafo [data-tone=O] { --tone:#3f548c; --wash:#ebeffd; --edge:#c5d1ee; }
 .life-dafo [data-tone=D] { --tone:#884423; --wash:#faecdf; --edge:#edd1be; }
@@ -33,7 +33,7 @@
   border-radius:7px;
   background:var(--tone);
   color:white;
-  font:750 .94rem system-ui;
+  font:750 .94rem var(--coaching-font);
 }
 .life-dafo .dafo-note-form { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:7px; align-items:center; }
 .life-dafo .dafo-note-form input { min-width:0; }
@@ -41,7 +41,7 @@
 .life-dafo .dafo-notes { margin:0 0 9px; padding:0; list-style:none; display:grid; gap:7px; }
 .life-dafo .dafo-notes:empty { display:none; }
 .life-dafo .dafo-note,.life-dafo .dafo-pick {
-  background:#fffefa;
+  background:var(--coaching-surface);
   border:1px solid var(--edge);
   border-left:3px solid var(--tone);
   border-radius:8px;
@@ -58,19 +58,19 @@
 .life-dafo .dafo-pick { text-align:left; color:var(--ink); width:100%; cursor:pointer; }
 .life-dafo .dafo-pick strong { display:block; font-size:.88rem; margin-bottom:3px; }
 .life-dafo .dafo-pick[aria-pressed=true] { background:var(--wash); box-shadow:inset 0 0 0 1px var(--tone); }
-.life-dafo .dafo-question { background:#f6edf3; }
+.life-dafo .dafo-question { background:var(--coaching-sand); }
 .life-dafo .dafo-summary { display:grid; gap:11px; margin:12px 0 0; }
 .life-dafo .dafo-summary dt { font-size:.9rem; font-weight:700; color:var(--muted); }
 .life-dafo .dafo-summary dd { margin:2px 0 0; overflow-wrap:anywhere; white-space:pre-wrap; }
 .life-dafo .dafo-editor {
   width:min(470px,calc(100% - 30px));
-  border:1px solid #dfcbd9;
-  border-radius:16px;
+  border:1px solid var(--coaching-line);
+  border-radius:var(--coaching-card-radius);
   padding:22px;
-  background:#fffefa;
+  background:var(--coaching-surface);
   color:var(--ink);
 }
-.life-dafo .dafo-editor::backdrop { background:#27182980; }
+.life-dafo .dafo-editor::backdrop { background:var(--coaching-overlay); }
 .life-dafo .dafo-status:empty { display:none; }
 .life-dafo .dafo-status { margin-top:12px; }
 .life-dafo .dafo-result-topic { overflow-wrap:anywhere; }
