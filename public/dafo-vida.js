@@ -435,6 +435,10 @@ export function setupLifeDafo(root, { html, practice = false }) {
   });
 
   render(false);
+  const inviteForm = root.querySelector('[data-dafo-access]');
+  if (!practice && inviteForm?.elements.code.value) {
+    inviteForm.requestSubmit(inviteForm.querySelector('button[type="submit"]'));
+  }
 }
 
 export function setupCoachLifeDafo(root, { html }) {

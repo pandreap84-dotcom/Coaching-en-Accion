@@ -244,7 +244,11 @@ export function setupLifeWheel(root, { practice = false, html, chart, chartPanel
       else render(false);
     }, 'rating');
   }
-  else showAccess();
+  else {
+    showAccess();
+    const form = root.querySelector('[data-life-access]');
+    if (form.elements.code.value) form.requestSubmit(form.querySelector('button[type="submit"]'));
+  }
 }
 
 export function setupCoachLifeWheel(root, { html, chart, chartPanel }) {

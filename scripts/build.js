@@ -1,9 +1,11 @@
 import { cp, mkdir, readFile, writeFile } from 'node:fs/promises';
-import { readSiteHtml } from '../site-html.js';
-const assets = {};
+import { catalogPaths, readSiteHtml, searchFiles } from '../site-html.js';
+const assets = { ...searchFiles };
 for (const [path, file, type] of [
   ['/', 'portada.html', 'text/html; charset=utf-8'],
   ['/herramientas', 'index.html', 'text/html; charset=utf-8'],
+  ['/acceso-a-sesiones', 'acceso-a-sesiones.html', 'text/html; charset=utf-8'],
+  ['/acceso-a-sesiones.js', 'acceso-a-sesiones.js', 'text/javascript; charset=utf-8'],
   ['/arbol-de-la-vida', 'arbol.html', 'text/html; charset=utf-8'],
   ['/comunicacion-ejecutiva', 'comunicacion-ejecutiva.html', 'text/html; charset=utf-8'],
   ['/comunicacion-ejecutiva.css', 'comunicacion-ejecutiva.css', 'text/css; charset=utf-8'],
@@ -38,6 +40,9 @@ for (const [path, file, type] of [
   const binary = type.startsWith('image/');
   const body = file.endsWith('.html') ? await readSiteHtml(file) : await readFile('public/' + file, binary ? 'base64' : 'utf8');
   assets[path] = { body, type, binary };
+}
+for (const path of catalogPaths) {
+  assets[path] = { body: await readSiteHtml('catalogo-modalidad.html', path), type: 'text/html; charset=utf-8' };
 }
 await mkdir('dist/server', { recursive: true });
 await mkdir('dist/.openai', { recursive: true });
@@ -80,10 +85,12 @@ export default {
       if (url.searchParams.has('codigo')) destination.searchParams.set('codigo', url.searchParams.get('codigo'));
       return new Response(null, { status: 302, headers: { Location: destination.pathname + destination.search, 'Referrer-Policy': 'no-referrer' } });
     }
-    const pageRoutes = ['/coaching-de-vida', '/coaching-de-vida/', '/coaching-ejecutivo', '/coaching-ejecutivo/', '/rueda-de-la-vida', '/rueda-de-la-vida/', '/dafo-de-la-vida', '/dafo-de-la-vida/', '/test-disc', '/test-disc/', '/coach', '/coaching-de-equipos', '/coaching-de-equipos/', '/rueda-de-equipos', '/rueda-de-equipos/', '/retos-del-equipo', '/retos-del-equipo/', '/diagnostico-individual', '/diagnostico-individual/'];
-    const assetPath = ['/herramientas/', '/arbol-de-la-vida/', '/sesion-ejecutiva/', '/comunicacion-ejecutiva/'].includes(path) ? path.slice(0, -1) : path;
+    const pageRoutes = ['/rueda-de-la-vida', '/rueda-de-la-vida/', '/dafo-de-la-vida', '/dafo-de-la-vida/', '/test-disc', '/test-disc/', '/coach', '/rueda-de-equipos', '/rueda-de-equipos/', '/retos-del-equipo', '/retos-del-equipo/', '/diagnostico-individual', '/diagnostico-individual/'];
+    const slashRoutes = ['/herramientas/', '/acceso-a-sesiones/', '/arbol-de-la-vida/', '/sesion-ejecutiva/', '/comunicacion-ejecutiva/', ...${JSON.stringify(catalogPaths.map(path => path + '/'))}];
+    const assetPath = slashRoutes.includes(path) ? path.slice(0, -1) : path;
+    const teamsActivity = assetPath === '/coaching-de-equipos' && url.searchParams.has('adn') && !url.searchParams.get('sesion');
     const legacyHome = path === '/' && (url.searchParams.get('sesion') || url.searchParams.has('adn'));
-    const asset = assets[legacyHome || pageRoutes.includes(path) ? '/herramientas' : assetPath];
+    const asset = assets[legacyHome || teamsActivity || pageRoutes.includes(path) ? '/herramientas' : assetPath];
     if (!asset) return new Response('Página no encontrada.', { status: 404 });
     const body = asset.binary ? Uint8Array.from(atob(asset.body), character => character.charCodeAt(0)) : asset.body;
     return new Response(body, {

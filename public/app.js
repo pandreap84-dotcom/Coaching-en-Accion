@@ -37,8 +37,6 @@ const lifeDafoRoute = [lifeDafoPath, lifeDafoPath + '/'].includes(location.pathn
 const lifeWheelPath = '/rueda-de-la-vida';
 const coachLifeWheelPath = '/coach?herramienta=rueda-vida';
 const lifeWheelRoute = [lifeWheelPath, lifeWheelPath + '/'].includes(location.pathname);
-const lifeRoute = ['/coaching-de-vida', '/coaching-de-vida/'].includes(location.pathname);
-const executiveRoute = ['/coaching-ejecutivo', '/coaching-ejecutivo/'].includes(location.pathname);
 const discRoute = ['/test-disc', '/test-disc/'].includes(location.pathname);
 const coachTool = params.get('herramienta');
 const requestedPractice = coachRoute && !sessionId ? params.get('explorar') : null;
@@ -375,7 +373,7 @@ function access() {
   const archived = session.archivedAt;
   return '<div class="layout"><div><section class="panel"><h2>' + html(session.name) + '</h2>' +
     (archived ? '<p class="callout">Sesión archivada. Puedes consultar sus respuestas y resultados.</p>' :
-      '<h3>Código del equipo</h3><p>Compártelo con los participantes. Dentro de <strong>Rueda de Equipos</strong>, deben escribirlo en <strong>Código de la sesión</strong> y pulsar <strong>Entrar con código</strong>.</p>' +
+      '<h3>Código del equipo</h3><p>Compártelo con los participantes. Pueden escribirlo en <a href="/acceso-a-sesiones">Acceso a sesiones</a> o abrir el enlace que les compartas.</p>' +
       '<div class="invite-code-block"><output id="invite-code">' + invitationCode() + '</output>' + button('copy-code', 'Copiar código', true) + '</div>' +
       field('Enlace directo para participantes', 'id="invite" readonly', link) +
       '<div class="actions">' + button('copy-invite', 'Copiar enlace') + '</div>' +
@@ -666,7 +664,8 @@ function sharedRoom() {
     }
     if (!room.factorsReady) return title + factorSetup(archived) + live;
     const rating = !isCoach && !room.ownReady && !archived ?
-      (scoreReview === 'shared-rating' ? reviewScores('shared-rating', roomBallot.scores, 'Revisa tu calificación del equipo', 'Confirmar y enviar') :
+      (scoreReview === 'shared-rating' ? reviewScores('shared-rating', roomBallot.scores, 'Revisa tu calificación del equipo',
+        practiceWheel ? 'Ver rueda grupal' : 'Confirmar y enviar') :
         '<p>Califica cómo ves a tu equipo hoy, del 1 (muy insatisfecho) al 10 (totalmente satisfecho).</p>' +
         '<form id="shared-rating">' + scoreTable(roomBallot.scores, true, room.factors, true) +
         '<div class="actions">' + button('save-room-draft', 'Guardar borrador') +
@@ -689,8 +688,10 @@ function sharedRoom() {
       '</section><div id="shared-self-wheel">' + wheelPanel('Mi rueda de autoevaluación') + '</div></div>';
   }
   if (!isCoach && room.selfScores) return title + number + guidedDialogue();
-  return title + '<div class="layout"><section class="panel">' + steps + '<h3>Promedio de la calificación del equipo</h3>' +
-    number + scoreTable(room.summary, false, room.factors, isCoach) + '<div class="actions">' +
+  const resultHeading = practiceWheel ? 'Resultado grupal de práctica' : 'Promedio de la calificación del equipo';
+  const practiceNote = practiceWheel ? '<p>' + html(room.practiceSummaryNote) + '</p>' : '';
+  return title + '<div class="layout"><section class="panel">' + steps + '<h3>' + resultHeading + '</h3>' +
+    practiceNote + number + scoreTable(room.summary, false, room.factors, isCoach) + '<div class="actions">' +
     (!isCoach && !archived && !room.receipt.finishedAt ? button('shared-autoevaluacion', 'Continuar a mi autoevaluación', true) : '') +
     (isCoach ? button('shared-dialogo', 'Ir al diálogo del equipo', true) : '') +
     (room.receipt.dialogueAt ? button('shared-analisis', 'Ver fortalezas y plan') +
@@ -1025,6 +1026,7 @@ const wheelExplorerStages = [
   ['autoevaluacion', 'Autoevaluación'], ['dialogo', 'Diálogo'], ['analisis', 'Fortalezas y acuerdos'],
   ['cierre', 'Resultado grupal'],
 ];
+const exampleWheelRatings = [7, 8, 6, 7, 6, 8, 5, 9];
 let wheelStage = 'registro';
 let wheelExplorer;
 let wheelExplorerContent;
@@ -1034,6 +1036,13 @@ function renderWheelExplorer() {
   if (view === 'sala') {
     sharedStage = wheelStage === 'cierre' ? 'analisis' : wheelStage;
     room.factorsReady = wheelStage !== 'factores';
+    const ratings = roomBallot.scores.map(({ current }) =>
+      Number.isInteger(current) && current >= 1 && current <= 10 ? current : null);
+    room.summary = ratings.map((current, index) => ({ current: current ?? exampleWheelRatings[index], goal: 10 }));
+    const entered = ratings.filter(current => current !== null).length;
+    room.practiceSummaryNote = !entered ? 'Esta rueda muestra puntajes de ejemplo.' :
+      entered === ratings.length ? 'Esta rueda muestra las calificaciones que ingresaste en el Explorador.' :
+        'Esta rueda muestra tus calificaciones. Los factores sin un puntaje válido muestran valores de ejemplo.';
     room.receipt = ['factores', 'calificacion'].includes(wheelStage) ? null :
       { dialogueAt: sharedStage === 'analisis', finishedAt: wheelStage === 'cierre',
         selections: teamDraft.selections, plan: planDraft };
@@ -2235,20 +2244,14 @@ if (lifeDafoRoute) {
   })).catch(() => {
     tool.querySelector('[data-life-wheel]').textContent = 'No se pudo abrir la rueda. Recarga la página para intentarlo de nuevo.';
   });
-} else if (executiveRoute) {
+} else if (discRoute) {
   document.querySelector('#catalog').hidden = true;
-  document.querySelector('#executive-tools').hidden = false;
-  document.title = 'Coaching ejecutivo · Herramientas de Coaching';
-} else if (lifeRoute || discRoute) {
-  document.querySelector('#catalog').hidden = true;
-  const tool = document.querySelector(discRoute ? '#disc-tool' : '#life-tools');
+  const tool = document.querySelector('#disc-tool');
   tool.hidden = false;
-  document.title = (discRoute ? 'Test DISC' : 'Coaching de vida') + ' · Herramientas de Coaching';
-  if (discRoute) {
-    loadDiscModule().then(({ setupDisc }) => setupDisc(tool)).catch(() => {
-      tool.querySelector('#disc-access').textContent = 'No se pudo abrir el cuestionario. Recarga la página para intentarlo de nuevo.';
-    });
-  }
+  document.title = 'Test DISC · Herramientas de Coaching';
+  loadDiscModule().then(({ setupDisc }) => setupDisc(tool)).catch(() => {
+    tool.querySelector('#disc-access').textContent = 'No se pudo abrir el cuestionario. Recarga la página para intentarlo de nuevo.';
+  });
 } else if (params.has('adn') && !sessionId && (teamsRoute || coachRoute || catalogRoute)) {
   document.querySelector('#catalog').hidden = true;
   document.querySelector('#workspace').hidden = false;
@@ -2262,10 +2265,6 @@ if (lifeDafoRoute) {
     app.textContent = 'No se pudo abrir ADN del equipo. Recarga la página para intentarlo de nuevo.';
     app.setAttribute('aria-busy', 'false');
   });
-} else if (teamsRoute) {
-  document.querySelector('#catalog').hidden = true;
-  document.querySelector('#teams-tools').hidden = false;
-  document.title = 'Coaching de equipos · Herramientas de Coaching';
 } else if (retosRoute) {
   document.querySelector('#catalog').hidden = true;
   document.querySelector('#workspace').hidden = false;

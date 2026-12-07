@@ -57,6 +57,17 @@ const closedSession = () => failure('Esta sesión se cerró. Pide a tu coach el 
 const savedIfOpen = result => Number(result.meta?.changes ?? result.changes) ? reply({ saved: true }) : closedSession();
 
 const individualIntake = '00000000000000000000000000000000';
+
+const teamInvitations = (db, code) => db.all(
+  'SELECT id FROM sessions WHERE coach_owned = 1 AND archived_at IS NULL AND id <> ? AND id >= ? AND id < ? LIMIT 2',
+  individualIntake, code, code + 'g');
+const challengeInvitation = (db, code) => db.first(`SELECT c.session_id AS id FROM team_challenges c
+  JOIN sessions s ON s.id = c.session_id AND s.coach_owned = 1
+  WHERE c.access_code = ? AND s.archived_at IS NULL AND s.group_deleted_at IS NULL`, code);
+const discInvitation = (db, code) => db.first(`SELECT s.id AS submitted, i.result_deleted_at AS deletedAt FROM disc_invitations i
+  LEFT JOIN disc_submissions s ON s.id = i.id WHERE i.code = ?`, code);
+const diagnosisInvitation = (db, code) => db.first('SELECT id, name FROM diagnosis_sessions WHERE code = ?', code);
+const adnInvitation = (db, code) => db.first('SELECT id FROM adn_games WHERE team_key = ?', code);
 const roomBallots = `SELECT json_group_array(json_array(participant_key, ballot)) AS ballots
   FROM (SELECT participant_key, ballot FROM room_entries WHERE session_id = ? AND ballot IS NOT NULL ORDER BY participant_key)`;
 const roomRoster = `SELECT json_group_array(participant_key) AS roster
@@ -123,6 +134,13 @@ export async function api(request, db, settings = {}) {
   }
 
   try {
+    if (path === '/api/session-entry') {
+      if (method !== 'POST') return failure('Operación no disponible.', 405);
+      const origin = request.headers.get('Origin');
+      if (origin && origin !== url.origin) return failure('Solicitud no válida.', 403);
+      const { code } = await body() ?? {};
+      return await resolveSessionEntry(db, code);
+    }
     if (path === '/api/coach-auth') return await coachAuth(request, db, settings, body);
     if (path === '/api/coach-practice' && method === 'GET') {
       return await hasCoachSession(request, db, settings) ? reply({ allowed: true }) : denyCoach();
@@ -141,8 +159,7 @@ export async function api(request, db, settings = {}) {
       if (!discCodePattern.test(code)) return failure('Escribe el código de 16 caracteres que te compartió tu coach.');
 
       if (path === '/api/disc-access') {
-        const invitation = await db.first(`SELECT s.id AS submitted, i.result_deleted_at AS deletedAt FROM disc_invitations i
-          LEFT JOIN disc_submissions s ON s.id = i.id WHERE i.code = ?`, code);
+        const invitation = await discInvitation(db, code);
         if (!invitation) return failure('No encontramos ese código. Revisa que esté completo.', 404);
         if (invitation.submitted || invitation.deletedAt) return failure('Esta invitación ya se usó para enviar una evaluación.', 409);
         return reply({ valid: true });
@@ -185,7 +202,7 @@ export async function api(request, db, settings = {}) {
       const { code: raw } = await body() ?? {};
       const code = typeof raw === 'string' ? raw.replace(/[-\s]/g, '').toLowerCase() : '';
       if (!keyPattern.test(code)) return failure('Ingresa el código de ADN que te compartió tu coach.');
-      const game = await db.first('SELECT id FROM adn_games WHERE team_key = ?', code);
+      const game = await adnInvitation(db, code);
       return game ? reply({ id: game.id }) : failure('No encontramos una actividad con ese código.', 404);
     }
     if (path === '/api/adn' || path.startsWith('/api/adn/')) {
@@ -260,9 +277,7 @@ export async function api(request, db, settings = {}) {
     if (path === '/api/retos-access' && method === 'GET') {
       const code = retosCode(url.searchParams.get('codigo'));
       if (!code) return failure('Ingresa el código de Retos que empieza por RET.');
-      const result = await db.first(`SELECT c.session_id AS id FROM team_challenges c
-        JOIN sessions s ON s.id = c.session_id AND s.coach_owned = 1
-        WHERE c.access_code = ? AND s.archived_at IS NULL AND s.group_deleted_at IS NULL`, code);
+      const result = await challengeInvitation(db, code);
       if (!result) return failure('Ese código de Retos no está disponible. Revisa el código con tu coach.', 404);
       return reply({ id: result.id });
     }
@@ -270,8 +285,7 @@ export async function api(request, db, settings = {}) {
     if (path === '/api/join' && method === 'GET') {
       const code = (url.searchParams.get('codigo') || '').replace(/[-\s]/g, '').toLowerCase();
       if (!/^[a-f0-9]{16}$/.test(code)) return failure('Escribe el código de 16 caracteres que compartió tu coach.');
-      const matches = await db.all('SELECT id FROM sessions WHERE coach_owned = 1 AND archived_at IS NULL AND id <> ? AND id >= ? AND id < ? LIMIT 2',
-        individualIntake, code, code + 'g');
+      const matches = await teamInvitations(db, code);
       if (matches.length !== 1) return failure('No encontramos una sesión con ese código.', 404);
       return reply({ id: matches[0].id });
     }
@@ -1021,14 +1035,14 @@ function executiveCommunicationPayload(input) {
 
 const lifeTools = {
   communication: {
-    path: '/api/executive-communication', table: 'executive_communication_sessions',
+    path: '/api/executive-communication', table: 'executive_communication_sessions', entry: '/comunicacion-ejecutiva',
     stages: ['disc', 'erq', 'results', 'plan', 'closing'], clean: executiveCommunicationPayload, shareDraft: true,
     complete: payload => payload.disc.every(row => row.every(Boolean)) && payload.erq.every(Boolean),
     invalid: 'Revisa las respuestas y el plan antes de guardar.',
     incomplete: 'Escribe tu nombre y responde todos los bloques de Comunicación y Regulación emocional.',
   },
   leadership: {
-    path: '/api/executive-leadership', table: 'executive_leadership_sessions',
+    path: '/api/executive-leadership', table: 'executive_leadership_sessions', entry: '/sesion-ejecutiva',
     stages: ['conversation', 'rehearsal', 'plan', 'closing'], shareDraft: true,
     clean: input => sessionFields(input, executiveLeadershipFields, ['sessionDate', 'checkIn', 'reviewDate']),
     complete: payload => Boolean(payload.situation),
@@ -1036,19 +1050,19 @@ const lifeTools = {
     incomplete: 'Escribe tu nombre y describe la conversación antes de enviar.',
   },
   tree: {
-    path: '/api/life-tree', table: 'life_tree_sessions', stages: [...treeOrder, 'closing'], clean: treePayload, shareDraft: true,
+    path: '/api/life-tree', table: 'life_tree_sessions', entry: '/arbol-de-la-vida', stages: [...treeOrder, 'closing'], clean: treePayload, shareDraft: true,
     complete: payload => Object.values(payload.notes).some(list => list.length) || payload.strength || payload.insight || payload.step,
     invalid: 'Revisa las respuestas del árbol antes de guardar.',
     incomplete: 'Escribe tu nombre y añade una nota, una fortaleza o una reflexión antes de finalizar.',
   },
   wheel: {
-    path: '/api/life-wheel', table: 'life_wheel_sessions', stages: ['rating', 'focus', 'closing'], clean: lifeWheelPayload,
+    path: '/api/life-wheel', table: 'life_wheel_sessions', entry: '/rueda-de-la-vida', stages: ['rating', 'focus', 'closing'], clean: lifeWheelPayload,
     complete: payload => payload.scores.every(score) && payload.focus !== null && payload.step && payload.review,
     invalid: 'Revisa las respuestas de la rueda antes de guardar.',
     incomplete: 'Completa los ocho puntajes, el área prioritaria, el primer paso y cómo lo revisarás.',
   },
   dafo: {
-    path: '/api/life-dafo', table: 'life_dafo_sessions',
+    path: '/api/life-dafo', table: 'life_dafo_sessions', entry: '/dafo-de-la-vida',
     stages: ['tema', 'matriz', 'cruce', 'acuerdo', 'closing'], clean: lifeDafoPayload,
     complete: payload => payload.topic && payload.picked.own !== null &&
       payload.picked.outside !== null && payload.plan.action,
@@ -1056,6 +1070,41 @@ const lifeTools = {
     incomplete: 'Para enviar el DAFO, escribe tu nombre y el tema, cruza dos tarjetas y define el primer paso.',
   },
 };
+
+async function resolveSessionEntry(db, rawCode) {
+  const code = discCode(rawCode);
+  const unavailable = () => failure('No encontramos una sesión activa con ese código. Revísalo o pide el enlace a tu coach.', 404);
+  const ambiguous = () => failure('El código coincide con más de una sesión. Pide a tu coach el enlace directo.', 409);
+  const challenge = retosCode(code);
+  if (challenge) {
+    return await challengeInvitation(db, challenge)
+      ? reply({ destination: '/retos-del-equipo?codigo=ret' + challenge }) : unavailable();
+  }
+  if (keyPattern.test(code)) {
+    const game = await adnInvitation(db, code);
+    return game ? reply({ destination: '/coaching-de-equipos?adn=' + game.id + '#equipo=' + code }) : unavailable();
+  }
+  if (lifeSessionCodePattern.test(code)) {
+    const tools = Object.values(lifeTools);
+    const query = tools.map(({ entry, table }) =>
+      `SELECT '${entry}' AS destination FROM ${table} WHERE code = ?`).join(' UNION ALL ');
+    const candidates = await db.all(query, ...tools.map(() => code));
+    if (candidates.length > 1) return ambiguous();
+    return candidates.length ? reply({ destination: candidates[0].destination + '?codigo=' + code }) : unavailable();
+  }
+  if (discCodePattern.test(code)) {
+    const [teams, disc, diagnosis] = await Promise.all([
+      teamInvitations(db, code), discInvitation(db, code), diagnosisInvitation(db, code),
+    ]);
+    const candidates = teams.map(({ id }) => '/rueda-de-equipos?sesion=' + id + '#sala');
+    if (disc && !disc.submitted && !disc.deletedAt) candidates.push('/test-disc#codigo=' + code);
+    if (diagnosis) candidates.push('/diagnostico-individual?codigo=' + code);
+    if (candidates.length > 1) return ambiguous();
+    if (candidates.length === 1) return reply({ destination: candidates[0] });
+    return disc ? failure('Esta invitación ya se usó. Pide un código nuevo a tu coach.', 409) : unavailable();
+  }
+  return failure('Escribe el código completo que te compartió tu coach.');
+}
 
 const lifeSessions = `SELECT id, label, participant AS name, created_at AS createdAt, updated_at AS updatedAt,
   submitted_at AS submittedAt, CASE WHEN submitted_at IS NOT NULL THEN 'closing' ELSE stage END AS stage,
@@ -1171,7 +1220,7 @@ async function diagnosis(request, db, body) {
   if (!['GET', 'POST'].includes(request.method)) return failure('Operación no disponible.', 405);
   const code = discCode(url.searchParams.get('codigo'));
   if (!discCodePattern.test(code)) return failure('Escribe el código de 16 caracteres que te compartió tu coach.');
-  const session = await db.first('SELECT id, name FROM diagnosis_sessions WHERE code = ?', code);
+  const session = await diagnosisInvitation(db, code);
   if (!session) return failure('No encontramos una sesión con ese código.', 404);
   if (request.method === 'GET') return reply({ name: session.name });
   const { participantKey, name, answers, strengths } = await body();

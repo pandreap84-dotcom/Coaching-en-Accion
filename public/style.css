@@ -72,7 +72,9 @@ canvas.dragover{outline:2px solid var(--accent);outline-offset:2px}.rating-table
 .mark::before { width:11px; height:15px; inset:1px auto auto 10px; border-radius:75% 0 75% 0; rotate:-42deg; }
 .mark::after { width:13px; height:10px; inset:auto 2px 7px auto; border-radius:90% 0 90% 0; }
 .mark span { width:13px; height:10px; inset:auto auto 7px 2px; border-radius:0 90% 0 90%; }
-.top-nav { display:flex; align-items:center; gap:clamp(12px,2.5vw,33px); }
+.top-nav { display:flex; flex-wrap:wrap; align-items:center; gap:clamp(12px,2.5vw,33px); }
+.session-entry { max-width:540px; margin:clamp(24px,6vw,68px) auto 0; }
+.session-entry #entry-status:empty { margin:0; }
 .top-nav a { font:700 clamp(1rem,1.6vw,1.24rem)/1.2 var(--font); text-decoration:none; }
 .top-nav a:hover { text-decoration:underline; text-underline-offset:4px; }
 .coach-link { border-inline-start:1px solid var(--coaching-line); padding-inline-start:clamp(12px,2.5vw,33px); }
@@ -472,3 +474,56 @@ body[data-screen="inicio"] #begin-evaluation { display:inline-block; }
 .explorer-stages .tabs { margin-bottom:8px; }
 .explorer-directions { display:flex; gap:8px; flex-wrap:wrap; }
 @media print { .explorer-stages, .coach-practice { display:none; } }
+
+.tool-catalog {
+  max-width: 960px;
+  padding-block: clamp(34px, 6vw, 68px) 0;
+}
+.tool-catalog-intro { max-width: 680px; }
+.tool-catalog-intro h1 { margin: 0 0 10px; }
+.tool-catalog-intro p {
+  max-width: 60ch;
+  margin: 0;
+  font-size: 1.08rem;
+  line-height: 1.55;
+}
+.tool-catalog-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+  margin: 24px 0;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+.tool-catalog-nav a {
+  color: var(--deep);
+  font-weight: 700;
+  text-underline-offset: .24em;
+}
+.tool-catalog-nav a[aria-current="page"] {
+  text-decoration-thickness: 2px;
+  text-decoration-color: var(--gold);
+}
+.tool-catalog-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tool-catalog-card { padding: clamp(18px, 2.5vw, 26px); }
+.tool-catalog-card h2 {
+  margin: 0 0 8px;
+  color: var(--deep);
+  font-size: clamp(1.25rem, 1.8vw, 1.55rem);
+  line-height: 1.25;
+}
+.tool-catalog-card p { margin: 0; line-height: 1.55; }
+.tool-catalog-action { margin-top: 24px; }
+.tool-catalog-action a { display: inline-block; text-decoration: none; }
+
+@media (max-width: 680px) {
+  .tool-catalog-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .tool-catalog-nav { margin-block: 18px; }
+}

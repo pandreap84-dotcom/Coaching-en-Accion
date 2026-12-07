@@ -3,7 +3,7 @@ import { readFile, mkdir } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
 import { parseArgs } from 'node:util';
 import { api } from './api.js';
-import { readSiteHtml } from './site-html.js';
+import { catalogPaths, readSiteHtml, searchFiles } from './site-html.js';
 
 const dataDir = new URL('./data/', import.meta.url);
 await mkdir(dataDir, { recursive: true });
@@ -127,6 +127,9 @@ const types = { '/': ['portada.html', 'text/html; charset=utf-8'],
   '/coach-tabs.js': ['coach-tabs.js', 'text/javascript; charset=utf-8'],
   '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/consejo.webp': ['consejo.webp', 'image/webp'], '/coach': ['index.html', 'text/html; charset=utf-8'] };
 types['/herramientas/'] = types['/herramientas'];
+types['/acceso-a-sesiones'] = ['acceso-a-sesiones.html', 'text/html; charset=utf-8'];
+types['/acceso-a-sesiones/'] = types['/acceso-a-sesiones'];
+types['/acceso-a-sesiones.js'] = ['acceso-a-sesiones.js', 'text/javascript; charset=utf-8'];
 types['/coaching-theme.css'] = ['coaching-theme.css', 'text/css; charset=utf-8'];
 types['/portada-floral.webp'] = ['portada-floral.webp', 'image/webp'];
 types['/disc-model.js'] = ['disc-model.js', 'text/javascript; charset=utf-8'];
@@ -150,7 +153,7 @@ types['/arbol.css'] = ['arbol.css', 'text/css; charset=utf-8'];
 for (const file of ['explorador', 'rueda-vida', 'vida-panel', 'dafo-vida', 'arbol', 'arbol-model', 'arbol-ilustracion', 'arbol-pdf', 'arbol-coach', 'sesion-ejecutiva', 'comunicacion-ejecutiva', 'sesion-individual']) {
   types['/' + file + '.js'] = [file + '.js', 'text/javascript; charset=utf-8'];
 }
-const toolRoutes = ['/coaching-de-vida', '/coaching-de-vida/', '/coaching-ejecutivo', '/coaching-ejecutivo/', '/rueda-de-la-vida', '/rueda-de-la-vida/', '/dafo-de-la-vida', '/dafo-de-la-vida/', '/test-disc', '/test-disc/', '/coaching-de-equipos', '/coaching-de-equipos/', '/rueda-de-equipos', '/rueda-de-equipos/', '/retos-del-equipo', '/retos-del-equipo/', '/diagnostico-individual', '/diagnostico-individual/'];
+const toolRoutes = ['/rueda-de-la-vida', '/rueda-de-la-vida/', '/dafo-de-la-vida', '/dafo-de-la-vida/', '/test-disc', '/test-disc/', '/rueda-de-equipos', '/rueda-de-equipos/', '/retos-del-equipo', '/retos-del-equipo/', '/diagnostico-individual', '/diagnostico-individual/'];
 const { values: flags } = parseArgs({ options: { host: { type: 'string' }, port: { type: 'string' }, strictPort: { type: 'boolean' } } });
 const port = Number(flags.port || process.env.PORT || 3000);
 createServer(async (incoming, outgoing) => {
@@ -162,6 +165,8 @@ createServer(async (incoming, outgoing) => {
     const url = new URL(request.url);
     const path = url.pathname;
     const legacyHome = path === '/' && (url.searchParams.get('sesion') || url.searchParams.has('adn'));
+    const catalogPath = path.endsWith('/') ? path.slice(0, -1) : path;
+    const teamsActivity = catalogPath === '/coaching-de-equipos' && url.searchParams.has('adn') && !url.searchParams.get('sesion');
     let response;
     if (path.startsWith('/api/')) {
       response = await api(request, db, {
@@ -173,8 +178,14 @@ createServer(async (incoming, outgoing) => {
       const destination = new URL('/comunicacion-ejecutiva', url);
       if (url.searchParams.has('codigo')) destination.searchParams.set('codigo', url.searchParams.get('codigo'));
       response = new Response(null, { status: 302, headers: { Location: destination.pathname + destination.search } });
-    } else if (types[path] || toolRoutes.includes(path)) {
-      const [file, type] = legacyHome || toolRoutes.includes(path) ? types['/herramientas'] : types[path];
+    } else if (searchFiles[path]) {
+      const { body, type } = searchFiles[path];
+      response = new Response(body, { headers: { 'Content-Type': type } });
+    } else if (catalogPaths.includes(catalogPath) && !teamsActivity) {
+      const body = await readSiteHtml('catalogo-modalidad.html', catalogPath);
+      response = new Response(body, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+    } else if (types[path] || teamsActivity || toolRoutes.includes(path)) {
+      const [file, type] = legacyHome || teamsActivity || toolRoutes.includes(path) ? types['/herramientas'] : types[path];
       const body = file.endsWith('.html') ? await readSiteHtml(file) : await readFile(new URL('./public/' + file, import.meta.url));
       response = new Response(body, { headers: { 'Content-Type': type } });
     } else {

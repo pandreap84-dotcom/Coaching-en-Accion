@@ -157,26 +157,6 @@ const regulation = [
         'Si la otra persona necesita saber qué te preocupa, retoma el tema y formula una petición concreta.'],
     ]},
 ];
-const references = [
-  {
-    title:'Adaptación laboral', values:[81,75,12,12],
-    scope:'Cómo la persona ajusta su manera de actuar a las expectativas y demandas del trabajo.',
-    meaning:'Águila 81 y Loro 75 destacan. En este caso, la persona parece responder a las demandas del trabajo tomando la iniciativa y animando a otros a participar. Paloma y Búho empatan en 12. Las conductas de escucha pausada y revisión de detalles quedan menos destacadas en esta vista.',
-    question:'¿Qué te ayuda a avanzar con rapidez sin dejar por fuera una opinión o un dato importante?',
-  },
-  {
-    title:'Conducta bajo presión', values:[87,87,26,40],
-    scope:'Cómo tiende a responder la persona ante el estrés, la urgencia o un desacuerdo.',
-    meaning:'Águila y Loro empatan en 87. Bajo presión, en este caso se hacen más visibles la iniciativa y el esfuerzo por movilizar a otros. Búho sube de 12 a 40 y Paloma de 12 a 26 respecto a la adaptación laboral. La revisión de datos y la escucha ganan peso en esta vista.',
-    question:'Con poco tiempo para decidir, ¿qué pregunta puedes hacer y qué dato necesitas confirmar?',
-  },
-  {
-    title:'Imagen propia', values:[76,81,20,31],
-    scope:'Cómo la persona se describe a sí misma y qué formas de actuar reconoce como habituales.',
-    meaning:'Loro 81 es el puntaje más alto, seguido de Águila 76. En este caso, la persona parece reconocerse primero en conectar con otros y expresar ideas, y también en tomar la iniciativa. Búho 31 y Paloma 20 tienen menos peso en esta descripción de sí misma.',
-    question:'¿Qué ejemplo reciente muestra esa forma de comunicarte y qué observaron los demás?',
-  },
-];
 const stages = ['disc','erq','results','plan'];
 const levelLabels = ['Necesita apoyo para empezar','Lo hace con ayuda o recordatorios','Lo hace por su cuenta','Lo hace por su cuenta y con constancia'];
 const form = byId('plan-form');
@@ -463,12 +443,12 @@ byId('erq-back').addEventListener('click', () => {
 });
 byId('erq-jump').addEventListener('change', event => { state.erqIndex = Number(event.target.value); renderErq(); });
 const svgNS = 'http://www.w3.org/2000/svg';
-function chart(parent, values, min, max, {sample = false} = {}) {
+function chart(parent, values) {
   const box = add(parent, 'div', undefined, 'chart');
   const plot = add(box, 'div', undefined, 'plot');
   const xs = [12.5,37.5,62.5,87.5];
-  const y = value => (max - value) * 100 / (max - min);
-  for (const tick of sample ? [100,75,50,25,1] : [60,45,30,15]) {
+  const y = value => (60 - value) * 100 / 45;
+  for (const tick of [60,45,30,15]) {
     const line = add(plot, 'div', undefined, 'tick');
     line.style.setProperty('--y', y(tick) + '%');
     add(line, 'span', tick);
@@ -486,24 +466,19 @@ function chart(parent, values, min, max, {sample = false} = {}) {
   svg.append(line);
   plot.append(svg);
   const labels = add(box, 'div', undefined, 'chart-labels');
-  let readout;
-  if (!sample) {
-    readout = add(parent, 'div', undefined, 'readout');
-    readout.setAttribute('aria-live','polite');
-  }
+  const readout = add(parent, 'div', undefined, 'readout');
+  readout.setAttribute('aria-live','polite');
   const points = birds.map((bird, index) => {
-    const point = add(plot, readout ? 'button' : 'span', values[index], 'dot');
+    const point = add(plot, 'button', values[index], 'dot');
     point.style.setProperty('--color', bird.color);
     point.style.left = xs[index] + '%';
     point.style.top = y(values[index]) + '%';
     point.setAttribute('aria-label', bird.name + ', ' + values[index] + ' puntos');
     const axisLabel = add(labels, 'span', bird.name);
-    if (!sample) add(axisLabel, 'small', bird.label);
-    if (readout) {
-      point.type = 'button';
-      point.setAttribute('aria-pressed','false');
-      point.addEventListener('click', () => describe(index));
-    }
+    add(axisLabel, 'small', bird.label);
+    point.type = 'button';
+    point.setAttribute('aria-pressed','false');
+    point.addEventListener('click', () => describe(index));
     return point;
   });
   function describe(index) {
@@ -516,7 +491,7 @@ function chart(parent, values, min, max, {sample = false} = {}) {
     appendReading(readout,bird);
     add(readout,'p',bird.question,'stack');
   }
-  if (readout) describe(values.indexOf(Math.max(...values)));
+  describe(values.indexOf(Math.max(...values)));
 }
 function addBar(parent, label, score, ratio, color, description) {
   const band = add(parent, 'div');
@@ -624,7 +599,7 @@ function renderCommunication(root) {
   }
   add(root,'p','Cada punto muestra cuántos puntos sumaste para las opciones de esa ave. Un puntaje más bajo indica que esas opciones tuvieron menos prioridad en tus respuestas.', 'intro');
   add(root,'p','Toca un punto para leer qué conducta representa, cuándo puede ayudarte y qué podrías ajustar.','fine stack');
-  chart(root,values,15,60);
+  chart(root,values);
   const activeCode = renderCombination(root,values);
   renderCombinationExplorer(root,activeCode || 'DI');
   renderScoreBreakdown(root,values);
@@ -777,14 +752,17 @@ function createPdfWriter(doc) {
     field('Qué puedes seguir haciendo',keep);
     field('Qué puedes ajustar',adjust);
   }
-  function drawPlot(values,{min,max,x,span,top,plotHeight,ticks,labelSize}) {
-    const left = x + 10;
-    const right = x + span - 2;
-    const yAt = value => top + (max - value) / (max - min) * plotHeight;
+  function plot(values) {
+    ensure(62);
+    const top = y + 6;
+    const plotHeight = 40;
+    const left = margin + 10;
+    const right = margin + width - 2;
+    const yAt = value => top + (60 - value) / 45 * plotHeight;
     const xAt = index => left + (right - left) * (index + .5) / 4;
     style(8,muted);
-    for (const tick of ticks) {
-      doc.setDrawColor(tick === 50 ? '#ac8b9c' : '#dfd5db');
+    for (const tick of [60,45,30,15]) {
+      doc.setDrawColor('#dfd5db');
       doc.setLineWidth(.23);
       const level = yAt(tick);
       doc.line(left,level,right,level);
@@ -798,40 +776,10 @@ function createPdfWriter(doc) {
       doc.circle(xAt(i),yAt(values[i]),1.35,'F');
       style(8,bird.color,true);
       doc.text(String(values[i]),xAt(i),yAt(values[i]) - 2.5,{align:'center'});
-      style(labelSize,ink,true);
+      style(8,ink,true);
       doc.text(bird.name + ' · ' + bird.code,xAt(i),top + plotHeight + 5,{align:'center'});
     });
-  }
-  function plot(values,min,max) {
-    ensure(62);
-    drawPlot(values,{min,max,x:margin,span:width,top:y+6,plotHeight:40,ticks:[60,45,30,15],labelSize:8});
     y += 56;
-  }
-  function context(reference) {
-    const chartWidth = width * .42;
-    const textLeft = margin + chartWidth + 8;
-    const textWidth = width - chartWidth - 8;
-    const parts = [
-      [reference.scope,false,2], [reference.meaning,false,2],
-      ['Para conversar',true,.6], [reference.question,false,0],
-    ].map(([value,bold,after]) => {
-      style(10,bold ? plum : ink,bold);
-      return {lines:doc.splitTextToSize(value,textWidth),bold,after};
-    });
-    const textHeight = parts.reduce((sum,part) => sum + part.lines.length * 5 + part.after,0);
-    const blockHeight = Math.max(39,textHeight);
-    ensure(blockHeight + 13);
-    heading(reference.title);
-    drawPlot(reference.values,{
-      min:1,max:100,x:margin,span:chartWidth,top:y+4,plotHeight:28,ticks:[100,75,50,25,1],labelSize:7,
-    });
-    let lineY = y;
-    for (const {lines,bold,after} of parts) {
-      style(10,bold ? plum : ink,bold);
-      doc.text(lines,textLeft,lineY + 3.5,{lineHeightFactor:1.42});
-      lineY += lines.length * 5 + after;
-    }
-    y += blockHeight + 5;
   }
   function bar(ratio,color) {
     ensure(8);
@@ -889,7 +837,7 @@ function createPdfWriter(doc) {
       doc.text(p + ' / ' + count,margin + width,bottom + 9,{align:'right'});
     }
   }
-  return {text,title,heading,field,fieldRows,reading,plot,context,bar,table,ensure,nextPage,finish};
+  return {text,title,heading,field,fieldRows,reading,plot,bar,table,ensure,finish};
 }
 function buildReportPdf(Pdf, plan) {
   const doc = new Pdf({orientation:'portrait',unit:'mm',format:'a4',compress:true});
@@ -906,7 +854,7 @@ function buildReportPdf(Pdf, plan) {
   }[state.kind]);
   out.heading('Comunicación en el trabajo · Alza el Vuelo');
   if (communication) {
-    out.plot(communication,15,60);
+    out.plot(communication);
     const summary = combinationSummary(topPreferences(communication));
     out.heading(summary.title);
     out.text(summary.scores);
@@ -940,10 +888,6 @@ function buildReportPdf(Pdf, plan) {
   out.fieldRows(planEntries(plan));
   if (!plan.behavior.trim()) out.text('Pendiente acordar la conducta que vas a practicar.');
   out.fieldRows(competenceLevels(plan).map(([label,value]) => [label,value + '/4 · ' + levelLabels[Number(value) - 1]]));
-  out.nextPage();
-  out.title('Las tres gráficas por contexto');
-  out.text('Caso de ejemplo independiente. Cada eje va de 1 a 100, con un punto medio de 50. Los puntajes de estas tres gráficas pertenecen al ejemplo.');
-  for (const reference of references) out.context(reference);
   out.finish();
   return doc;
 }
@@ -956,21 +900,6 @@ function downloadReport() {
   } catch (error) {
     console.error(error);
     statuses.forEach(status => status.textContent = 'No se pudo generar el informe. Vuelve a intentar la descarga.');
-  }
-}
-function renderContextExamples() {
-  for (const reference of references) {
-    const card = add(byId('reference-charts'),'article',undefined,'ref-chart');
-    add(card,'h3',reference.title);
-    chart(card,reference.values,1,100,{sample:true});
-    const copy = add(card,'div',undefined,'context-copy');
-    add(copy,'p',reference.scope,'fine');
-    const notes = add(copy,'dl',undefined,'cue-list');
-    for (const [label,value] of [['Qué significan los puntajes',reference.meaning],['Para conversar',reference.question]]) {
-      const row = add(notes,'div');
-      add(row,'dt',label);
-      add(row,'dd',value);
-    }
   }
 }
 byId('sample').addEventListener('click', () => start('sample'));
@@ -1000,7 +929,6 @@ for (const select of form.querySelectorAll('.level')) {
   select.add(new Option('Seleccionar',''));
   levelLabels.forEach((label,index) => select.add(new Option((index + 1) + ' · ' + label,index + 1)));
 }
-renderContextExamples();
 configureNavigation();
 
 function readSession() {
