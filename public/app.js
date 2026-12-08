@@ -1818,11 +1818,16 @@ const coachCategories = {
 
 const practiceTools = new Map(Object.entries(coachCategories).flatMap(([category, { tools }]) =>
   tools.map(([name, path, id]) => [id, { name, path, category }])));
-const exploreLink = (id, name = '') => '<a class="button" href="/coach?explorar=' + id + '"' +
-  (name ? ' aria-label="Explorar ' + name + '"' : '') + '>Explorar herramienta</a>';
+const exploreLink = (id, name = '') => {
+  const label = { 'inscripcion-vida': 'Explorar inscripción y acuerdo', 'prediagnostico-vida': 'Explorar prediagnóstico' }[id] ||
+    'Explorar herramienta';
+  return '<a class="button" href="/coach?explorar=' + id + '"' +
+    (name ? ' aria-label="Explorar ' + name + '"' : '') + '>' + label + '</a>';
+};
 
 function practiceHeader(id) {
   const { name, path, category } = practiceTools.get(id);
+  if (Object.hasOwn(lifeIntakeTools, id)) return coachNavigation(category);
   return coachNavigation(category) + '<section class="panel coach-practice"><h2>' + name + '</h2>' +
     '<p>Modo exploración. Abre cualquier etapa sin diligenciar datos.</p>' +
     '<a href="' + path + '">Volver a la herramienta en el panel</a></section>';

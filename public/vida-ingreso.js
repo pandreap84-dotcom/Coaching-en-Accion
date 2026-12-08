@@ -10,6 +10,7 @@ const endpoint = '/api/life-intake';
 const participantPath = '/ingreso-coaching-vida';
 const coachPath = '/coach?herramienta=';
 const acercamiento = ['Inscripción inicial', 'Prediagnóstico individual', 'Acuerdo y cierre'];
+const pasosSesion = ['inscripcion', 'pre', 'cierre'];
 const demoLabel = '<p class="ingreso-demo">Explorador · Datos ficticios</p>';
 const kinds = { acuerdo: 'inscripcion-vida', pre: 'prediagnostico-vida' };
 const stages = {
@@ -44,18 +45,18 @@ const date = value => value ? ingresoFecha(value) : '—';
 const state = (record, kind) => record[kind + 'Fecha'] ? 'Finalizado' :
   record[kind + 'Avance'] ? 'En curso · ' + stages[kind][record[kind + 'Paso']] : 'Por iniciar';
 const formatCode = value => 'VIDA-' + value.slice(4).toUpperCase().match(/.{1,4}/g).join('-');
-const siguienteEtapa = (record, practice = false) => {
-  if (record.acuerdoFecha && record.preFecha) return 3;
-  const inscrito = practice ? record.inscripcionEjemploLista : ingresoInscripcionLista(record.acuerdo);
-  if (!record.acuerdoFecha && !inscrito) return 0;
-  return record.preFecha ? 2 : 1;
-};
-function progresoSesion(record, practice) {
-  const current = siguienteEtapa(record, practice);
+function avanceSesion(record) {
+  const listo = record.acuerdoFecha || (record.acuerdoAvance && ingresoInscripcionLista(record.acuerdo));
+  return [
+    listo ? 'Completa' : record.acuerdoAvance ? 'En curso' : 'Pendiente',
+    record.preFecha ? 'Finalizado' : record.preAvance ? 'En curso' : 'Pendiente',
+    record.acuerdoFecha ? 'Finalizado' : record.acuerdoAvance && record.acuerdoPaso >= 2 ? 'Borrador' : 'Por revisar al cierre',
+  ];
+}
+function progresoSesion(record) {
+  const avance = avanceSesion(record);
   return '<ol class="ingreso-recorrido" aria-label="Etapas de la sesión">' + acercamiento.map((title, index) =>
-    '<li' + (index === current ? ' aria-current="step"' : '') + '><strong>' + title + '</strong><span>' +
-    (index < current ? 'Completo' : index === current ? 'En curso' : index === 2 ? 'Al cierre, si deciden continuar' : 'Pendiente') +
-    '</span></li>').join('') + '</ol>';
+    '<li><strong>' + title + '</strong><span>' + avance[index] + '</span></li>').join('') + '</ol>';
 }
 function formularioCoach(record = null) {
   const example = record ? record.acuerdo : {};
@@ -175,12 +176,11 @@ function demoRecord() {
 }
 
 export function abrirFormularioIngreso(root, kind, options = {}) {
-  const { practice = false, coach = false, onBack, onNext, initialStep } = options;
+  const { practice = false, coach = false, onBack, initialStep } = options;
   let record = options.record || demoRecord();
   let agreement = structuredClone(record.acuerdo);
   let diagnosis = structuredClone(record.pre);
-  const initial = kind === 'acuerdo' && !coach && !record.preFecha && !record.acuerdoFecha;
-  const last = initial ? 1 : stages[kind].length - 1;
+  const last = stages[kind].length - 1;
   let step = Math.min(last, initialStep ?? (record[kind + 'Paso'] || 0));
   let accepted = false;
   let working = false;
@@ -192,7 +192,7 @@ export function abrirFormularioIngreso(root, kind, options = {}) {
     alert().classList.toggle('inline-error', error);
   }
   function formMarkup() {
-    const closing = step === last && !initial;
+    const closing = step === last;
     const stage = closing ? review(kind, agreement, diagnosis) : kind === 'acuerdo'
       ? fieldAgreement(step, agreement, coach, practice) : fieldPre(step, diagnosis);
     return '<p class="muted">Etapa ' + (step + 1) + ' de ' + (last + 1) + '</p>' +
@@ -205,8 +205,7 @@ export function abrirFormularioIngreso(root, kind, options = {}) {
           (accepted ? ' checked' : '') + '><span>' + ingresoTextoAceptacion + ' La firma queda pendiente.</span></label>' : '') + '</form>') +
       '<div class="ingreso-actions ingreso-primary-actions">' + (step > 0 ? action('anterior', 'Atrás') : '') +
       (!practice ? action('guardar', 'Guardar avance') : '') +
-      (initial && step === last ? action('pasar-pre', 'Guardar inscripción e ir al prediagnóstico', true) :
-        closing ? (coach ? '' : action('finalizar', 'Finalizar y descargar PDF', true)) : action('siguiente', 'Continuar', true)) + '</div>';
+      (closing ? (coach ? '' : action('finalizar', 'Finalizar y descargar PDF', true)) : action('siguiente', 'Continuar', true)) + '</div>';
   }
   function render(focus = false) {
     root.classList.add('ingreso-shell');
@@ -217,10 +216,9 @@ export function abrirFormularioIngreso(root, kind, options = {}) {
         '</p><div class="ingreso-actions">' +
         (practice ? action('descargar-ejemplo', 'Descargar PDF de ejemplo', true) :
           link(downloadPath(record.id, kind, coach), 'Descargar PDF', true)) +
-        (kind === 'pre' && !record.acuerdoFecha && onNext ? action('pasar-acuerdo', 'Volver al acuerdo') : '') +
         '</div>' + review(kind, agreement, diagnosis)) : formMarkup()) +
       '<p class="ingreso-status" role="status"></p>' + (onBack ? '<div class="ingreso-actions">' +
-        action('regresar', 'Volver a la sesión de acercamiento') + '</div>' : '');
+        action('regresar', complete ? 'Volver a la sesión de acercamiento' : 'Guardar y volver a la sesión de acercamiento') + '</div>' : '');
     if (focus) root.querySelector('.ingreso-subtitle')?.focus();
   }
   function collect() {
@@ -236,7 +234,7 @@ export function abrirFormularioIngreso(root, kind, options = {}) {
         agreement.agenda[Number(index)][fieldName] = value;
       } else if (key === 'aprendizaje') diagnosis.aprendizaje = value;
     }
-    if (!initial && step === last && kind === 'acuerdo' && !coach) accepted = data.has('acepta');
+    if (step === last && kind === 'acuerdo' && !coach) accepted = data.has('acepta');
   }
   async function save(nextStep, finish = false) {
     if (practice) {
@@ -280,17 +278,6 @@ export function abrirFormularioIngreso(root, kind, options = {}) {
       if (key === 'siguiente') next = Math.min(last, step + 1);
       if (key === 'anterior') next = Math.max(0, step - 1);
       if (key === 'descargar-ejemplo') { await samplePdf(); return; }
-      if (key === 'pasar-pre') {
-        if (!practice && !ingresoInscripcionLista(agreement)) {
-          notice('Completa los datos de inscripción y responde las tres preguntas sobre tus expectativas.', true);
-          return;
-        }
-        await save(2);
-        if (practice) record.inscripcionEjemploLista = true;
-        onNext(record, 'pre');
-        return;
-      }
-      if (key === 'pasar-acuerdo') { onNext(record, 'cierre'); return; }
       if (key === 'finalizar') {
         if (!practice && kind === 'acuerdo' && !accepted) { notice('Confirma la aceptación para finalizar.', true); return; }
         await save(step, true);
@@ -316,37 +303,31 @@ export function abrirFormularioIngreso(root, kind, options = {}) {
 }
 
 function mostrarSesionIngreso(root, record, { practice = false, onRestart } = {}) {
-  const current = siguienteEtapa(record, practice);
-  const recommended = [
-    ['inscripcion', 'Comenzar inscripción'], ['pre', 'Abrir prediagnóstico'], ['cierre', 'Revisar el acuerdo al cierre'],
-  ][current];
+  const [inscripcion, pre, cierre] = avanceSesion(record);
   const onBack = next => mostrarSesionIngreso(root, next, { practice, onRestart });
-  const onNext = (next, selection) => {
-    const kind = selection === 'pre' ? 'pre' : 'acuerdo';
-    const initialStep = {
-      inscripcion: Math.min(1, next.acuerdoPaso || 0),
-      cierre: Math.max(2, next.acuerdoPaso || 0),
-      'ver-acuerdo': 4,
-      pre: next.prePaso || 0,
-    }[selection];
-    abrirFormularioIngreso(root, kind, { record: next, practice, onBack, onNext, initialStep });
-  };
+
   root.classList.add('ingreso-shell');
   root.onsubmit = null;
   root.innerHTML = logo() + '<h1 class="ingreso-title" tabindex="-1">Sesión de acercamiento</h1>' +
     (practice ? demoLabel : '') + '<p>' + html(record.acuerdo.nombre) + ' · Coach responsable: ' +
-    html(record.acuerdo.coach) + '</p>' + box('<h2 class="ingreso-subtitle">Tu recorrido durante la sesión</h2>' +
-    progresoSesion(record, practice) + (current === 2 ?
-      '<p>Revisa primero el prediagnóstico con tu coach. Si deciden continuar, completen la agenda y el acuerdo al cierre.</p>' : '') +
-    '<div class="ingreso-actions ingreso-primary-actions">' + (recommended ? action(...recommended, true) : '') +
-    (current > 0 && !record.acuerdoFecha ? action('inscripcion', 'Editar datos y expectativas') : '') +
-    (record.preFecha ? action('pre', 'Consultar prediagnóstico y PDF') : '') +
-    (record.acuerdoFecha ? action('ver-acuerdo', 'Consultar inscripción, acuerdo y PDF') : '') + '</div>') +
+    html(record.acuerdo.coach) + '</p>' +
+    '<p>Empieza por los datos y las expectativas. Después, abre el prediagnóstico para conversar con tu coach. ' +
+    'Si deciden continuar, regresen al acuerdo para revisar la agenda y cerrar la sesión.</p>' +
+    box('<h2 class="ingreso-subtitle">' + ingresoTitulos.acuerdo + '</h2><p>Inscripción inicial · ' +
+      inscripcion + '<br>Acuerdo y cierre · ' + cierre + '</p><div class="ingreso-actions">' +
+      action('inscripcion', record.acuerdoFecha ? 'Ver inscripción y acuerdo' : 'Abrir inscripción y acuerdo', true) +
+      (record.acuerdoFecha ? '' : action('cierre', 'Ir a agenda y acuerdo')) + '</div>') +
+    box('<h2 class="ingreso-subtitle">' + ingresoTitulos.pre + '</h2><p>' + pre +
+      ' · Tus respuestas y el PDF se guardan en el mismo expediente.</p><div class="ingreso-actions">' +
+      action('pre', record.preFecha ? 'Ver prediagnóstico y PDF' : 'Abrir prediagnóstico', true) + '</div>') +
     (onRestart ? '<div class="ingreso-actions">' + action('reiniciar', 'Volver a la vista del coach') + '</div>' : '');
   root.onclick = event => {
     const key = event.target.closest('[data-ingreso]')?.dataset.ingreso;
     if (key === 'reiniciar') onRestart();
-    if (['inscripcion', 'pre', 'cierre', 'ver-acuerdo'].includes(key)) onNext(record, key);
+    if (!pasosSesion.includes(key)) return;
+    const kind = key === 'pre' ? 'pre' : 'acuerdo';
+    const initialStep = key === 'cierre' ? 2 : undefined;
+    abrirFormularioIngreso(root, kind, { record, practice, onBack, initialStep });
   };
   root.querySelector('h1').focus();
 }
@@ -457,7 +438,7 @@ export async function abrirCoachIngreso(root, kind, processId) {
         record.archivado ? '' : action('aprobar', 'Registrar aprobación del coach')) : '';
     root.innerHTML = logo() + '<h1 class="ingreso-title">' + ingresoTitulos[kind] + '</h1>' + household + accepted + tools +
       (!record.archivado ? invitacionIngreso(record, false) : '') +
-      box('<h2 class="ingreso-subtitle">Avance de la sesión de acercamiento</h2>' + progresoSesion(record, false) +
+      box('<h2 class="ingreso-subtitle">Avance de la sesión de acercamiento</h2>' + progresoSesion(record) +
         '<p>Inscripción y acuerdo · ' + state(record, 'acuerdo') +
         '<br>Prediagnóstico individual · ' + state(record, 'pre') + '</p>' +
         '<div class="ingreso-actions">' + update +

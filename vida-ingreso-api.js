@@ -232,18 +232,12 @@ export async function ingresoApi(request, db, settings, authorizedCoach) {
     if (!coach) next.coach = view.acuerdo.coach;
   }
   if (coach && !agreement) return ingresoError('El prediagnóstico lo responde el coachee.', 403);
-  if (!agreement && !row.agreement_at && !ingresoInscripcionLista(view.acuerdo)) {
-    return ingresoError('Completa los datos y las expectativas de la inscripción para abrir el prediagnóstico.', 409);
-  }
   const statements = [];
   const now = Date.now();
   const guards = 'id = ? AND revision = ? AND archived_at IS NULL';
   const guardArgs = [id, row.revision];
   if (action === '/finalizar') {
     if (coach) return ingresoError('La finalización corresponde al coachee.', 403);
-    if (agreement && !row.diagnosis_at) {
-      return ingresoError('Finaliza el prediagnóstico antes de confirmar el acuerdo.', 409);
-    }
     if (agreement && (!ingresoCompleteAgreement(next) || data.acepta !== true)) {
       return ingresoError('Completa los datos, revisa la agenda y confirma tu aceptación antes de finalizar.');
     }

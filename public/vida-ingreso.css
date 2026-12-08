@@ -76,10 +76,6 @@
   padding: 6px 10px;
   border-radius: 8px;
 }
-.ingreso-shell .ingreso-recorrido li[aria-current="step"] {
-  color: var(--coaching-green);
-  background: var(--coaching-mint);
-}
 .ingreso-shell .ingreso-recorrido span {
   display: block;
   color: var(--coaching-muted);
