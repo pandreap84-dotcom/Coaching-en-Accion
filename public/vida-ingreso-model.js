@@ -66,6 +66,10 @@ export const ingresoAcuerdoVacio = (name = '', email = '') => ({
   expectativas: ['', '', ''], agenda: [], numero: '',
   objetivo: '', frecuencia: '', reprogramacion: '', honorarios: '', privacidad: '',
 });
+export const ingresoInscripcionLista = acuerdo =>
+  ['fecha', 'tipo', 'modalidad', 'coach', 'nombre', 'correo', 'telefono', 'ciudad']
+    .every(key => Boolean(acuerdo[key]?.trim())) && acuerdo.expectativas.every(value => Boolean(value.trim()));
+
 export const ingresoPreVacio = () => ({ respuestas: Array(ingresoPreguntas.length).fill(''), aprendizaje: '' });
 export const ingresoNombrePdf = tipo => tipo === 'acuerdo' ? 'Inscripcion-y-acuerdo.pdf' : 'Prediagnostico-individual.pdf';
 

@@ -1846,7 +1846,7 @@ async function openCoachPractice(id) {
   const target = app.querySelector('#coach-practice-tool');
   if (Object.hasOwn(lifeIntakeTools, id)) {
     const { abrirExploradorIngreso } = await loadLifeIntakeModule();
-    abrirExploradorIngreso(target, lifeIntakeTools[id][1]);
+    abrirExploradorIngreso(target);
   } else if (id === 'rueda') {
     setupWheelExplorer(target);
   } else if (id === 'disc' || id === 'diagnostico') {

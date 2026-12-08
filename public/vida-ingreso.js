@@ -1,6 +1,6 @@
 import {
   ingresoAcuerdoVacio, ingresoAprendizaje, ingresoClausulas, ingresoCondicionesCampos, ingresoEstados, ingresoExpectativas,
-  ingresoFecha, ingresoLogo, ingresoMarca, ingresoModalidades, ingresoNombrePdf, ingresoOpciones, ingresoPdfFilas, ingresoPreVacio,
+  ingresoFecha, ingresoInscripcionLista, ingresoLogo, ingresoMarca, ingresoModalidades, ingresoNombrePdf, ingresoOpciones, ingresoPdfFilas, ingresoPreVacio,
   ingresoPreguntaAprendizaje, ingresoPreguntas, ingresoTextoAceptacion, ingresoTipos, ingresoTitulos,
 } from './vida-ingreso-model.js';
 import { construirPdfIngreso } from './vida-ingreso-pdf.js';
@@ -9,6 +9,8 @@ import { lifeToolRequest } from './vida-panel.js';
 const endpoint = '/api/life-intake';
 const participantPath = '/ingreso-coaching-vida';
 const coachPath = '/coach?herramienta=';
+const acercamiento = ['Inscripción inicial', 'Prediagnóstico individual', 'Acuerdo y cierre'];
+const demoLabel = '<p class="ingreso-demo">Explorador · Datos ficticios</p>';
 const kinds = { acuerdo: 'inscripcion-vida', pre: 'prediagnostico-vida' };
 const stages = {
   acuerdo: ['Proceso y datos', 'Expectativas', 'Agenda', 'Acuerdo', 'Revisión'],
@@ -42,6 +44,51 @@ const date = value => value ? ingresoFecha(value) : '—';
 const state = (record, kind) => record[kind + 'Fecha'] ? 'Finalizado' :
   record[kind + 'Avance'] ? 'En curso · ' + stages[kind][record[kind + 'Paso']] : 'Por iniciar';
 const formatCode = value => 'VIDA-' + value.slice(4).toUpperCase().match(/.{1,4}/g).join('-');
+const siguienteEtapa = (record, practice = false) => {
+  if (record.acuerdoFecha && record.preFecha) return 3;
+  const inscrito = practice ? record.inscripcionEjemploLista : ingresoInscripcionLista(record.acuerdo);
+  if (!record.acuerdoFecha && !inscrito) return 0;
+  return record.preFecha ? 2 : 1;
+};
+function progresoSesion(record, practice) {
+  const current = siguienteEtapa(record, practice);
+  return '<ol class="ingreso-recorrido" aria-label="Etapas de la sesión">' + acercamiento.map((title, index) =>
+    '<li' + (index === current ? ' aria-current="step"' : '') + '><strong>' + title + '</strong><span>' +
+    (index < current ? 'Completo' : index === current ? 'En curso' : index === 2 ? 'Al cierre, si deciden continuar' : 'Pendiente') +
+    '</span></li>').join('') + '</ol>';
+}
+function formularioCoach(record = null) {
+  const example = record ? record.acuerdo : {};
+  const submit = record ? 'Crear expediente de ejemplo' : 'Crear expediente y generar acceso';
+  return box('<h2 class="ingreso-subtitle">Abrir sesión de acercamiento</h2>' +
+    '<p>Crea el expediente al iniciar la conversación. Aquí aparecerán el código y el enlace para compartir con el coachee.</p><form>' + fields([
+      field('Nombre del coachee', input('nombre', example.nombre ?? '', 100, 'text', record ? 'readonly' : 'required')),
+      field('Correo electrónico del coachee', input('correo', example.correo ?? '', 180, 'email', record ? 'readonly' : 'required')),
+      field('Coach responsable', input('coach', example.coach ?? 'Paola Andrea Peña', 100, 'text', record ? 'readonly' : 'required'), true),
+    ]) + '<div class="ingreso-actions"><button type="submit" class="button primary">' + submit +
+    '</button></div></form><p role="alert" class="inline-error"></p>');
+}
+function invitacionIngreso(record, practice) {
+  const invitation = new URL(participantPath + '#codigo=' + record.codigo, location.origin).href;
+  return box('<h2 class="ingreso-subtitle">Acceso del coachee</h2><p>' +
+    (practice ? 'Este acceso de ejemplo sirve para explorar el recorrido del coachee.' :
+      'Comparte el código o el enlace ahora. El coachee confirmará el correo con el que creaste el expediente.') +
+    '</p><div class="ingreso-invites">' +
+    field(practice ? 'Código de ejemplo' : 'Código', input('codigo', formatCode(record.codigo), 0, 'text', 'readonly')) +
+    field(practice ? 'Enlace de ejemplo' : 'Enlace', input('enlace', invitation, 0, 'text', 'readonly')) +
+    '</div><div class="ingreso-actions">' + (practice ? action('simular', 'Simular acceso del coachee', true) :
+      action('copiar', 'Copiar enlace', true) + action('copiar-codigo', 'Copiar código') +
+      (record.vinculado ? action('renovar', 'Habilitar otro dispositivo') : '')) + '</div>');
+}
+function formularioAcceso(reference, example = null, message = '') {
+  return logo() + '<h1 class="ingreso-title">Entrar a la sesión de acercamiento</h1>' + (example ? demoLabel : '') +
+    box('<p>Confirma el correo que registró tu coach y el código de la sesión.</p><form>' + fields([
+      field('Código de acceso', input('codigo', reference || '', 50, 'text', example ? 'readonly' : 'required autocomplete="off"')),
+      field('Correo electrónico', input('correo', example?.acuerdo.correo || '', 180, 'email', example ? 'readonly' : 'required autocomplete="email"')),
+    ]) + '<div class="ingreso-actions"><button type="submit" class="button primary">Entrar a la sesión</button></div></form>' +
+    '<p class="inline-error" role="alert">' + html(message) + '</p>');
+}
+
 const downloadPath = (id, kind, coach) => endpoint + '/pdf?' + new URLSearchParams({
   id, tipo: kind, ...(coach ? { vista: 'coach' } : {}),
 });
@@ -128,15 +175,16 @@ function demoRecord() {
 }
 
 export function abrirFormularioIngreso(root, kind, options = {}) {
-  const { practice = false, coach = false, onBack } = options;
+  const { practice = false, coach = false, onBack, onNext, initialStep } = options;
   let record = options.record || demoRecord();
   let agreement = structuredClone(record.acuerdo);
   let diagnosis = structuredClone(record.pre);
-  let step = record[kind + 'Paso'] || 0;
+  const initial = kind === 'acuerdo' && !coach && !record.preFecha && !record.acuerdoFecha;
+  const last = initial ? 1 : stages[kind].length - 1;
+  let step = Math.min(last, initialStep ?? (record[kind + 'Paso'] || 0));
   let accepted = false;
   let working = false;
-  let complete = !practice && Boolean(record[kind + 'Fecha']);
-  const last = stages[kind].length - 1;
+  let complete = Boolean(record[kind + 'Fecha']);
   const putParams = () => ({ id: record.id, tipo: kind, ...(coach ? { vista: 'coach' } : {}) });
   const alert = () => root.querySelector('[role="status"]');
   function notice(message, error = false) {
@@ -144,12 +192,12 @@ export function abrirFormularioIngreso(root, kind, options = {}) {
     alert().classList.toggle('inline-error', error);
   }
   function formMarkup() {
-    const closing = step === last;
+    const closing = step === last && !initial;
     const stage = closing ? review(kind, agreement, diagnosis) : kind === 'acuerdo'
       ? fieldAgreement(step, agreement, coach, practice) : fieldPre(step, diagnosis);
     return '<p class="muted">Etapa ' + (step + 1) + ' de ' + (last + 1) + '</p>' +
       '<progress class="ingreso-progress" aria-label="Avance" value="' + (step + 1) + '" max="' + (last + 1) + '"></progress>' +
-      '<nav class="ingreso-stages" aria-label="Etapas">' + stages[kind].map((label, index) =>
+      '<nav class="ingreso-stages" aria-label="Etapas">' + stages[kind].slice(0, last + 1).map((label, index) =>
         action('etapa', label, false, ' data-step="' + index + '"' + (index === step ? ' aria-current="step"' : ''))).join('') + '</nav>' +
       box('<h2 class="ingreso-subtitle" tabindex="-1">' + stages[kind][step] + '</h2><p>' + hints[kind][step] + '</p>' +
         '<form data-ingreso-form>' + stage +
@@ -157,16 +205,22 @@ export function abrirFormularioIngreso(root, kind, options = {}) {
           (accepted ? ' checked' : '') + '><span>' + ingresoTextoAceptacion + ' La firma queda pendiente.</span></label>' : '') + '</form>') +
       '<div class="ingreso-actions ingreso-primary-actions">' + (step > 0 ? action('anterior', 'Atrás') : '') +
       (!practice ? action('guardar', 'Guardar avance') : '') +
-      (closing ? (coach ? '' : action('finalizar', 'Finalizar y descargar PDF', true)) : action('siguiente', 'Continuar', true)) + '</div>';
+      (initial && step === last ? action('pasar-pre', 'Guardar inscripción e ir al prediagnóstico', true) :
+        closing ? (coach ? '' : action('finalizar', 'Finalizar y descargar PDF', true)) : action('siguiente', 'Continuar', true)) + '</div>';
   }
   function render(focus = false) {
     root.classList.add('ingreso-shell');
     root.innerHTML = logo() + '<h1 class="ingreso-title" tabindex="-1">' + ingresoTitulos[kind] + '</h1>' +
-      (practice ? '<p class="ingreso-demo">Explorador · Datos ficticios</p>' : '') + metadata(record, kind) +
+      (practice ? demoLabel : '') + metadata(record, kind) +
       (complete ? box('<h2 class="ingreso-subtitle" tabindex="-1">Documento finalizado</h2><p>' +
-        (kind === 'acuerdo' ? 'Aceptación registrada. La firma queda pendiente.' : 'Tus respuestas se guardaron.') +
-        '</p>' + link(downloadPath(record.id, kind, coach), 'Descargar PDF', true) + review(kind, agreement, diagnosis)) : formMarkup()) +
-      '<p class="ingreso-status" role="status"></p>' + (onBack ? '<div class="ingreso-actions">' + action('regresar', 'Volver al expediente') + '</div>' : '');
+        (kind === 'acuerdo' ? 'Aceptación registrada. La firma queda pendiente.' : 'Revisa estas respuestas con tu coach.') +
+        '</p><div class="ingreso-actions">' +
+        (practice ? action('descargar-ejemplo', 'Descargar PDF de ejemplo', true) :
+          link(downloadPath(record.id, kind, coach), 'Descargar PDF', true)) +
+        (kind === 'pre' && !record.acuerdoFecha && onNext ? action('pasar-acuerdo', 'Volver al acuerdo') : '') +
+        '</div>' + review(kind, agreement, diagnosis)) : formMarkup()) +
+      '<p class="ingreso-status" role="status"></p>' + (onBack ? '<div class="ingreso-actions">' +
+        action('regresar', 'Volver a la sesión de acercamiento') + '</div>' : '');
     if (focus) root.querySelector('.ingreso-subtitle')?.focus();
   }
   function collect() {
@@ -182,9 +236,16 @@ export function abrirFormularioIngreso(root, kind, options = {}) {
         agreement.agenda[Number(index)][fieldName] = value;
       } else if (key === 'aprendizaje') diagnosis.aprendizaje = value;
     }
-    if (step === last && kind === 'acuerdo' && !coach) accepted = data.has('acepta');
+    if (!initial && step === last && kind === 'acuerdo' && !coach) accepted = data.has('acepta');
   }
   async function save(nextStep, finish = false) {
+    if (practice) {
+      const now = Date.now();
+      record = { ...record, acuerdo: structuredClone(agreement), pre: structuredClone(diagnosis),
+        [kind + 'Paso']: nextStep, [kind + 'Avance']: now,
+        [kind + 'Fecha']: finish ? now : record[kind + 'Fecha'] };
+      return;
+    }
     record = await call(finish ? '/finalizar' : '/guardar', putParams(), 'POST', {
       revision: record.revision, paso: nextStep, payload: kind === 'acuerdo' ? agreement : diagnosis, acepta: accepted,
     });
@@ -192,7 +253,7 @@ export function abrirFormularioIngreso(root, kind, options = {}) {
   async function samplePdf() {
     await import('/jspdf.js');
     construirPdfIngreso(globalThis.jspdf.jsPDF, kind, {
-      acuerdo: agreement, pre: diagnosis, codigo: record.codigo, fecha: Date.now(), muestra: true,
+      acuerdo: agreement, pre: diagnosis, codigo: record.codigo, fecha: record[kind + 'Fecha'] || Date.now(), muestra: true,
     }).save(ingresoNombrePdf(kind));
   }
   root.onclick = async event => {
@@ -218,19 +279,32 @@ export function abrirFormularioIngreso(root, kind, options = {}) {
       if (key === 'etapa') next = Number(control.dataset.step);
       if (key === 'siguiente') next = Math.min(last, step + 1);
       if (key === 'anterior') next = Math.max(0, step - 1);
+      if (key === 'descargar-ejemplo') { await samplePdf(); return; }
+      if (key === 'pasar-pre') {
+        if (!practice && !ingresoInscripcionLista(agreement)) {
+          notice('Completa los datos de inscripción y responde las tres preguntas sobre tus expectativas.', true);
+          return;
+        }
+        await save(2);
+        if (practice) record.inscripcionEjemploLista = true;
+        onNext(record, 'pre');
+        return;
+      }
+      if (key === 'pasar-acuerdo') { onNext(record, 'cierre'); return; }
       if (key === 'finalizar') {
-        if (practice) { await samplePdf(); notice('PDF de ejemplo descargado.'); return; }
-        if (kind === 'acuerdo' && !accepted) { notice('Confirma la aceptación para finalizar.', true); return; }
+        if (!practice && kind === 'acuerdo' && !accepted) { notice('Confirma la aceptación para finalizar.', true); return; }
         await save(step, true);
         complete = true;
         render(true);
-        saveFile(downloadPath(record.id, kind, coach));
+        if (practice) await samplePdf();
+        else saveFile(downloadPath(record.id, kind, coach));
         notice('Documento finalizado. La descarga está disponible.');
         return;
       }
       if (key === 'regresar' && complete) { onBack(record); return; }
-      if (!practice) await save(next);
+      await save(next);
       if (key === 'regresar') { onBack(record); return; }
+      if (next !== step) accepted = false;
       step = next;
       render(key !== 'guardar');
       if (key === 'guardar') notice('Avance guardado.');
@@ -241,47 +315,89 @@ export function abrirFormularioIngreso(root, kind, options = {}) {
   render();
 }
 
-export function abrirExploradorIngreso(root, kind) {
-  abrirFormularioIngreso(root, kind, { practice: true });
+function mostrarSesionIngreso(root, record, { practice = false, onRestart } = {}) {
+  const current = siguienteEtapa(record, practice);
+  const recommended = [
+    ['inscripcion', 'Comenzar inscripción'], ['pre', 'Abrir prediagnóstico'], ['cierre', 'Revisar el acuerdo al cierre'],
+  ][current];
+  const onBack = next => mostrarSesionIngreso(root, next, { practice, onRestart });
+  const onNext = (next, selection) => {
+    const kind = selection === 'pre' ? 'pre' : 'acuerdo';
+    const initialStep = {
+      inscripcion: Math.min(1, next.acuerdoPaso || 0),
+      cierre: Math.max(2, next.acuerdoPaso || 0),
+      'ver-acuerdo': 4,
+      pre: next.prePaso || 0,
+    }[selection];
+    abrirFormularioIngreso(root, kind, { record: next, practice, onBack, onNext, initialStep });
+  };
+  root.classList.add('ingreso-shell');
+  root.onsubmit = null;
+  root.innerHTML = logo() + '<h1 class="ingreso-title" tabindex="-1">Sesión de acercamiento</h1>' +
+    (practice ? demoLabel : '') + '<p>' + html(record.acuerdo.nombre) + ' · Coach responsable: ' +
+    html(record.acuerdo.coach) + '</p>' + box('<h2 class="ingreso-subtitle">Tu recorrido durante la sesión</h2>' +
+    progresoSesion(record, practice) + (current === 2 ?
+      '<p>Revisa primero el prediagnóstico con tu coach. Si deciden continuar, completen la agenda y el acuerdo al cierre.</p>' : '') +
+    '<div class="ingreso-actions ingreso-primary-actions">' + (recommended ? action(...recommended, true) : '') +
+    (current > 0 && !record.acuerdoFecha ? action('inscripcion', 'Editar datos y expectativas') : '') +
+    (record.preFecha ? action('pre', 'Consultar prediagnóstico y PDF') : '') +
+    (record.acuerdoFecha ? action('ver-acuerdo', 'Consultar inscripción, acuerdo y PDF') : '') + '</div>') +
+    (onRestart ? '<div class="ingreso-actions">' + action('reiniciar', 'Volver a la vista del coach') + '</div>' : '');
+  root.onclick = event => {
+    const key = event.target.closest('[data-ingreso]')?.dataset.ingreso;
+    if (key === 'reiniciar') onRestart();
+    if (['inscripcion', 'pre', 'cierre', 'ver-acuerdo'].includes(key)) onNext(record, key);
+  };
+  root.querySelector('h1').focus();
+}
+
+export function abrirExploradorIngreso(root) {
+  root.classList.add('ingreso-shell');
+  const record = demoRecord();
+  function inicioCoach() {
+    root.onclick = null;
+    root.innerHTML = logo() + '<h1 class="ingreso-title" tabindex="-1">Sesión de acercamiento</h1>' +
+      demoLabel + formularioCoach(record);
+    root.querySelector('h1').focus();
+    root.onsubmit = event => {
+      event.preventDefault();
+      root.onsubmit = null;
+      root.innerHTML = logo() + '<h1 class="ingreso-title" tabindex="-1">Expediente de ejemplo creado</h1>' +
+        demoLabel + invitacionIngreso(record, true);
+      root.querySelector('h1').focus();
+      root.onclick = click => {
+        if (click.target.closest('[data-ingreso]')?.dataset.ingreso !== 'simular') return;
+        root.onclick = null;
+        root.innerHTML = formularioAcceso(formatCode(record.codigo), record);
+        root.onsubmit = submit => {
+          submit.preventDefault();
+          mostrarSesionIngreso(root, record, { practice: true, onRestart: inicioCoach });
+        };
+      };
+    };
+  }
+  inicioCoach();
 }
 
 export async function abrirIngresoParticipante(root) {
   const reference = new URLSearchParams(location.hash.slice(1));
-  let processId = reference.get('proceso');
-  function menu(record) {
-    root.onclick = null;
-    root.onsubmit = null;
-    root.innerHTML = logo() + '<h1 class="ingreso-title">Mi proceso de coaching</h1>' +
-      '<p>' + html(record.acuerdo.nombre) + ' · Coach responsable: ' + html(record.acuerdo.coach) + '</p>' +
-      Object.entries(ingresoTitulos).map(([kind, label]) => box('<h2 class="ingreso-subtitle">' + label + '</h2><p>' +
-        state(record, kind) + '</p>' + action(kind, record[kind + 'Fecha'] ? 'Ver documento' : 'Abrir herramienta', true))).join('');
-    root.onclick = event => {
-      const kind = event.target.closest('[data-ingreso]')?.dataset.ingreso;
-      if (Object.hasOwn(ingresoTitulos, kind ?? '')) abrirFormularioIngreso(root, kind, { record, onBack: menu });
-    };
-  }
+  const processId = reference.get('proceso');
   function access(message = '') {
-    root.innerHTML = logo() + '<h1 class="ingreso-title">Acceso a mi proceso</h1>' +
-      box('<p>Ingresa con tu código y el correo que registró tu coach.</p><form>' + fields([
-        field('Código de acceso', input('codigo', reference.get('codigo') || '', 50, 'text', 'required autocomplete="off"')),
-        field('Correo electrónico', input('correo', '', 180, 'email', 'required autocomplete="email"')),
-      ]) + '<div class="ingreso-actions"><button type="submit" class="button primary">Entrar a mi proceso</button></div></form>' +
-        '<p class="inline-error" role="alert">' + html(message) + '</p>');
+    root.innerHTML = formularioAcceso(reference.get('codigo'), null, message);
     root.onsubmit = async event => {
       event.preventDefault();
       const button = event.submitter;
       button.disabled = true;
       try {
         const { id } = await call('/acceso', {}, 'POST', Object.fromEntries(new FormData(event.target)));
-        processId = id;
         history.replaceState(null, '', participantPath + '#proceso=' + id);
-        menu(await call('', { id }));
+        mostrarSesionIngreso(root, await call('', { id }));
       } catch (error) { root.querySelector('[role="alert"]').textContent = error.message; }
       finally { button.disabled = false; }
     };
   }
   if (processId) {
-    try { menu(await call('', { id: processId })); }
+    try { mostrarSesionIngreso(root, await call('', { id: processId })); }
     catch (error) { access(error.message); }
   } else {
     access();
@@ -295,11 +411,7 @@ export async function abrirCoachIngreso(root, kind, processId) {
   if (!processId) {
     const { procesos } = await call('', params);
     root.innerHTML = logo() + '<h1 class="ingreso-title">' + ingresoTitulos[kind] + '</h1>' +
-      (kind === 'acuerdo' ? box('<h2 class="ingreso-subtitle">Crear un expediente</h2><form>' + fields([
-        field('Nombre del coachee', input('nombre', '', 100, 'text', 'required')),
-        field('Correo electrónico del coachee', input('correo', '', 180, 'email', 'required')),
-        field('Coach responsable', input('coach', 'Paola Andrea Peña', 100, 'text', 'required'), true),
-      ]) + '<div class="ingreso-actions"><button type="submit" class="button primary">Crear expediente y generar acceso</button></div></form><p role="alert" class="inline-error"></p>') :
+      (kind === 'acuerdo' ? formularioCoach() :
         box('<p>El prediagnóstico se vincula al expediente que creaste en Inscripción y acuerdo.</p>' + link(coachPath + kinds.acuerdo, 'Ir a Inscripción y acuerdo'))) +
       box('<h2 class="ingreso-subtitle">Expedientes</h2>' + (procesos.length ? '<ul class="session-list">' + procesos.map(item =>
         '<li><div><a href="' + currentPath + '&proceso=' + item.id + '"><strong>' + html(item.nombre) + '</strong></a><p class="muted">' +
@@ -329,7 +441,7 @@ export async function abrirCoachIngreso(root, kind, processId) {
   const open = async () => show(await call('', params));
   function show(record) {
     root.onsubmit = null;
-    const invitation = new URL(participantPath + '#codigo=' + record.codigo, location.origin).href;
+    const expanded = [...root.querySelectorAll('details[open]')].map(details => details.querySelector('summary')?.textContent);
     const switchKind = kind === 'acuerdo' ? 'pre' : 'acuerdo';
     const household = metadata(record, kind) + '<p>Creado el ' + date(record.creado) + ' · Estado: ' +
       (record.archivado ? 'Archivado' : state(record, kind)) + '</p>';
@@ -344,12 +456,9 @@ export async function abrirCoachIngreso(root, kind, processId) {
       (record.aprobacion ? '<p>Aprobación del coach registrada el ' + date(record.aprobacion) + '.</p>' :
         record.archivado ? '' : action('aprobar', 'Registrar aprobación del coach')) : '';
     root.innerHTML = logo() + '<h1 class="ingreso-title">' + ingresoTitulos[kind] + '</h1>' + household + accepted + tools +
-      (!record.archivado ? box('<h2 class="ingreso-subtitle">Acceso del coachee</h2><p>El mismo código abre las dos herramientas del expediente.</p>' +
-        '<div class="ingreso-invites">' + field('Código', input('codigo', formatCode(record.codigo), 0, 'text', 'readonly')) +
-        field('Enlace', input('enlace', invitation, 0, 'text', 'readonly')) + '</div><div class="ingreso-actions">' +
-        action('copiar', 'Copiar enlace', true) + (record.vinculado ? action('renovar', 'Habilitar otro dispositivo') : '') +
-        '</div>') : '') +
-      box('<h2 class="ingreso-subtitle">Avance y documentos</h2><p>Inscripción y acuerdo · ' + state(record, 'acuerdo') +
+      (!record.archivado ? invitacionIngreso(record, false) : '') +
+      box('<h2 class="ingreso-subtitle">Avance de la sesión de acercamiento</h2>' + progresoSesion(record, false) +
+        '<p>Inscripción y acuerdo · ' + state(record, 'acuerdo') +
         '<br>Prediagnóstico individual · ' + state(record, 'pre') + '</p>' +
         '<div class="ingreso-actions">' + update +
         (record[kind + 'Fecha'] ? link(downloadPath(record.id, kind, true), 'Descargar PDF', true) : '') + '</div>' +
@@ -357,9 +466,12 @@ export async function abrirCoachIngreso(root, kind, processId) {
         '</summary>' + review(kind, record.acuerdo, record.pre) + '</details>') +
       (!record.archivado ? '<div class="ingreso-actions">' + action('actualizar', 'Actualizar el avance') +
         action('archivar', 'Archivar expediente') + '</div>' : '') + '<p class="ingreso-status" role="status"></p>';
+    for (const details of root.querySelectorAll('details')) {
+      details.open = expanded.includes(details.querySelector('summary')?.textContent);
+    }
     const revision = record.revision;
+    const pausado = () => document.hidden || root.querySelector('.ingreso-invites')?.contains(document.activeElement);
     const sync = async () => {
-      if (!root.querySelector('[data-ingreso="actualizar"]') || document.hidden || root.querySelector('details[open]')) return;
       try {
         const latest = await call('', params);
         if (root.dataset.ingresoPolling === timer && (latest.revision !== revision || latest.aprobacion !== record.aprobacion)) {
@@ -374,7 +486,7 @@ export async function abrirCoachIngreso(root, kind, processId) {
     };
     function startPoll() { root.dataset.ingresoPolling = timer = String(setTimeout(async () => {
       if (root.dataset.ingresoPolling !== timer) return;
-      if (document.hidden || root.querySelector('details[open]')) { startPoll(); return; }
+      if (pausado()) { startPoll(); return; }
       await sync();
     }, 6000)); }
     let timer = '';
@@ -389,11 +501,13 @@ export async function abrirCoachIngreso(root, kind, processId) {
         return;
       }
       control.disabled = true;
-      const status = root.querySelector('[role="status"]');
+      const status = root.querySelector('.ingreso-status');
       try {
-        if (key === 'copiar') {
-          try { await navigator.clipboard.writeText(invitation); status.textContent = 'Enlace copiado.'; }
-          catch { root.querySelector('[name="enlace"]').select(); status.textContent = 'Enlace seleccionado. Puedes copiarlo.'; }
+        if (key === 'copiar' || key === 'copiar-codigo') {
+          const label = key === 'copiar' ? 'Enlace' : 'Código';
+          const input = root.querySelector('[name="' + (key === 'copiar' ? 'enlace' : 'codigo') + '"]');
+          try { await navigator.clipboard.writeText(input.value); status.textContent = label + ' copiado.'; }
+          catch { input.select(); status.textContent = label + ' seleccionado. Puedes copiarlo.'; }
           return;
         }
         if (key === 'archivar' && !confirm('¿Archivar este expediente? Se cerrará el acceso del coachee y podrás consultar sus documentos desde el panel.')) return;

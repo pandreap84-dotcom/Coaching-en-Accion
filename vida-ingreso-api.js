@@ -1,6 +1,6 @@
 import { jsPDF } from 'jspdf';
 import { construirPdfIngreso } from './public/vida-ingreso-pdf.js';
-import { ingresoAcuerdoVacio, ingresoAprendizaje, ingresoCondicionesCampos, ingresoEstados, ingresoModalidades, ingresoNombrePdf, ingresoOpciones, ingresoPreVacio, ingresoPreguntas, ingresoTipos } from './public/vida-ingreso-model.js';
+import { ingresoAcuerdoVacio, ingresoAprendizaje, ingresoCondicionesCampos, ingresoEstados, ingresoInscripcionLista, ingresoModalidades, ingresoNombrePdf, ingresoOpciones, ingresoPreVacio, ingresoPreguntas, ingresoTipos } from './public/vida-ingreso-model.js';
 
 const ingresoEndpoint = '/api/life-intake';
 const ingresoClave = /^[a-f0-9]{32}$/;
@@ -72,8 +72,7 @@ function ingresoCleanDiagnosis(value) {
 }
 
 function ingresoCompleteAgreement(value) {
-  return ['fecha', 'tipo', 'modalidad', 'coach', 'nombre', 'telefono', 'ciudad', 'numero'].every(key => value[key]) &&
-    ingresoEmailPattern.test(value.correo) && value.expectativas.every(Boolean) &&
+  return ingresoInscripcionLista(value) && value.numero && ingresoEmailPattern.test(value.correo) &&
     value.agenda.every(session => ['numero', 'fecha', 'inicio', 'fin'].every(key => session[key])) &&
     new Set(value.agenda.map(session => session.numero)).size === value.agenda.length;
 }
@@ -233,12 +232,18 @@ export async function ingresoApi(request, db, settings, authorizedCoach) {
     if (!coach) next.coach = view.acuerdo.coach;
   }
   if (coach && !agreement) return ingresoError('El prediagnóstico lo responde el coachee.', 403);
+  if (!agreement && !row.agreement_at && !ingresoInscripcionLista(view.acuerdo)) {
+    return ingresoError('Completa los datos y las expectativas de la inscripción para abrir el prediagnóstico.', 409);
+  }
   const statements = [];
   const now = Date.now();
   const guards = 'id = ? AND revision = ? AND archived_at IS NULL';
   const guardArgs = [id, row.revision];
   if (action === '/finalizar') {
     if (coach) return ingresoError('La finalización corresponde al coachee.', 403);
+    if (agreement && !row.diagnosis_at) {
+      return ingresoError('Finaliza el prediagnóstico antes de confirmar el acuerdo.', 409);
+    }
     if (agreement && (!ingresoCompleteAgreement(next) || data.acepta !== true)) {
       return ingresoError('Completa los datos, revisa la agenda y confirma tu aceptación antes de finalizar.');
     }
