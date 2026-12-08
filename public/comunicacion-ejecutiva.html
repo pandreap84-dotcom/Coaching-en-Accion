@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="es-CO">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="description" content="Explora tus estilos de comunicación y regulación emocional y crea un plan de práctica a 45 días.">
+<title>Comunicación y regulación emocional · Coaching Ejecutivo</title>
+<link rel="stylesheet" href="/coaching-theme.css?v=__ASSET_VERSION__">
+<link rel="stylesheet" href="/comunicacion-ejecutiva.css?v=__ASSET_VERSION__">
+<script src="/jspdf.js?v=__ASSET_VERSION__" defer></script>
+<script type="module" src="/comunicacion-ejecutiva.js?v=__ASSET_VERSION__"></script>
+
+</head>
+<body>
+<header class="top"><div class="shell"><a class="brand" href="/#herramientas">Coaching Paola</a><a class="note" id="executive-back" href="/coaching-ejecutivo">Volver a Coaching Ejecutivo</a></div></header>
+<main class="shell">
+  <section class="hero" aria-labelledby="hero-title">
+    <div class="hero-copy">
+      <h1 id="hero-title">Comunicación en el trabajo</h1>
+      <p>Explora la combinación de tus estilos de comunicación y cómo manejas tus emociones. Elige una conducta para practicar durante 45 días.</p>
+    </div>
+    <div class="hero-art" role="img" aria-label="Ilustración del loro, la paloma, el águila y el búho en un jardín"></div>
+  </section>
+  <section class="panel" id="session-access">
+    <h2>Entra con tu código</h2>
+    <p>Usa el código o enlace que te compartió tu coach.</p>
+    <form><label>Código de invitación<input name="code" maxlength="35" required autocomplete="off"></label>
+      <button class="button primary" type="submit">Ingresar con código</button>
+    </form>
+    <p role="status"></p>
+  </section>
+  <div id="session-activity" hidden>
+    <div class="actions" id="coach-exploration" hidden>
+      <a class="button" id="explore" href="/comunicacion-ejecutiva?explorar=1">Explorar herramienta</a>
+    </div>
+    <label class="note" id="session-name-label">Tu nombre
+      <input id="session-name" data-session-name maxlength="100" autocomplete="name">
+    </label>
+  <section class="quick-guide" aria-labelledby="scope-title">
+    <h3 id="scope-title">Qué exploras en esta sesión</h3>
+    <p>En comunicación, responde pensando en el trabajo. En regulación emocional, responde según tus hábitos generales. Con tu coach, lleva ambos resultados a una situación laboral concreta.</p>
+    <details>
+      <summary>Qué representan las cuatro aves</summary>
+      <p>El Águila (D) representa la iniciativa y la comunicación directa. El Loro (I) representa cómo conectas y movilizas a otros. La Paloma (S) representa la escucha y la constancia. El Búho (C) representa la atención a criterios y detalles. Puedes reconocer conductas de varias aves según la situación.</p>
+      <p>Coaching de Vida usa las mismas aves para conversar sobre relaciones y situaciones cotidianas. Cada cuestionario tiene su propia escala. Usa los ejemplos de ambos para conversar e interpreta cada puntaje dentro de su cuestionario.</p>
+    </details>
+  </section>
+  <div class="page-nav" id="demo-nav" hidden>
+    <nav class="tabs" aria-label="Etapas de la herramienta" role="tablist">
+      <button type="button" id="tab-disc" role="tab" aria-controls="disc" aria-selected="true" data-stage="disc">Comunicación</button>
+      <button type="button" id="tab-erq" role="tab" aria-controls="erq" aria-selected="false" tabindex="-1" data-stage="erq">Regulación emocional</button>
+      <button type="button" id="tab-results" role="tab" aria-controls="results" aria-selected="false" tabindex="-1" data-stage="results">Resultados</button>
+      <button type="button" id="tab-plan" role="tab" aria-controls="plan" aria-selected="false" tabindex="-1" data-stage="plan">Plan y PDF</button>
+    </nav>
+    <div class="actions">
+      <span class="fine" id="mode" role="status"></span>
+      <button class="button" type="button" id="sample" hidden>Ver caso de ejemplo</button>
+    </div>
+  </div>
+  <section class="panel" id="disc" role="tabpanel" aria-labelledby="tab-disc" hidden>
+    <div class="heading-row"><h2 tabindex="-1">Tu estilo de comunicación</h2><span class="counter" id="disc-counter"></span></div>
+    <div class="quick-guide">
+      <h3>Cómo responder los 15 bloques</h3>
+      <ol>
+        <li>Piensa en cómo actúas habitualmente en el trabajo.</li>
+        <li>Lee las cuatro opciones. Marca con 4 la que más te describe y con 1 la que menos. Ordena las otras dos con 3 y 2.</li>
+        <li>Usa cada número una sola vez en ese bloque. Puedes volver y cambiar tus respuestas.</li>
+      </ol>
+    </div>
+    <fieldset class="question">
+      <legend id="disc-question"></legend>
+      <p class="fine block-context" id="disc-context"></p>
+      <p class="rank-guide"><span><strong>4</strong> La que más</span><span><strong>3</strong> La segunda</span><span><strong>2</strong> La tercera</span><span><strong>1</strong> La que menos</span></p>
+      <div class="options" id="disc-options"></div>
+      <div class="actions between">
+        <div class="actions">
+          <button class="button" type="button" id="disc-back">Atrás</button>
+          <button class="button primary" type="button" id="disc-next">Siguiente</button>
+        </div>
+        <label class="jump">Ir al bloque <select id="disc-jump"></select></label>
+      </div>
+      <p class="status" id="disc-status" role="status"></p>
+    </fieldset>
+  </section>
+  <section class="panel" id="erq" role="tabpanel" aria-labelledby="tab-erq" hidden>
+    <div class="heading-row"><h2 tabindex="-1">Cómo manejas tus emociones</h2><span class="counter" id="erq-counter"></span></div>
+    <div class="quick-guide">
+      <h3>Cómo responder las 10 afirmaciones</h3>
+      <p id="erq-instructions"></p>
+      <p class="fine">Elige un número por afirmación. Puedes repetirlo en otras preguntas. Usa 4 si estás en un punto intermedio.</p>
+    </div>
+    <details>
+      <summary>Responder con el cuestionario publicado del ERQ</summary>
+      <p class="fine">Abre el documento de Konrad Lorenz y registra aquí la opción de cada ítem. La numeración y la clave coinciden con el formulario publicado.</p>
+      <div class="actions stack">
+        <a class="button" href="https://la.konradlorenz.edu.co/wp-content/uploads/2025/09/ERQ-instrumento.pdf" target="_blank" rel="noopener noreferrer">Abrir cuestionario publicado</a>
+        <button class="button" type="button" id="erq-mode">Usar los ítems del PDF</button>
+      </div>
+    </details>
+    <fieldset class="question">
+      <legend id="erq-question"></legend>
+      <div class="scale" id="erq-options"></div>
+      <div class="scales-end"><span>1 · Totalmente en desacuerdo</span><span>4 · Neutral</span><span>7 · Totalmente de acuerdo</span></div>
+      <div class="actions between stack">
+        <div class="actions">
+          <button class="button" type="button" id="erq-back">Atrás</button>
+          <button class="button primary" type="button" id="erq-next">Siguiente</button>
+        </div>
+        <label class="jump">Ir a la pregunta <select id="erq-jump"></select></label>
+      </div>
+      <p class="status" id="erq-status" role="status"></p>
+    </fieldset>
+  </section>
+  <section id="results" role="tabpanel" aria-labelledby="tab-results" hidden>
+    <div class="panel" id="results-intro">
+      <div class="heading-row">
+        <h2 id="results-title" tabindex="-1">Tus resultados</h2>
+        <div class="actions">
+          <button class="button" type="button" data-download>Descargar informe completo en PDF</button>
+          <button class="button primary" type="button" data-go="plan">Ir al plan a 45 días</button>
+        </div>
+      </div>
+      <p class="intro" id="results-note"></p>
+      <p class="fine pdf-status" data-pdf-status role="status"></p>
+    </div>
+    <div class="bands stack">
+      <article class="panel" id="disc-report"></article>
+      <article class="panel" id="erq-report"></article>
+    </div>
+    <article class="panel stack" aria-labelledby="reflection-title">
+      <h3 id="reflection-title">Qué seguir haciendo y qué ajustar</h3>
+      <p class="intro">Recuerda una conversación reciente. Anota qué hiciste que ayudó y qué harías distinto si tuvieras otra oportunidad.</p>
+      <div class="forms">
+        <label>Lo que quiero seguir haciendo<textarea name="keepDoing" form="plan-form" maxlength="400" placeholder="Ej. Presentar la decisión pendiente al principio para enfocar la reunión."></textarea></label>
+        <label>Mi oportunidad de mejora<textarea name="improve" form="plan-form" maxlength="400" placeholder="Ej. Antes de cerrar, preguntar si falta considerar algún riesgo."></textarea></label>
+      </div>
+      <div class="actions stack"><button class="button primary" type="button" data-go="plan">Llevar mi reflexión al plan</button></div>
+    </article>
+    <article class="panel stack" id="competency-report"></article>
+  </section>
+  <section id="plan" role="tabpanel" aria-labelledby="tab-plan" hidden>
+    <div class="plan-grid">
+      <article class="panel">
+        <h2 tabindex="-1">Tu plan a 45 días</h2>
+        <div class="quick-guide">
+          <h3>De la reflexión a la práctica</h3>
+          <ol>
+            <li>Elige la competencia que quieres trabajar y anota qué pasó en una situación reciente.</li>
+            <li>Describe qué harás la próxima vez y en qué situación lo vas a practicar.</li>
+            <li>Acuerda cómo comprobarás el avance al día 45.</li>
+          </ol>
+        </div>
+        <form id="plan-form" class="forms">
+          <label>Competencia<select name="competence"><option value="">Selecciona una competencia</option><option>Comunicación</option><option>Escucha activa</option><option>Negociación</option><option>Delegación y seguimiento</option><option>Toma de decisiones</option></select></label>
+          <label>Fecha de inicio<input type="date" name="date"></label>
+          <label class="wide">Qué haces hoy<textarea name="baseline" maxlength="400" placeholder="Ej. Confirmé el acuerdo, el responsable y la fecha en 1 de 4 reuniones, cuando un colega me lo recordó."></textarea></label>
+          <label class="wide">Qué quieres lograr<textarea name="behavior" maxlength="400" placeholder="Ej. Confirmar por mi cuenta el acuerdo, el responsable y la fecha al cerrar cada reunión."></textarea></label>
+          <label class="wide">Cómo lo comprobarás<textarea name="evidence" maxlength="400" placeholder="Ej. Revisar que el acuerdo, el responsable y la fecha queden en las actas de al menos 4 de 5 reuniones."></textarea></label>
+          <label>Responsable<input name="owner" maxlength="100" placeholder="Nombre o iniciales"></label>
+          <details class="wide levels-form">
+            <summary>Escala opcional de seguimiento</summary>
+            <p class="fine">Valora con tu coach solamente la conducta que elegiste practicar.</p>
+            <div class="forms">
+              <label>Nivel de hoy<select name="startLevel" class="level"></select></label>
+              <label>Nivel esperado<select name="goalLevel" class="level"></select></label>
+              <label>Nivel observado al día 45<select name="followLevel" class="level"></select></label>
+            </div>
+          </details>
+          <div class="actions wide">
+            <button class="button primary" type="button" data-download>Descargar informe completo en PDF</button>
+            <button class="button" type="button" data-go="results">Volver a resultados</button>
+          </div>
+          <p class="wide fine pdf-status" data-pdf-status role="status"></p>
+          <div class="actions wide"><button class="button primary" id="session-finish" type="button" hidden>Enviar al coach</button></div>
+          <p class="wide fine" id="session-sync" role="status"></p>
+        </form>
+        <p class="fine">Descarga el PDF para conservar el informe de esta sesión.</p>
+      </article>
+      <article class="panel record" id="plan-report"></article>
+    </div>
+  </section>
+  </div>
+</main>
+<footer class="shell site-footer">Versión __SITE_VERSION__</footer>
+<dialog class="panel" id="restart-dialog">
+  <form method="dialog">
+    <h2 id="restart-title">¿Cambiar el recorrido?</h2>
+    <p class="intro" id="restart-description"></p>
+    <div class="actions stack"><button class="button" value="cancel">Volver</button><button class="button primary" value="confirm">Confirmar</button></div>
+  </form>
+</dialog>
+
+</body>
+</html>

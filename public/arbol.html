@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Árbol de la Vida · Coaching de vida</title>
+<link rel="stylesheet" href="/coaching-theme.css?v=__ASSET_VERSION__">
+<link rel="stylesheet" href="/arbol.css?v=__ASSET_VERSION__">
+
+</head>
+<body>
+<header class="top"><div class="wrap"><a class="brand" href="/"><span class="mark" aria-hidden="true"></span>Herramientas de Coaching</a><a class="category" href="/coaching-de-vida">Coaching de vida</a></div></header>
+<main class="wrap">
+  <div class="intro"><div><h1>Árbol de la Vida</h1><p class="help">Explora lo que te sostiene y elige qué quieres cultivar.</p></div></div>
+  <section class="editor access" id="tree-access" aria-labelledby="access-title">
+    <h2 id="access-title">Entra con tu código</h2>
+    <p class="help" id="tree-access-help">Usa el código que te compartió tu coach o abre su enlace de invitación.</p>
+    <form id="tree-access-form">
+      <label for="invite-code">Código de invitación</label>
+      <div class="entry">
+        <input id="invite-code" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="36" required>
+        <button type="submit" class="action primary" id="enter-tree">Entrar al Árbol de la Vida</button>
+      </div>
+    </form>
+    <p id="access-status" role="status"></p>
+  </section>
+  <div id="tree-activity" hidden>
+  <div class="access editor" id="tree-practice" hidden>
+    <p class="help">Modo exploración. Puedes abrir cualquier etapa sin responder.</p>
+    <a href="/coach?herramienta=arbol">Volver al panel del coach</a>
+  </div>
+  <p class="help" id="sharing-notice">Tu coach podrá ver lo que guardes mientras avanzas.</p>
+  <div class="focus-row"><label for="participant-name">Tu nombre</label><input id="participant-name" maxlength="100" autocomplete="name"></div>
+  <div class="focus-row"><label for="session-focus">Tu foco de hoy</label><input id="session-focus" maxlength="170" placeholder="¿Qué te gustaría entender mejor en esta sesión?"></div>
+  <p class="note-status" id="sync-status" role="status"></p>
+  <section class="map" id="map" aria-label="Árbol y notas de la sesión">
+    <div class="rail left" id="left"></div>
+    <div class="tree-frame" id="tree-frame"><canvas id="tree" class="tree" width="1200" height="930" aria-hidden="true"></canvas></div>
+    <div class="rail right" id="right"></div>
+    <canvas class="links" id="links" aria-hidden="true"></canvas>
+  </section>
+  <div class="instructions"><span>Toca una nota para escribir o editar tu respuesta.</span><span><progress id="progress" max="6" value="0" aria-label="Partes con respuestas"></progress><span id="progress-caption"></span></span></div>
+  <section class="editor" id="editor" aria-labelledby="section-title">
+    <h2 id="section-title" tabindex="-1"></h2>
+    <p class="help" id="prompt"></p>
+    <form class="entry" id="form">
+      <label class="sr-only" for="phrase">Palabra o frase</label>
+      <input id="phrase" aria-describedby="prompt" maxlength="130" autocomplete="off">
+      <button id="save-note" type="submit" class="add">Añadir a la nota</button>
+      <button id="cancel-note" type="button" class="action" hidden>Cancelar</button>
+    </form>
+    <p id="note-status" class="note-status" role="status"></p>
+    <ul class="answers" id="answers" aria-label="Respuestas de esta parte"></ul>
+    <section class="bridge" id="bridge" hidden aria-labelledby="bridge-title">
+      <h3 id="bridge-title">Vincula una fortaleza de carácter</h3>
+      <p class="help">Elige una fortaleza que ya reconoces en ti. Conéctala con una experiencia de tus frutos u hojas y con algo que quieras cultivar en tus ramas.</p>
+      <div class="fields">
+        <label for="strength">Fortaleza elegida<select id="strength"></select></label>
+        <label for="experience">Dónde la usé<select id="experience"></select></label>
+        <label for="goal">Para qué quiero usarla<select id="goal"></select></label>
+      </div>
+    </section>
+    <div class="controls"><button class="action" type="button" id="previous" hidden>Etapa anterior</button><button class="action" type="button" id="next">Siguiente parte</button><button class="action primary" type="button" id="review">Ver mi árbol</button></div>
+  </section>
+  <section class="closing" id="closing" aria-labelledby="closing-title" hidden>
+    <h2 id="closing-title" tabindex="-1">¿Qué quiero cultivar?</h2>
+    <p id="connection" class="connection" hidden></p>
+    <div class="reflections">
+      <label for="insight">Lo que descubrí<textarea id="insight" maxlength="500" placeholder="¿Qué conexión notas al ver tu árbol?"></textarea></label>
+      <label for="step">Mi próximo paso<textarea id="step" maxlength="500" placeholder="¿Qué quieres hacer y cuándo?"></textarea></label>
+    </div>
+    <div class="controls">
+      <button type="button" class="action" id="edit">Seguir editando</button>
+      <button type="button" class="action primary" id="print">Descargar PDF</button>
+    </div>
+    <p id="pdf-status" role="status"></p>
+    <div class="controls"><button type="button" class="action primary" id="finish-tree">Finalizar</button></div>
+    <p id="finish-status" role="status"></p>
+  </section>
+  </div>
+  <footer class="note">Versión __SITE_VERSION__</footer>
+</main>
+<script type="module" src="/arbol.js?v=__ASSET_VERSION__"></script>
+</body>
+</html>

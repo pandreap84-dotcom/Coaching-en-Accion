@@ -4,8 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
-  <meta name="theme-color" content="#fff7ea">
+  <meta name="theme-color" content="#123e35">
   <title>Herramientas de Coaching</title>
+  <link rel="stylesheet" href="/coaching-theme.css?v=__ASSET_VERSION__">
   <link rel="stylesheet" href="/style.css?v=__ASSET_VERSION__">
   <script src="/app.js?v=__ASSET_VERSION__" type="module"></script>
 </head>
@@ -15,6 +16,7 @@
       <a href="/" class="brand"><span class="mark" aria-hidden="true"><span></span></span> Herramientas de Coaching</a>
       <nav class="top-nav" aria-label="Navegación principal">
         <a href="/">Inicio</a>
+        <a href="/acceso-a-sesiones">Acceso a sesiones</a>
         <a class="coach-link" href="/coach">Panel del coach</a>
       </nav>
     </div>
@@ -42,10 +44,14 @@
             <span class="category-action">Ver herramientas</span>
           </div>
         </a>
-        <article class="category">
+        <a class="category category-link" href="/coaching-ejecutivo" aria-labelledby="executive-category-title">
           <span class="category-icon category-lead" aria-hidden="true"></span>
-          <div><h2>Coaching ejecutivo</h2><p>Liderazgo y toma de decisiones.</p></div>
-        </article>
+          <div>
+            <h2 id="executive-category-title">Coaching ejecutivo</h2>
+            <p>Comunicación, regulación emocional y conversaciones de liderazgo.</p>
+            <span class="category-action">Ver herramientas</span>
+          </div>
+        </a>
         <a class="category category-link" href="/coaching-de-equipos" aria-labelledby="teams-category-title">
           <span class="category-icon category-team" aria-hidden="true"></span>
           <div>
@@ -56,13 +62,13 @@
         </a>
       </section>
     </div>
-    <section id="life-tools" hidden>
-      <div class="tool-heading"><div><p><a href="/#herramientas">Inicio</a></p><h1>Coaching de vida</h1></div></div>
-      <article class="panel team-tool">
-        <h2>Estilos de comunicación · DISC</h2>
-        <p>Identifica cómo sueles comunicarte y elige algo que quieras probar en tu próxima conversación. Necesitas un código de tu coach.</p>
-        <a class="button primary" href="/test-disc">Entrar al Test DISC</a>
-      </article>
+    <section id="life-dafo-tool" hidden>
+      <div class="tool-heading"><div><p><a href="/coaching-de-vida">Coaching de vida</a></p><h1>DAFO de vida</h1></div></div>
+      <div data-life-dafo></div>
+    </section>
+    <section id="life-wheel-tool" hidden>
+      <div class="tool-heading"><div><p><a href="/coaching-de-vida">Coaching de vida</a></p><h1>Rueda de la Vida</h1></div></div>
+      <div data-life-wheel></div>
     </section>
     <section id="disc-tool" hidden>
       <div class="tool-heading">
@@ -119,24 +125,6 @@
         <p class="score-state" id="disc-status" role="status" tabindex="-1"></p>
       </section>
     </section>
-    <section id="teams-tools" hidden>
-      <div class="tool-heading"><h1>Coaching de equipos</h1></div>
-      <article class="panel team-tool">
-        <h2>Diagnóstico individual</h2>
-        <p>Reflexiona sobre cómo contribuyes al equipo e identifica una acción de mejora.</p>
-        <a class="button primary" href="/diagnostico-individual">Abrir Diagnóstico individual</a>
-      </article>
-      <article class="panel team-tool">
-        <h2>Rueda de Equipos</h2>
-        <p>Evalúa cómo está tu equipo, identifica las fortalezas que lo ayudan y acuerda próximos pasos.</p>
-        <a class="button primary" href="/rueda-de-equipos">Abrir Rueda de Equipos</a>
-      </article>
-      <article class="panel team-tool">
-        <h2>ADN del equipo</h2>
-        <p>Reconoce las cinco fortalezas de tus compañeros, juega y descubre el ADN colectivo del equipo.</p>
-        <a class="button primary" href="/coaching-de-equipos?adn=">Abrir ADN del equipo</a>
-      </article>
-    </section>
     <section id="individual-diagnosis" hidden>
       <section class="tool-heading">
         <div>
@@ -157,6 +145,8 @@
       </section>
       <section class="panel diagnosis-panel" id="diagnosis-result" hidden>
         <h2 tabindex="-1">Mi diagnóstico personal</h2>
+        <h3>Mis cinco fortalezas</h3>
+        <ul id="diagnosis-chosen-strengths"></ul>
         <div class="score-wrap">
           <table class="rating-table">
             <thead><tr><th scope="col">Pregunta</th><th scope="col">Mi respuesta</th></tr></thead>

@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Trabaja una conversación real en coaching ejecutivo y crea un plan de práctica a 45 días.">
+  <title>Conversaciones de liderazgo | Coaching ejecutivo</title>
+  <link rel="stylesheet" href="/coaching-theme.css?v=__ASSET_VERSION__">
+  <link rel="stylesheet" href="/style.css?v=__ASSET_VERSION__">
+  <link rel="stylesheet" href="/sesion-ejecutiva.css?v=__ASSET_VERSION__">
+  <script type="module" src="/sesion-ejecutiva.js?v=__ASSET_VERSION__"></script>
+</head>
+<body>
+  <header class="topbar executive-sitebar">
+    <div class="frame topbar-inner">
+      <a class="brand" href="/#herramientas"><span class="mark" aria-hidden="true">✦</span> Herramientas de Coaching</a>
+      <a id="return-link" href="/coaching-ejecutivo">Volver a Coaching Ejecutivo</a>
+    </div>
+  </header>
+  <main class="frame executive-main">
+    <header class="executive-intro">
+      <div>
+        <p class="executive-kicker">Coaching ejecutivo individual</p>
+        <h1>Conversaciones de liderazgo</h1>
+        <p id="mode-description">Trabaja una conversación real con tu coach, ensaya una respuesta y define qué practicar durante 45 días.</p>
+      </div>
+      <nav aria-label="Opciones de la sesión ejecutiva" id="coach-exploration" hidden>
+        <a class="button primary" id="session-link" href="/sesion-ejecutiva" aria-current="page">Trabajar en sesión</a>
+        <a class="button" id="explorer-link" href="/sesion-ejecutiva?explorar=1">Explorar herramienta</a>
+        <a class="button" id="communication-link" href="/comunicacion-ejecutiva?origen=sesion">Comunicación y regulación emocional</a>
+      </nav>
+    </header>
+
+    <section class="panel" id="session-access">
+      <h2>Entra con tu código</h2>
+      <p>Usa el código o enlace que te compartió tu coach.</p>
+      <form><label class="field">Código de invitación<input name="code" maxlength="35" required autocomplete="off"></label>
+        <button class="button primary" type="submit">Ingresar con código</button>
+      </form>
+      <p role="status"></p>
+    </section>
+    <div id="session-activity" hidden>
+    <nav class="executive-stages" aria-label="Pasos de la sesión">
+      <button class="tab active" type="button" data-stage="0" aria-current="step"><span>1</span> Conversación</button>
+      <button class="tab" type="button" data-stage="1"><span>2</span> Ensayo</button>
+      <button class="tab" type="button" data-stage="2"><span>3</span> Plan a 45 días</button>
+      <button class="tab" type="button" data-stage="3"><span>4</span> Resumen</button>
+    </nav>
+
+    <form id="session-form">
+      <section class="panel executive-step" data-panel aria-labelledby="conversation-title">
+        <div>
+          <h2 id="conversation-title" tabindex="-1">Ubica la conversación</h2>
+          <p class="muted">Elige una situación concreta. Registra lo que ocurrió y qué querías lograr.</p>
+          <div class="executive-pair">
+            <label class="field">Nombre o iniciales <input name="person" data-session-name maxlength="100" autocomplete="off"></label>
+            <label class="field">Fecha de la sesión <input name="sessionDate" type="date"></label>
+          </div>
+          <label class="field">¿Qué conversación quieres trabajar?
+            <textarea name="situation" rows="3" maxlength="450"></textarea>
+          </label>
+          <label class="field">¿Qué dijiste o hiciste?
+            <textarea name="behavior" rows="3" maxlength="450"></textarea>
+          </label>
+          <label class="field">¿Qué respuesta observaste?
+            <textarea name="response" rows="3" maxlength="450"></textarea>
+          </label>
+        </div>
+        <aside class="executive-aside">
+          <h3>Pregunta para la coach</h3>
+          <p>«Si repasamos esa conversación, ¿qué palabras recuerdas y cómo respondió la otra persona?»</p>
+          <p>Si el coachee trae su perfil DISC, usen una observación para abrir la conversación y busquen un ejemplo concreto.</p>
+        </aside>
+      </section>
+
+      <section class="panel executive-step" data-panel hidden aria-labelledby="practice-title">
+        <div>
+          <h2 id="practice-title" tabindex="-1">Ensaya otra respuesta</h2>
+          <p class="muted">Elige una acción que puedas practicar. Díganla en voz alta y ajusten las palabras.</p>
+          <label class="field">¿Qué quieres que pase la próxima vez?
+            <textarea name="goal" rows="3" maxlength="450"></textarea>
+          </label>
+          <label class="field">¿Qué frase o acción vas a ensayar?
+            <textarea name="rehearsal" rows="3" maxlength="450"></textarea>
+          </label>
+          <label class="field">¿Qué ajustarías después de ensayarla?
+            <textarea name="adjustment" rows="3" maxlength="450"></textarea>
+          </label>
+        </div>
+        <aside class="executive-aside">
+          <h3>Pregunta para la coach</h3>
+          <p>«¿Cómo dirías la primera frase si la conversación empezara ahora?»</p>
+          <p>Después del ensayo, pregúntale cómo sonó y qué quiere cambiar antes de probarlo en una conversación real.</p>
+        </aside>
+      </section>
+
+      <section class="panel executive-step" data-panel hidden aria-labelledby="plan-title">
+        <div>
+          <h2 id="plan-title" tabindex="-1">Define el plan a 45 días</h2>
+          <p class="muted">Acuerden una conducta observable y elijan la evidencia que revisarán juntos.</p>
+          <label class="field">¿Qué vas a practicar y en qué conversaciones?
+            <textarea name="practice" rows="3" maxlength="450"></textarea>
+          </label>
+          <div class="executive-pair">
+            <label class="field">Punto de partida <input name="baseline" maxlength="160" placeholder="Ej. 1 de 4 reuniones"></label>
+            <label class="field">Meta a 45 días <input name="target" maxlength="160" placeholder="Ej. 4 de 5 reuniones"></label>
+          </div>
+          <label class="field">¿Qué vas a registrar para verificarlo?
+            <textarea name="evidence" rows="3" maxlength="450"></textarea>
+          </label>
+          <div class="executive-pair">
+            <label class="field">Revisión intermedia <input name="checkIn" type="date"></label>
+            <label class="field">Revisión final <input name="reviewDate" type="date"></label>
+          </div>
+          <label class="field">Resultado al día 45 y próximo ajuste <span class="muted executive-label-note">Para completar en el seguimiento</span>
+            <textarea name="outcome" rows="3" maxlength="450"></textarea>
+          </label>
+        </div>
+        <aside class="executive-aside">
+          <h3>Un ejemplo de práctica</h3>
+          <p>«Al cerrar la reunión, pediré confirmar el acuerdo, quién lo hará y para cuándo. Registraré si confirmé los tres puntos».</p>
+          <p>Si todavía no conoces tu punto de partida, registra las primeras ocasiones en las que aparezca la situación.</p>
+        </aside>
+      </section>
+
+      <section class="panel executive-step executive-summary" data-panel hidden aria-labelledby="summary-title">
+        <div>
+          <h2 id="summary-title" tabindex="-1">Resumen de la sesión</h2>
+          <p class="muted executive-summary-help">Revisa lo que acordaron. Puedes volver a cualquier paso para editarlo.</p>
+          <p id="empty-summary" class="callout" hidden>Aquí aparecerá lo que escribas en los pasos anteriores.</p>
+          <div id="print-report" hidden>
+            <header class="executive-print-heading">
+              <p class="executive-kicker">Coaching ejecutivo individual</p>
+              <h1>Conversaciones de liderazgo</h1>
+              <p id="print-mode" hidden>Ejemplo de exploración</p>
+            </header>
+            <dl id="session-summary"></dl>
+          </div>
+          <div class="actions">
+            <button class="button primary" id="print-button" type="button" hidden>Imprimir o guardar PDF</button>
+            <p class="muted executive-pdf-note" hidden id="print-help">En la ventana de impresión elige «Guardar como PDF».</p>
+          </div>
+        </div>
+      </section>
+
+      <div class="executive-controls">
+        <button class="button" id="previous-step" type="button" hidden>Anterior</button>
+        <button class="button primary" id="next-step" type="button">Siguiente</button>
+      </div>
+      <div class="executive-session-actions" id="session-actions">
+        <button class="button primary" id="session-finish" type="button" hidden>Enviar al coach</button>
+        <p class="muted" id="session-sync" role="status"></p>
+      </div>
+    </form>
+    </div>
+    <noscript><p class="callout">Activa JavaScript para navegar por la sesión.</p></noscript>
+  </main>
+  <footer class="frame executive-footer">Herramientas de Coaching <span>Versión __SITE_VERSION__</span></footer>
+</body>
+</html>
