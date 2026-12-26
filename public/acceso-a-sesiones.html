@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Acceso a sesiones · Coaching Paola</title>
+  <link rel="stylesheet" href="/coaching-theme.css?v=__ASSET_VERSION__">
+  <link rel="stylesheet" href="/style.css?v=__ASSET_VERSION__">
+  <script type="module" src="/acceso-a-sesiones.js?v=__ASSET_VERSION__"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="frame topbar-inner">
+      <a class="brand" href="/"><span class="mark" aria-hidden="true"><span></span></span> Coaching Paola</a>
+      <nav class="top-nav" aria-label="Navegación principal">
+        <a href="/">Inicio</a>
+        <a href="/herramientas">Herramientas</a>
+      </nav>
+    </div>
+  </header>
+  <main class="frame">
+    <section class="panel session-entry" aria-labelledby="entry-title">
+      <h1 id="entry-title">Acceso a sesiones</h1>
+      <p>Escribe el código que te compartió tu coach para abrir tu sesión.</p>
+      <form id="session-entry" action="/api/session-entry" method="post">
+        <label class="field" for="session-code">Código de la sesión
+          <input id="session-code" name="code" maxlength="48" autocomplete="off"
+            autocapitalize="characters" spellcheck="false" aria-describedby="entry-status" required>
+        </label>
+        <p id="entry-status" class="small" role="status" aria-live="polite"></p>
+        <button class="button primary" type="submit">Entrar a mi sesión</button>
+      </form>
+    </section>
+  </main>
+  <footer class="frame footer"><span>Herramientas de Coaching</span><strong class="footer-version">Versión __SITE_VERSION__</strong></footer>
+</body>
+</html>

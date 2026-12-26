@@ -1,0 +1,61 @@
+.executive-main{padding-block:40px 28px;max-width:1080px}
+.executive-sitebar .topbar-inner{flex-wrap:wrap;align-content:center;padding-block:12px}
+.executive-sitebar #return-link{font-size:.94rem}
+.executive-intro{display:grid;grid-template-columns:minmax(0,1fr) minmax(206px,.28fr);gap:22px;align-items:center;padding:clamp(23px,4vw,42px);background:var(--coaching-soft-hero);border:1px solid var(--line);border-radius:var(--coaching-card-radius)}
+.executive-intro h1{font-size:clamp(2.25rem,5vw,4rem);max-width:16ch}
+.executive-intro p:last-child{margin-bottom:0;max-width:57ch}
+.executive-kicker{font-size:.875rem;font-weight:750;color:var(--accent);margin-bottom:10px}
+.executive-intro nav{display:grid;gap:9px}
+.executive-intro nav a{text-decoration:none;text-align:center}
+.executive-stages{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:20px 0}
+.executive-stages .tab{display:flex;gap:8px;align-items:center;justify-content:flex-start;text-align:left;min-height:46px}
+.executive-stages span{font-size:.8rem;border:1px solid currentColor;min-width:1.35rem;line-height:1.25rem;text-align:center;border-radius:100%}
+.executive-step{display:grid;grid-template-columns:minmax(0,1fr) minmax(210px,.42fr);gap:26px;align-items:start}
+.executive-step h2:focus{outline:none}
+.executive-step[hidden],.executive-controls [hidden],.executive-session-actions[hidden]{display:none}
+.executive-aside{background:var(--coaching-mint);border:1px solid var(--coaching-line);color:var(--coaching-ink);padding:18px;border-radius:14px}
+.executive-aside h3{font-size:1.2rem}
+.executive-aside p{font-size:.95rem}
+.executive-aside p:last-child{margin-bottom:0}
+.executive-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.executive-label-note{font-size:.875rem;font-weight:400}
+.executive-controls{display:flex;justify-content:space-between;gap:12px;margin-top:16px}
+.executive-controls #next-step{margin-inline-start:auto}
+.executive-session-actions{margin-top:14px;font-size:.92rem;display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:10px}
+.executive-session-actions p{margin:0}
+.executive-reset{padding:0;color:var(--deep);border:0;background:none;text-decoration:underline}
+.executive-session-actions dialog{width:min(480px,calc(100% - 36px));border:1px solid var(--line);border-radius:18px;color:var(--ink);padding:24px}
+.executive-session-actions dialog::backdrop{background:var(--coaching-overlay)}
+.executive-summary{display:block}
+.executive-summary .actions{align-items:center}
+.executive-pdf-note{margin:0;font-size:.92rem}
+.executive-print-heading{display:none}
+#session-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:0}
+#session-summary div{padding:13px;background:var(--coaching-paper);border:1px solid var(--line);border-radius:12px;break-inside:avoid}
+#session-summary dt{font-weight:700;margin-bottom:5px}
+#session-summary dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.executive-footer{display:flex;justify-content:space-between;gap:12px;padding-block:16px 28px;border-top:1px solid var(--line);font-size:.88rem;color:var(--muted)}
+@media(max-width:710px){
+  .executive-main{padding-top:22px}
+  .executive-intro,.executive-step{grid-template-columns:minmax(0,1fr)}
+  .executive-intro nav,.executive-stages{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .executive-intro nav .button{font-size:.9rem;padding-inline:8px}
+}
+@media(max-width:420px){
+  .executive-pair,#session-summary{grid-template-columns:minmax(0,1fr)}
+  .executive-stages .tab{font-size:.86rem;padding-inline:9px}
+}
+@media print{
+  @page{margin:16mm}
+  body{background:white;color:black;font-size:10pt}
+  .executive-sitebar,.executive-intro,.executive-stages,.executive-controls,.executive-footer,.executive-session-actions,
+  .executive-step:not(.executive-summary),#summary-title,.executive-summary-help,.executive-summary .actions{display:none!important}
+  .executive-main{width:100%;padding:0}
+  .executive-summary{background:white;border:0;padding:0;box-shadow:none}
+  .executive-print-heading{display:block}
+  .executive-print-heading h1{font-size:24pt}
+  .executive-kicker{color:black}
+  #session-summary div{background:white;border-color:#888}
+}
+
+#session-access[hidden], #session-activity[hidden], #coach-exploration[hidden], #session-finish[hidden]{display:none!important}
