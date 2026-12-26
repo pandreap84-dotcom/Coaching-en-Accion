@@ -61,7 +61,9 @@ const { values: flags } = parseArgs({ options: { host: { type: 'string' }, port:
 const port = Number(flags.port || process.env.PORT || 3000);
 createServer(async (incoming, outgoing) => {
   try {
-    const request = new Request(new URL(incoming.url, 'http://' + incoming.headers.host), {
+    const proto = String(incoming.headers['x-forwarded-proto'] || 'http').split(',')[0].trim();
+    const host = incoming.headers.host || 'localhost:' + port;
+    const request = new Request(new URL(incoming.url, proto + '://' + host), {
       method: incoming.method, headers: incoming.headers,
       ...(incoming.method !== 'GET' && incoming.method !== 'HEAD' ? { body: incoming, duplex: 'half' } : {}),
     });
@@ -71,7 +73,7 @@ createServer(async (incoming, outgoing) => {
       response = await api(request, db, {
         setupCode: process.env.COACH_SETUP_CODE,
         pepper: process.env.COACH_PASSWORD_PEPPER,
-        secureCookies: false,
+        secureCookies: proto === 'https',
       });
     } else if (types[path] || toolRoutes.includes(path)) {
       const [file, type] = types[path] || types['/'];
