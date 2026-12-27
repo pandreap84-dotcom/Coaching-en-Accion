@@ -75,16 +75,17 @@ Notas:
 - No hace falta volver a aplicar migraciones si no hay archivos nuevos en `drizzle/`.
 - Después de desplegar, comprueba `/`, `/herramientas`, `/coach`, `/acceso-a-sesiones`, `/api/coach-auth` y el inicio de sesión en `/coach`.
 
-## Integración Git / Workers Builds (pendiente de revisar en el panel)
+## Integración Git / Workers Builds
 
-En el panel de Cloudflare, el Worker estaba vinculado al repositorio `pandreap84-dotcom/Coaching-en-Accion`, rama `main`, con Build command `npm run build` y Deploy command `npx wrangler deploy`. Esa integración **no** corresponde a esta rama (`recuperacion-v115`) y podría sobrescribir el despliegue si se hace push a `main`.
+El Worker `coaching-en-accion` está vinculado en Cloudflare Workers Builds al repositorio `pandreap84-dotcom/Coaching-en-Accion`. La integración apuntaba a la rama antigua `sites/v90-herramientas-de-acercamiento`; el **2026-12-27** se cambió a `recuperacion-v115` mediante la API de Workers Builds (Workers Builds Configuration Edit), conservando:
 
-Opciones recomendadas en el panel de Cloudflare (Workers & Pages → `coaching-en-accion` → Settings → Build):
+- Build command: `npm run build`
+- Deploy command: `npx wrangler deploy`
+- Root directory: `/`
+- Auto build: activado
+- Previews: activado (sin cambios)
 
-1. Cambiar la rama de la integración a `recuperacion-v115` y guardar, o
-2. Desactivar los builds automáticos de Git mientras se trabaja solo con despliegue manual.
-
-`main` no se ha modificado. Hasta cambiar la integración, no hagas push a `main` si no quieres arriesgar el despliegue actual.
+Con esta configuración, cada push a `recuperacion-v115` que cumpla los filtros de rutas (`*`, sin exclusiones) inicia un build y, si termina correctamente, publica el Worker existente. `main` no participa en el despliegue y no se ha modificado. No cambies la rama de la integración a `main` ni publiques secretos en el repositorio.
 
 ## Verificación realizada
 
