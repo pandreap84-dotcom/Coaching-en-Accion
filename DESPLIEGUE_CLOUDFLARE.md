@@ -89,6 +89,8 @@ Con esta configuración, cada push a `recuperacion-v115` que cumpla los filtros 
 
 Verificado el **2026-12-27** con el commit `77ebf08`: el push a `recuperacion-v115` disparó el build `15409c9c-9e6a-4d1e-9d15-12439ff5dbdb` (resultado `success`) y publicó la versión `25ceb82c-7639-42d1-98c2-6f2d07950fe9` (deployment `fe341589-685b-4ee1-bbb9-9a9d9234a27e`). Un push que solo cambie documentación también dispara build y redepliega el mismo código.
 
+El mismo **2026-12-27**, el commit `89e83ed` actualizó `siteVersion` y el pie visible a **115**; el push disparó el build `33ca0dca-fe7a-43e6-a0c9-8a52379e9134` (resultado `success`) y publicó la versión `5d7dbcf6-71cd-48b7-8ebb-2d83206142cb` (deployment `a146718c-4039-4ff4-81ac-d745ffdef50c`).
+
 ## Correcciones aplicadas (2026-12-27)
 
 - `DELETE /api/sessions/:id/delete-session` elimina también `reinvencion_notes`, `reinvencion_own` y `reinvencion_rounds` antes de borrar la sesión, evitando el error 500 por clave foránea cuando la sesión tenía una ronda de Reinvención.
@@ -100,13 +102,13 @@ Verificado el **2026-12-27** con el commit `77ebf08`: el push a `recuperacion-v1
 
 - Antes de limpiar D1 se exportó un respaldo SQL privado fuera del repositorio (`RESPALDO_PRIVADO_CLOUDFLARE_2026-12-27/`). No subir respaldos, bases de datos ni datos reales al repositorio.
 - Para exportar un respaldo nuevo: `wrangler d1 export coaching-en-accion --remote --output <archivo.sql>`, guardando el archivo fuera del repositorio.
-- Rollback de código: usar Cloudflare Dashboard o `wrangler rollback` para volver a la versión anterior del Worker. La versión previa al fix era `bb88a3d1-c923-46cc-93d1-0fa7e3cccc5c` (deployment `7ffa69df-9556-4527-bc28-95a124165d63`).
+- Rollback de código: usar Cloudflare Dashboard o `wrangler rollback` para volver a la versión anterior del Worker. La versión previa al fix era `bb88a3d1-c923-46cc-93d1-0fa7e3cccc5c` (deployment `7ffa69df-9556-4527-bc28-95a124165d63`); la inmediatamente anterior a la versión 115 es `25ceb82c-7639-42d1-98c2-6f2d07950fe9` (aún con pie «Versión 90»).
 - Rollback de datos: restaurar el respaldo SQL privado o usar Time Travel de D1 desde el panel de Cloudflare. Antes de cualquier escritura manual, exportar respaldo nuevo y actuar solo por IDs/códigos concretos; nunca hacer borrados masivos.
 - Tras cualquier restauración o limpieza, ejecutar el SQL de conteos y comparar los 44 campos contra el baseline esperado.
 
 ## Verificación realizada
 
 - **Verificación inicial (2026-12-27):** rutas HTML `/`, `/herramientas`, `/coach` y `/acceso-a-sesiones` → 200; `GET /api/coach-auth` → `{"needsSetup":false}`; login con `CoachPaola` → 200; contraseña incorrecta → 401; `GET /api/coach` autenticado → 200; sin sesión → 401; sesión compartida con dos participantes y resultado grupal; PDF de informe de selección → 200 `application/pdf`; todo en el plan gratuito.
-- **Verificación final (2026-12-27):** arnés `live_verify.cjs` contra producción → **378 comprobaciones aprobadas, 0 fallidas** (`LIVE_OK`), secciones A–M. Los residuos sintéticos de las pruebas se limpiaron por IDs exactos y D1 volvió al baseline: `sessions=1` (solo la sesión `00000000000000000000000000000000`), `participants=0`, tablas de actividad en 0, `disc_teams=0`, `disc_invitations=0`, `coach_account=1`, `coach_logins=6`, `coach_login_attempts=0`, `d1_migrations=31`, `pragma_foreign_keys=1`.
+- **Verificación final (2026-12-27):** arnés `live_verify.cjs` contra producción, ejecutado antes y después de publicar la versión 115 → **378 comprobaciones aprobadas y 0 fallidas en cada corrida** (`LIVE_OK`), secciones A–M. Los residuos sintéticos de las pruebas se limpiaron por IDs exactos y D1 volvió al baseline: `sessions=1` (solo la sesión `00000000000000000000000000000000`), `participants=0`, tablas de actividad en 0, `disc_teams=0`, `disc_invitations=0`, `coach_account=1`, `coach_logins=6`, `coach_login_attempts=0`, `d1_migrations=31`, `pragma_foreign_keys=1`.
 - **Verificación visual en navegador:** `/`, `/herramientas`, `/acceso-a-sesiones` y `/coach` (login) renderizan correctamente, muestran «Versión 115» y no presentan imágenes rotas ni errores de consola, salvo el 401 esperado de `GET /api/coach-auth` sin sesión.
 - **Pendiente no bloqueante:** faltan las cabeceras `strict-transport-security`, `content-security-policy` y `x-frame-options` en `/`, y sigue pendiente una prueba manual exhaustiva en navegador (escritorio y móvil) de todas las herramientas, exploradores y PDFs específicos.
