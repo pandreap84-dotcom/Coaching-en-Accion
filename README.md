@@ -1,5 +1,12 @@
 # Rueda Ejecutiva
 
+> **Rama de recuperación `recuperacion-v115`**  
+> Este repositorio contiene la recuperación de Herramientas de Coaching / Coaching en Acción: frontend v115 exacto y módulos reconstruidos y etiquetados (Selección DISC, Metas personales, Reinvención) sobre la base AI Studio v90.  
+> - Informe completo: [INFORME_RECUPERACION.md](INFORME_RECUPERACION.md)  
+> - Cómo continuar el trabajo (tú u otra IA): [INSTRUCCIONES_CONTINUACION.md](INSTRUCCIONES_CONTINUACION.md)  
+> - Página local: [http://localhost:3000](http://localhost:3000) tras `npm ci`, `npm run build` y `npm start`. No hay URL pública: el sitio original de producción devuelve 404 y la app necesita servidor Node/SQLite (GitHub aloja el código, no ejecuta la app).  
+> - `main` no se ha modificado; los cambios de recuperación viven en la rama `recuperacion-v115`.
+
 Herramienta en español para facilitar sesiones de diagnóstico y coaching de equipos.
 
 1. En el inicio, cada persona puede comenzar una evaluación individual. El panel del coach permite crear sesiones de equipo.

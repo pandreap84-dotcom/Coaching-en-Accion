@@ -1,0 +1,113 @@
+# Instrucciones para continuar el trabajo (rama `recuperacion-v115`)
+
+Guía para retomar el desarrollo —tú o cualquier IA— desde GitHub, con el estado real de la recuperación.
+
+## 1. Enlaces
+
+| Concepto | Enlace |
+|---|---|
+| Repositorio | https://github.com/pandreap84-dotcom/Coaching-en-Accion |
+| Rama de trabajo | https://github.com/pandreap84-dotcom/Coaching-en-Accion/tree/recuperacion-v115 |
+| Comparación con `main` | https://github.com/pandreap84-dotcom/Coaching-en-Accion/compare/main...recuperacion-v115 |
+| Página local | http://localhost:3000 (tras `npm ci`, `npm run build` y `npm start`) |
+
+**Sobre la página:** la aplicación necesita servidor Node.js + SQLite, por lo que **no tiene una URL pública** en GitHub Pages ni en GitHub (GitHub aloja el código, no ejecuta la app). El sitio original de producción (`rueda-ejecutiva-coaching.rea-de-traba-7672.chatgpt.site`) devuelve 404 y no se publicó la app en internet. Para verla visualmente, ejecútala en local y abre `http://localhost:3000`.
+
+Si en el futuro se autoriza publicarla en internet, habrá que desplegarla en un hosting que ejecute Node 22 con almacenamiento persistente para SQLite (o el bundle Worker con D1) y configurar las variables de entorno allí; nunca subir secretos ni datos reales al repositorio.
+
+## 2. Estado actual (no perder de vista)
+
+- **Frontend v115:** original exacto recuperado (16 activos en `public/` y `public/*.webp`, `favicon.ico`). En la rama, `public/reinvencion.js` lleva además un parche etiquetado de v116; el original v115 exacto está en el paquete externo `recuperado/sitios_v115/`.
+- **Backend:** base AI Studio v90 + módulos **reconstruidos y etiquetados**: Selección DISC, Matriz de metas personales, backend de Reinvención y directorio de etapas del coach. **No** es el backend original de ChatGPT Sites v115 (no recuperado; producción en 404).
+- **Versiones:** visible «Versión 90» y `siteVersion: 90`. **v116** solo tiene evidencia HTML (activos no recuperados). **v162** sin evidencia. No declarar recuperadas ninguna de las dos.
+- **Sesiones históricas:** 18 identificadas por metadatos; **contenido recuperado: 0**. No inventar ni sembrar datos reales.
+- **Verificación:** `npm ci` + `npm run build` + `node --check dist/server/index.js` correctos; suites Node 339/0 y Worker 95/0 sobre el código del commit `d186786…` (el commit de documentación no cambia código).
+- **`main`:** intacta en `aebb6e3cfb8a5a22123e88badd90b39bb095da35`. No se ha fusionado nada ni abierto PR.
+
+Detalle completo: [`INFORME_RECUPERACION.md`](INFORME_RECUPERACION.md).
+
+## 3. Reglas para futuros cambios
+
+1. Trabaja en `recuperacion-v115` o crea una rama nueva a partir de ella. **No** hagas push a `main` ni `force push` sin autorización expresa.
+2. No inventes datos ni presentes reconstrucciones como originales. Conserva las etiquetas «Módulo reconstruido» / «Backend reconstruido» y las notas de módulo reconstruido.
+3. No declares recuperadas v116 ni v162 sin evidencia nueva.
+4. Mantén `siteVersion` y el pie «Versión» en **90** mientras no se trate de una versión nueva. Cuando crees una versión nueva, sigue `AGENTS.md`: actualiza `siteVersion` y el pie «Versión N» en portada y panel del coach, y pruébalo en la compilación.
+5. No subas al repositorio contraseñas, códigos de configuración, tokens, bases de datos, `data/`, `node_modules`, `dist`, informes descargados ni respuestas de sesiones reales. El `.gitignore` ya cubre lo habitual.
+6. Antes de cambiar código, revisa `AGENTS.md` (flujo de herramientas y exploradores). Mantén los exploradores en modo sin datos reales.
+7. Cualquier cambio funcional debe compilarse y probarse antes del commit.
+
+## 4. Ejecutar en local
+
+Requisitos: Node.js >= 22.13 (probado con 22.13.1; usa `node:sqlite`).
+
+```bash
+npm ci
+npm run build
+npm start
+```
+
+Abre `http://localhost:3000`. El servidor crea `data/sesiones.sqlite` con las migraciones al arrancar; no incluyas `data/` en commits ni en paquetes.
+
+Para el panel del coach, define antes de arrancar variables propias (no las guardes en el repo):
+
+```powershell
+$env:COACH_SETUP_CODE = '<código de configuración que elijas>'
+$env:COACH_PASSWORD_PEPPER = '<cadena aleatoria larga>'
+npm start
+```
+
+Crea tu usuario en el primer acceso. No uses datos reales en copias de prueba.
+
+## 5. Verificación antes de cada commit
+
+```bash
+npm run build
+node --check dist/server/index.js
+```
+
+Comprueba además, en la build, que la portada y el panel del coach muestren el pie «Versión 90» (o el número nuevo si estás creando versión) y que las rutas principales respondan: `/`, `/herramientas`, `/coach`, `/coaching-de-vida`, `/coaching-de-equipos`, `/test-disc`, `/seleccion-disc`.
+
+Las suites de integración (Node 339 y Worker 95) y sus salidas están en el paquete externo de recuperación (ZIP), en `evidencia/pruebas/` y en los scripts de prueba usados durante la recuperación. Si añades pruebas al repositorio, ejecútalas antes del push.
+
+## 6. Flujo sugerido para cambios y nuevas versiones
+
+```bash
+git clone https://github.com/pandreap84-dotcom/Coaching-en-Accion.git
+cd Coaching-en-Accion
+git checkout recuperacion-v115
+# o: git checkout -b version-91 recuperacion-v115
+
+# ... cambios ...
+npm run build
+node --check dist/server/index.js
+
+git status
+git add <archivos>
+git commit -m "Descripción del cambio"
+git push origin recuperacion-v115
+```
+
+Para subir a GitHub necesitas autorización de la cuenta propietaria (`pandreap84-dotcom`): iniciar sesión en el navegador cuando Git Credential Manager lo solicite o usar un token de acceso personal con permiso de escritura. Nunca escribas el token en el chat ni en archivos del repositorio.
+
+## 7. Contexto para otra IA
+
+Puedes pasar este bloque a la IA que continúe:
+
+```text
+Trabaja sobre el repositorio https://github.com/pandreap84-dotcom/Coaching-en-Accion,
+rama recuperacion-v115 (no toques main sin autorización). El código es la recuperación de
+Herramientas de Coaching: frontend v115 exacto y módulos reconstruidos y etiquetados
+(Selección DISC, Metas personales, Reinvención) sobre la base AI Studio v90; el backend
+original de ChatGPT Sites v115 no se recuperó. siteVersion y el pie visible son 90; no
+declares recuperadas v116 ni v162 ni inventes datos de sesiones. Lee INFORME_RECUPERACION.md,
+INSTRUCCIONES_CONTINUACION.md y AGENTS.md antes de cambiar nada. Node >= 22.13:
+npm ci && npm run build && npm start (http://localhost:3000). Verifica con
+node --check dist/server/index.js antes de hacer commit y push.
+```
+
+## 8. Pendientes reales
+
+- Reemplazar la reconstrucción por el backend original v115 solo si aparece una copia externa o acceso al proyecto original.
+- Contenido de las 18 sesiones históricas: no recuperado (depende de la base de producción o de PDF/EML ya inexistentes).
+- Activos v116 y versión v162: sin evidencia recuperable.
+- Decidir si se integra `recuperacion-v115` a `main` o se despliega en un hosting público.
