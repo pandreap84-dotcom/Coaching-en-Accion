@@ -5,6 +5,7 @@
 > - Informe completo: [INFORME_RECUPERACION.md](INFORME_RECUPERACION.md)  
 > - Cómo continuar el trabajo (tú u otra IA): [INSTRUCCIONES_CONTINUACION.md](INSTRUCCIONES_CONTINUACION.md)  
 > - **Aplicación publicada (Cloudflare Workers + D1):** [https://coaching-en-accion.p-andrea-p84.workers.dev](https://coaching-en-accion.p-andrea-p84.workers.dev) — panel del coach en [/coach](https://coaching-en-accion.p-andrea-p84.workers.dev/coach). Detalles y redepliegue: [DESPLIEGUE_CLOUDFLARE.md](DESPLIEGUE_CLOUDFLARE.md).  
+> - **Versión publicada:** 115 (`siteVersion: 115`); incluye las correcciones de borrado de Reinvención/DISC y la verificación live completa (378 comprobaciones, 0 fallidas).  
 > - Página local: [http://localhost:3000](http://localhost:3000) tras `npm ci`, `npm run build` y `npm start`. GitHub Pages no ejecuta la aplicación (solo es hosting estático); el sitio original de ChatGPT Sites devuelve 404.  
 > - `main` no se ha modificado; los cambios de recuperación viven en la rama `recuperacion-v115`.
 

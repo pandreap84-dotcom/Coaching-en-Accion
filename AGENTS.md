@@ -19,7 +19,7 @@ Respalda el código fuente de cada versión en `pandreap84-dotcom/Rueda-Ejecutiv
 - **Producción:** la aplicación está publicada en Cloudflare Workers + D1 con `wrangler.toml` (Worker `coaching-en-accion`, binding `DB`). Guía de despliegue: `DESPLIEGUE_CLOUDFLARE.md`. No guardes secretos en el repositorio ni edites migraciones ya aplicadas en D1; para cambios de esquema crea una migración nueva en `drizzle/`.
 - Mantén las etiquetas de «Módulo reconstruido» / «Backend reconstruido» en el código y en la interfaz; no presentes reconstrucciones como originales.
 - No declares recuperadas las versiones v116 ni v162 sin evidencia nueva. De v116 solo hay HTML cacheado que referencia activos no recuperados.
-- La versión visible y `siteVersion` del estado recuperado se mantienen en 90. Para nuevas versiones aplica la regla de versión de este archivo: actualiza `siteVersion` y el pie «Versión N» en portada y panel del coach, y compruébalo en la compilación.
+- La versión visible y `siteVersion` del estado publicado se actualizaron a **115** el 2026-12-27 (antes 90), según la regla de versión de este archivo. Para nuevas versiones actualiza `siteVersion` y el pie «Versión N» en portada y panel del coach, y compruébalo en la compilación.
 - No inventes datos de sesiones ni siembres bases de datos con datos ficticios presentándolos como reales.
 - No hagas push a `main` ni `force push` sin autorización; trabaja en `recuperacion-v115` o en una rama nueva.
 - No incluyas en el repositorio secretos, credenciales, bases de datos, `data/`, `node_modules`, `dist` ni respuestas o informes de sesiones reales.

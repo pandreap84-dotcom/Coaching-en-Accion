@@ -22,10 +22,10 @@ El despliegue, los secretos y la verificación están documentados en [`DESPLIEG
 
 - **Frontend v115:** original exacto recuperado (16 activos en `public/` y `public/*.webp`, `favicon.ico`). En la rama, `public/reinvencion.js` lleva además un parche etiquetado de v116; el original v115 exacto está en el paquete externo `recuperado/sitios_v115/`.
 - **Backend:** base AI Studio v90 + módulos **reconstruidos y etiquetados**: Selección DISC, Matriz de metas personales, backend de Reinvención y directorio de etapas del coach. **No** es el backend original de ChatGPT Sites v115 (no recuperado; producción en 404).
-- **Versiones:** visible «Versión 90» y `siteVersion: 90`. **v116** solo tiene evidencia HTML (activos no recuperados). **v162** sin evidencia. No declarar recuperadas ninguna de las dos.
+- **Versiones:** la versión publicada muestra «Versión 115» y `siteVersion: 115` (actualizado el 2026-12-27 para reflejar la rama `recuperacion-v115`). **v116** solo tiene evidencia HTML (activos no recuperados). **v162** sin evidencia. No declarar recuperadas ninguna de las dos.
 - **Sesiones históricas:** 18 identificadas por metadatos; **contenido recuperado: 0**. No inventar ni sembrar datos reales.
-- **Verificación local:** `npm ci` + `npm run build` + `node --check dist/server/index.js` correctos; suites Node 339/0 y Worker 95/0 sobre el código del commit `d186786…` (el commit de documentación no cambia código).
-- **Producción (2026-12-27):** Worker `coaching-en-accion` publicado con el bundle real de esta rama; D1 `coaching-en-accion` (`55467cc5-f41d-47ad-b04a-c5530ad597d2`) con las 31 migraciones aplicadas; secretos `COACH_SETUP_CODE` y `COACH_PASSWORD_PEPPER` cargados en Cloudflare; cuenta productiva `CoachPaola` creada. Probados en el plan gratuito: rutas HTML, login, sesión compartida con dos participantes y PDF de selección en servidor. Detalles en [`DESPLIEGUE_CLOUDFLARE.md`](DESPLIEGUE_CLOUDFLARE.md).
+- **Verificación local:** `npm ci` + `npm run build` + `node --check dist/server/index.js` correctos; suites Node 339/0 y Worker 95/0 sobre el código con las correcciones de borrado y la versión 115.
+- **Producción (2026-12-27):** Worker `coaching-en-accion` publicado con el bundle real de esta rama mediante Workers Builds (la integración apunta a `recuperacion-v115`); D1 `coaching-en-accion` (`55467cc5-f41d-47ad-b04a-c5530ad597d2`) con las 31 migraciones aplicadas; secretos `COACH_SETUP_CODE` y `COACH_PASSWORD_PEPPER` cargados en Cloudflare; cuenta productiva `CoachPaola` creada. Verificados en el plan gratuito: rutas HTML (200), login, sesión compartida con dos participantes, PDF de selección en servidor y arnés `live_verify.cjs` con **378 comprobaciones aprobadas y 0 fallidas** (`LIVE_OK`). Los datos sintéticos de las pruebas se limpiaron por IDs exactos y D1 quedó en el baseline (`sessions=1`, tablas de actividad en 0, `disc_teams=0`, `coach_logins=6`). Detalles en [`DESPLIEGUE_CLOUDFLARE.md`](DESPLIEGUE_CLOUDFLARE.md).
 - **`main`:** intacta en `aebb6e3cfb8a5a22123e88badd90b39bb095da35`. No se ha fusionado nada ni abierto PR.
 
 Detalle completo: [`INFORME_RECUPERACION.md`](INFORME_RECUPERACION.md).
@@ -35,11 +35,11 @@ Detalle completo: [`INFORME_RECUPERACION.md`](INFORME_RECUPERACION.md).
 1. Trabaja en `recuperacion-v115` o crea una rama nueva a partir de ella. **No** hagas push a `main` ni `force push` sin autorización expresa.
 2. No inventes datos ni presentes reconstrucciones como originales. Conserva las etiquetas «Módulo reconstruido» / «Backend reconstruido» y las notas de módulo reconstruido.
 3. No declares recuperadas v116 ni v162 sin evidencia nueva.
-4. Mantén `siteVersion` y el pie «Versión» en **90** mientras no se trate de una versión nueva. Cuando crees una versión nueva, sigue `AGENTS.md`: actualiza `siteVersion` y el pie «Versión N» en portada y panel del coach, y pruébalo en la compilación.
+4. Mantén `siteVersion` y el pie «Versión» en **115** mientras no se trate de una versión nueva. Cuando crees una versión nueva, sigue `AGENTS.md`: actualiza `siteVersion` y el pie «Versión N» en portada y panel del coach, y pruébalo en la compilación.
 5. No subas al repositorio contraseñas, códigos de configuración, tokens, bases de datos, `data/`, `node_modules`, `dist`, informes descargados ni respuestas de sesiones reales. El `.gitignore` ya cubre lo habitual.
 6. Antes de cambiar código, revisa `AGENTS.md` (flujo de herramientas y exploradores). Mantén los exploradores en modo sin datos reales.
 7. Cualquier cambio funcional debe compilarse y probarse antes del commit.
-8. Para publicar cambios en producción usa `wrangler.toml` y sigue [`DESPLIEGUE_CLOUDFLARE.md`](DESPLIEGUE_CLOUDFLARE.md). No borres ni sobrescribas la base D1 ni cambies secretos sin necesidad. Mientras la integración Git del Worker siga apuntando a `main` en el panel de Cloudflare, no hagas push a `main`.
+8. Para publicar cambios en producción usa `wrangler.toml` y sigue [`DESPLIEGUE_CLOUDFLARE.md`](DESPLIEGUE_CLOUDFLARE.md). No borres ni sobrescribas la base D1 ni cambies secretos sin necesidad. La integración Git/Workers Builds del Worker apunta a `recuperacion-v115`; no la cambies a `main` ni hagas push a `main` sin autorización expresa.
 
 ## 4. Ejecutar en local
 
@@ -70,7 +70,7 @@ npm run build
 node --check dist/server/index.js
 ```
 
-Comprueba además, en la build, que la portada y el panel del coach muestren el pie «Versión 90» (o el número nuevo si estás creando versión) y que las rutas principales respondan: `/`, `/herramientas`, `/coach`, `/coaching-de-vida`, `/coaching-de-equipos`, `/test-disc`, `/seleccion-disc`.
+Comprueba además, en la build, que la portada y el panel del coach muestren el pie «Versión 115» (o el número nuevo si estás creando versión) y que las rutas principales respondan: `/`, `/herramientas`, `/coach`, `/coaching-de-vida`, `/coaching-de-equipos`, `/test-disc`, `/seleccion-disc`.
 
 Las suites de integración (Node 339 y Worker 95) y sus salidas están en el paquete externo de recuperación (ZIP), en `evidencia/pruebas/` y en los scripts de prueba usados durante la recuperación. Si añades pruebas al repositorio, ejecútalas antes del push.
 
@@ -106,7 +106,7 @@ Trabaja sobre el repositorio https://github.com/pandreap84-dotcom/Coaching-en-Ac
 rama recuperacion-v115 (no toques main sin autorización). El código es la recuperación de
 Herramientas de Coaching: frontend v115 exacto y módulos reconstruidos y etiquetados
 (Selección DISC, Metas personales, Reinvención) sobre la base AI Studio v90; el backend
-original de ChatGPT Sites v115 no se recuperó. siteVersion y el pie visible son 90; no
+original de ChatGPT Sites v115 no se recuperó. siteVersion y el pie visible son 115; no
 declares recuperadas v116 ni v162 ni inventes datos de sesiones. Lee INFORME_RECUPERACION.md,
 INSTRUCCIONES_CONTINUACION.md y AGENTS.md antes de cambiar nada. Node >= 22.13:
 npm ci && npm run build && npm start (http://localhost:3000). Verifica con
@@ -121,5 +121,5 @@ en el repositorio.
 - Reemplazar la reconstrucción por el backend original v115 solo si aparece una copia externa o acceso al proyecto original.
 - Contenido de las 18 sesiones históricas: no recuperado (depende de la base de producción o de PDF/EML ya inexistentes).
 - Activos v116 y versión v162: sin evidencia recuperable.
-- Revisar en el panel de Cloudflare la integración Git / Workers Builds del Worker `coaching-en-accion`: apunta a `main` con build `npm run build` y deploy `npx wrangler deploy`; cambiarla a `recuperacion-v115` o desactivar builds automáticos para evitar que un push a `main` sobrescriba el despliegue.
-- Probar manualmente en navegador (escritorio y móvil) todas las herramientas, exploradores y PDFs específicos. La verificación automática cubrió rutas principales, login, sesión compartida de dos participantes y un PDF de proceso de selección.
+- Endurecer cabeceras de seguridad en `/`: faltan `strict-transport-security`, `content-security-policy` y `x-frame-options` (no bloqueante para el funcionamiento actual).
+- Probar manualmente en navegador (escritorio y móvil) todas las herramientas, exploradores y PDFs específicos. La verificación automática cubrió rutas principales, login, sesión compartida de dos participantes, PDF de proceso de selección y el arnés live completo (378 comprobaciones); la verificación visual cubrió portada, `/herramientas`, `/acceso-a-sesiones` y `/coach`.
