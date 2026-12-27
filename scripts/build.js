@@ -64,7 +64,7 @@ try {
 const auth = await readFile('coach-auth.js', 'utf8');
 const disc = assets['/disc-model.js'].body;
 // The Worker uses the same PDF renderer and jsPDF distribution as the Explorer.
-const withoutImports = source => source.replace(/^import[\s\S]*?;\n/gm, '');
+const withoutImports = source => source.replace(/^import[\s\S]*?;\r?\n/gm, '');
 const intakeApi = withoutImports(await readFile('vida-ingreso-api.js', 'utf8'));
 const reinvencionApi = withoutImports(await readFile('reinvencion-api.js', 'utf8'));
 const seleccionApi = withoutImports(await readFile('seleccion-api.js', 'utf8'));
