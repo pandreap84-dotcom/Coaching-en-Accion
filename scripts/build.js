@@ -39,6 +39,7 @@ for (const [path, file, type] of [
   ['/strengths.js', 'strengths.js', 'text/javascript; charset=utf-8'],
   ['/adn.js', 'adn.js', 'text/javascript; charset=utf-8'],
   ['/coach-tabs.js', 'coach-tabs.js', 'text/javascript; charset=utf-8'],
+  ['/coach-archive.js', 'coach-archive.js', 'text/javascript; charset=utf-8'],
   ['/app.js', 'app.js', 'text/javascript; charset=utf-8'],
   ['/diagnostico-individual.js', 'diagnostico-individual.js', 'text/javascript; charset=utf-8'],
   ['/retos.js', 'retos.js', 'text/javascript; charset=utf-8'],

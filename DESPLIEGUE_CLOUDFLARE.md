@@ -1,6 +1,6 @@
 # Despliegue en Cloudflare Workers + D1
 
-Estado verificado el **2026-12-27** sobre la rama `recuperacion-v115`.
+Estado verificado el **2026-12-27** sobre la rama `recuperacion-v115`, versión de aplicación **116**.
 
 ## URL pública
 
@@ -9,6 +9,7 @@ Estado verificado el **2026-12-27** sobre la rama `recuperacion-v115`.
 | Aplicación | https://coaching-en-accion.p-andrea-p84.workers.dev |
 | Herramientas | https://coaching-en-accion.p-andrea-p84.workers.dev/herramientas |
 | Panel del coach | https://coaching-en-accion.p-andrea-p84.workers.dev/coach |
+| Sección privada del coach | https://coaching-en-accion.p-andrea-p84.workers.dev/coach?herramienta=discamus-recuperacion |
 | Acceso a sesiones | https://coaching-en-accion.p-andrea-p84.workers.dev/acceso-a-sesiones |
 
 El Worker `coaching-en-accion` ya existía en la cuenta de Cloudflare; se reemplazó su contenido por el bundle real de esta rama. No se creó otro Worker.
@@ -26,19 +27,45 @@ El Worker `coaching-en-accion` ya existía en la cuenta de Cloudflare; se reempl
 | `compatibility_date` | `2026-12-17` |
 | `compatibility_flags` | `["nodejs_compat"]` (el bundle usa `Buffer`/`process`) |
 | Entrada | `dist/server/index.js` (generado por `node scripts/build.js`) |
-| Migraciones | `drizzle/0000_initial.sql` … `drizzle/0030_life_goals.sql` |
+| Migraciones | `drizzle/0000_initial.sql` … `drizzle/0031_coach_archive.sql` |
 
 La configuración está en `wrangler.toml`. El plan de Cloudflare utilizado es el **gratuito**; no se activó ningún plan de pago.
 
 ## Migraciones aplicadas
 
-Las 31 migraciones se aplicaron correctamente a D1 con:
+Las 32 migraciones se aplicaron correctamente a D1 con:
 
 ```bash
 wrangler d1 migrations apply coaching-en-accion --remote
 ```
 
-Todas figuran como aplicadas en la tabla `d1_migrations`, incluida `0017_retos_access_and_audio.sql` (trigger con `BEGIN … END`). No edites migraciones ya aplicadas: si necesitas cambiar el esquema, crea una migración nueva.
+Todas figuran como aplicadas en la tabla `d1_migrations`, incluidas `0017_retos_access_and_audio.sql` (trigger con `BEGIN . END`) y `0031_coach_archive.sql` (tres tablas y un índice para el archivo privado del coach). No edites migraciones ya aplicadas: si necesitas cambiar el esquema, crea una migración nueva.
+
+## Sección privada «Discamus · recuperación»
+
+La versión 116 añade al panel del coach una pestaña y ruta privadas:
+
+- **Ruta:** `/coach?herramienta=discamus-recuperacion` (pestaña «Discamus · recuperación» en la navegación del coach).
+- **Interfaz:** `public/coach-archive.js`, cargado solo en esa vista del panel; render de Markdown con nodos DOM y `textContent` (sin `innerHTML`), descargas y estilos en `public/style.css`.
+- **API:** solo `GET`, siempre protegida por `hasCoachSession`:
+  - `GET /api/coach-archive`: lista de documentos y metadatos de archivos, sin vista previa ni cuerpos.
+  - `GET /api/coach-archive/:id` o `/:docKey`: detalle y vista previa Markdown del documento.
+  - `GET /api/coach-archive/file/:fileId`: descarga como `attachment`, con `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, verificación de tamaño y SHA-256 antes de responder.
+- **Almacenamiento:** las tres tablas de la migración `0031_coach_archive.sql` (`coach_archive_documents`, `coach_archive_files`, `coach_archive_file_chunks`). Los archivos se guardan como fragmentos base64 de hasta 60.000 caracteres para respetar los límites de D1; el Worker los reensambla y valida antes de cada descarga.
+- **Privacidad:** el contenido reconstruido de Discamus vive únicamente en el registro privado de D1 y en la carpeta privada de respaldo fuera del repositorio. No se copia al repositorio ni se sirve en páginas públicas o a participantes. Los documentos reconstruidos se marcan como tales; las fuentes originales recuperadas se adjuntan sin modificar.
+
+### Carga privada realizada (2026-12-27)
+
+Con autorización expresa para la escritura puntual en D1 y respaldo previo:
+
+1. **Respaldo previo:** exportación SQL completa de D1, bookmark de Time Travel y conteos base en `RESPALDO_PRIVADO_DISCAMUS_2026-12-27/`, fuera del repositorio. Bookmark previo: `00000010-00000000-0000514e-e79d8653a70563edc3b1dcfa8ddee9cd`.
+2. **Migración 0031:** aplicada en D1; `d1_migrations` pasó de 31 a 32 y se crearon las tres tablas del archivo y su índice.
+3. **Carga idempotente:** 78 sentencias `INSERT … ON CONFLICT … DO UPDATE`, sin `DELETE`; 202 filas escritas. Quedaron **8 documentos, 19 archivos, 51 fragmentos** y **1.821.163 bytes** reconstruidos. Bookmark posterior: `00000013-00000010-0000514e-2b98c12791fa6af97fb0631f67b6b596`.
+4. **Verificación local:** 247 comprobaciones aprobadas y 0 fallidas sobre SQLite temporal (migraciones, carga, recarga idempotente, límites de sentencias/fragmentos, tamaños y SHA-256).
+5. **Verificación remota de D1:** 314 comprobaciones aprobadas y 0 fallidas (metadatos, UTF-8 exacto de las vistas previas, 19 archivos reensamblados con tamaño y SHA-256 correctos).
+6. **Conteos posteriores:** las tablas previas conservaron sus conteos; solo cambiaron `d1_migrations` (31 → 32) y `coach_logins` (6 → 1 por expiración normal de sesiones). Quedaron `coach_archive_documents=8`, `coach_archive_files=19`, `coach_archive_file_chunks=51`, `sessions=1`, `participants=0`, `coach_account=1`, `coach_login_attempts=0`, `coach_logins=1`.
+
+No se incluyen en el repositorio documentos, vistas previas, archivos reconstruidos, respaldos, hashes de contenido real ni secretos.
 
 ## Secretos del Worker
 
@@ -72,8 +99,8 @@ Notas:
 
 - Wrangler `4.42.0` funciona con Node 22.13. Si usas Node >= 22.19 puedes usar la versión más reciente de Wrangler (`npx wrangler deploy`).
 - `wrangler deploy` conserva los secretos existentes; no los borra.
-- No hace falta volver a aplicar migraciones si no hay archivos nuevos en `drizzle/`.
-- Después de desplegar, comprueba `/`, `/herramientas`, `/coach`, `/acceso-a-sesiones`, `/api/coach-auth` y el inicio de sesión en `/coach`.
+- No hace falta volver a aplicar migraciones si no hay archivos nuevos en `drizzle/`; la `0031` ya está aplicada en D1.
+- Después de desplegar, comprueba `/`, `/herramientas`, `/coach`, `/acceso-a-sesiones`, `/api/coach-auth`, el inicio de sesión en `/coach`, la pestaña «Discamus · recuperación» y las rutas `/api/coach-archive` (401 sin sesión; lista, detalle y descargas íntegras con sesión de coach).
 
 ## Integración Git / Workers Builds
 
@@ -87,28 +114,33 @@ El Worker `coaching-en-accion` está vinculado en Cloudflare Workers Builds al r
 
 Con esta configuración, cada push a `recuperacion-v115` que cumpla los filtros de rutas (`*`, sin exclusiones) inicia un build y, si termina correctamente, publica el Worker existente. `main` no participa en el despliegue y no se ha modificado. No cambies la rama de la integración a `main` ni publiques secretos en el repositorio.
 
-Verificado el **2026-12-27** con el commit `77ebf08`: el push a `recuperacion-v115` disparó el build `15409c9c-9e6a-4d1e-9d15-12439ff5dbdb` (resultado `success`) y publicó la versión `25ceb82c-7639-42d1-98c2-6f2d07950fe9` (deployment `fe341589-685b-4ee1-bbb9-9a9d9234a27e`). Un push que solo cambie documentación también dispara build y redepliega el mismo código.
+Antecedentes verificados el **2026-12-27**:
 
-El mismo **2026-12-27**, el commit `89e83ed` actualizó `siteVersion` y el pie visible a **115**; el push disparó el build `33ca0dca-fe7a-43e6-a0c9-8a52379e9134` (resultado `success`) y publicó la versión `5d7dbcf6-71cd-48b7-8ebb-2d83206142cb` (deployment `a146718c-4039-4ff4-81ac-d745ffdef50c`).
+- Commit `77ebf08`: build `15409c9c-9e6a-4d1e-9d15-12439ff5dbdb` (`success`) y versión `25ceb82c-7639-42d1-98c2-6f2d07950fe9` (deployment `fe341589-685b-4ee1-bbb9-9a9d9234a27e`).
+- Commit `89e83ed` (versión 115): build `33ca0dca-fe7a-43e6-a0c9-8a52379e9134` (`success`) y versión `5d7dbcf6-71cd-48b7-8ebb-2d83206142cb` (deployment `a146718c-4039-4ff4-81ac-d745ffdef50c`). Un push que solo cambie documentación también dispara build y redepliega el mismo código.
 
-## Correcciones aplicadas (2026-12-27)
+## Correcciones y cambios aplicados (2026-12-27)
 
 - `DELETE /api/sessions/:id/delete-session` elimina también `reinvencion_notes`, `reinvencion_own` y `reinvencion_rounds` antes de borrar la sesión, evitando el error 500 por clave foránea cuando la sesión tenía una ronda de Reinvención.
 - `DELETE /api/disc-invitations` borra la invitación y su `disc_teams` solo si no existe `disc_submissions` asociado; si ya hay resultado, conserva el nombre del equipo como indica la interfaz.
 - `DELETE /api/disc-inbox?respuesta=` elimina `disc_teams` si la invitación ya no existe, evitando equipos huérfanos.
-- La versión visible y `siteVersion` se actualizaron de 90 a **115** (`siteVersion: 115`) el 2026-12-27; no cambiaron los textos ni la identidad visual.
+- Versión 115: `siteVersion` y pie visible actualizados de 90 a 115, sin cambiar textos ni identidad visual.
+- Versión 116: nueva sección privada «Discamus · recuperación», migración `0031_coach_archive.sql`, rutas `/api/coach-archive`, módulo `public/coach-archive.js` y estilos asociados; sin cambiar la identidad visual ni los textos aprobados de las demás secciones.
 
 ## Respaldo, restauración y rollback
 
-- Antes de limpiar D1 se exportó un respaldo SQL privado fuera del repositorio (`RESPALDO_PRIVADO_CLOUDFLARE_2026-12-27/`). No subir respaldos, bases de datos ni datos reales al repositorio.
+- Antes de limpiar D1 en la v115 se exportó un respaldo SQL privado fuera del repositorio (`RESPALDO_PRIVADO_CLOUDFLARE_2026-12-27/`).
+- Antes de la carga privada de Discamus se tomó otro respaldo completo, bookmark de Time Travel y conteos base en `RESPALDO_PRIVADO_DISCAMUS_2026-12-27/`, fuera del repositorio. No subir respaldos, bases de datos ni datos reales al repositorio.
 - Para exportar un respaldo nuevo: `wrangler d1 export coaching-en-accion --remote --output <archivo.sql>`, guardando el archivo fuera del repositorio.
-- Rollback de código: usar Cloudflare Dashboard o `wrangler rollback` para volver a la versión anterior del Worker. La versión previa al fix era `bb88a3d1-c923-46cc-93d1-0fa7e3cccc5c` (deployment `7ffa69df-9556-4527-bc28-95a124165d63`); la inmediatamente anterior a la versión 115 es `25ceb82c-7639-42d1-98c2-6f2d07950fe9` (aún con pie «Versión 90»).
-- Rollback de datos: restaurar el respaldo SQL privado o usar Time Travel de D1 desde el panel de Cloudflare. Antes de cualquier escritura manual, exportar respaldo nuevo y actuar solo por IDs/códigos concretos; nunca hacer borrados masivos.
-- Tras cualquier restauración o limpieza, ejecutar el SQL de conteos y comparar los 44 campos contra el baseline esperado.
+- Rollback de código: usar Cloudflare Dashboard o `wrangler rollback` para volver a la versión anterior del Worker. La versión previa a la v115 era `25ceb82c-7639-42d1-98c2-6f2d07950fe9`; la versión v115 anterior a la v116 es `5d7dbcf6-71cd-48b7-8ebb-2d83206142cb` (deployment `a146718c-4039-4ff4-81ac-d745ffdef50c`). Tras el despliegue de la v116, anotar aquí su versión/deployment para futuros rollbacks.
+- Rollback de datos: restaurar el respaldo SQL privado correspondiente o usar Time Travel de D1 desde el panel de Cloudflare. La migración `0031` es aditiva; si solo se revierte el Worker, las tablas del archivo quedan sin uso. Para volver exactamente al estado previo de datos, usar el respaldo privado o el bookmark previo de Time Travel. Antes de cualquier escritura manual, exportar respaldo nuevo y actuar solo por IDs/códigos concretos; nunca hacer borrados masivos.
+- Tras cualquier restauración o limpieza, ejecutar el SQL de conteos y comparar todos los campos contra el baseline esperado.
 
 ## Verificación realizada
 
-- **Verificación inicial (2026-12-27):** rutas HTML `/`, `/herramientas`, `/coach` y `/acceso-a-sesiones` → 200; `GET /api/coach-auth` → `{"needsSetup":false}`; login con `CoachPaola` → 200; contraseña incorrecta → 401; `GET /api/coach` autenticado → 200; sin sesión → 401; sesión compartida con dos participantes y resultado grupal; PDF de informe de selección → 200 `application/pdf`; todo en el plan gratuito.
-- **Verificación final (2026-12-27):** arnés `live_verify.cjs` contra producción, ejecutado antes y después de publicar la versión 115 → **378 comprobaciones aprobadas y 0 fallidas en cada corrida** (`LIVE_OK`), secciones A–M. Los residuos sintéticos de las pruebas se limpiaron por IDs exactos y D1 volvió al baseline: `sessions=1` (solo la sesión `00000000000000000000000000000000`), `participants=0`, tablas de actividad en 0, `disc_teams=0`, `disc_invitations=0`, `coach_account=1`, `coach_logins=6`, `coach_login_attempts=0`, `d1_migrations=31`, `pragma_foreign_keys=1`.
-- **Verificación visual en navegador:** `/`, `/herramientas`, `/acceso-a-sesiones` y `/coach` (login) renderizan correctamente, muestran «Versión 115» y no presentan imágenes rotas ni errores de consola, salvo el 401 esperado de `GET /api/coach-auth` sin sesión.
+- **Verificación inicial v115 (2026-12-27):** rutas HTML `/`, `/herramientas`, `/coach` y `/acceso-a-sesiones` → 200; `GET /api/coach-auth` → `{"needsSetup":false}`; login con `CoachPaola` → 200; contraseña incorrecta → 401; `GET /api/coach` autenticado → 200; sin sesión → 401; sesión compartida con dos participantes y resultado grupal; PDF de informe de selección → 200 `application/pdf`; todo en el plan gratuito.
+- **Verificación v115 (2026-12-27):** arnés `live_verify.cjs` contra producción, antes y después de publicar la versión 115 → **378 comprobaciones aprobadas y 0 fallidas en cada corrida** (`LIVE_OK`), secciones A-M; residuos sintéticos limpiados por IDs exactos.
+- **Verificación local v116 (2026-12-27):** compilación `node scripts/build.js` y `node --check dist/server/index.js` correctas (bundle con `coach-archive`). Suite Worker: **148 aprobadas, 0 fallidas** (`WORKER_OK`). Suite Node de integración: **391 aprobadas, 0 fallidas** (`TODO_OK`), incluida la sección G «Archivo privado» con fixtures sintéticos (401 sin sesión, 405, lista, detalle por id/docKey, descarga reensamblada de dos fragmentos, cabeceras, SHA-256, archivo corrupto y sin fragmentos, limpieza). La suite local no usa datos reales de Discamus.
+- **Verificación remota D1 v116 (2026-12-27):** 314 comprobaciones aprobadas y 0 fallidas sobre la carga privada de Discamus; 8 documentos, 19 archivos, 51 fragmentos y 1.821.163 bytes verificados.
+- **Verificación visual:** la v115 cubrió portada, `/herramientas`, `/acceso-a-sesiones` y `/coach`; para la v116 se verifica la pestaña y la sección privada «Discamus · recuperación» en el panel del coach.
 - **Pendiente no bloqueante:** faltan las cabeceras `strict-transport-security`, `content-security-policy` y `x-frame-options` en `/`, y sigue pendiente una prueba manual exhaustiva en navegador (escritorio y móvil) de todas las herramientas, exploradores y PDFs específicos.

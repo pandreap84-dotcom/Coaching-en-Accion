@@ -46,6 +46,7 @@ const coachDiscRoute = coachRoute && !sessionId && coachTool === 'disc';
 const coachWheelPath = '/coach?herramienta=rueda';
 const coachRetosPath = '/coach?herramienta=retos';
 const coachReinvencionPath = '/coach?herramienta=reinvencion';
+const coachArchivePath = '/coach?herramienta=discamus-recuperacion';
 const teamsRoute = ['/coaching-de-equipos', '/coaching-de-equipos/'].includes(location.pathname);
 const retosPath = '/retos-del-equipo';
 const retosRoute = [retosPath, retosPath + '/'].includes(location.pathname);
@@ -1942,14 +1943,17 @@ async function openCoachPractice(id) {
 }
 
 function coachNavigation(category, toolPath, toolName) {
-  const tool = coachCategories[category].tools.find(([, path]) => path === toolPath);
+  const section = coachCategories[category];
+  const tool = section?.tools.find(([, path]) => path === toolPath);
   const tabs = Object.entries(coachCategories).map(([id, { title }]) =>
     '<a class="tab' + (category === id ? ' active" aria-current="page' : '') + '" href="/coach?tipo=' + id + '">' +
-    title + '</a>').join('');
+    title + '</a>').join('') +
+    '<a class="tab' + (category === 'archive' ? ' active" aria-current="page' : '') + '" href="' + coachArchivePath +
+    '">Discamus · recuperación</a>';
   return '<div class="coach-back"><nav class="tabs" aria-label="Secciones del panel">' + tabs + '</nav>' +
     button('coach-logout', 'Cerrar sesión') + '</div>' +
-    (toolPath ? '<nav class="coach-nav-links spaced" aria-label="Ubicación">' +
-      '<a href="/coach?tipo=' + category + '">' + coachCategories[category].title + '</a>' +
+    (toolPath && section ? '<nav class="coach-nav-links spaced" aria-label="Ubicación">' +
+      '<a href="/coach?tipo=' + category + '">' + section.title + '</a>' +
       '<a href="' + toolPath + '">' + toolName + '</a></nav>' +
       (tool ? '<div class="actions coach-explore">' + exploreLink(tool[2]) + '</div>' : '') : '');
 }
@@ -2207,7 +2211,14 @@ async function init() {
         return;
       }
       if (!sessionId) {
-        if (coachTool === 'rueda' || ['#resultados', '#coach-inbox', '#group-inbox'].includes(location.hash)) {
+        if (coachTool === 'discamus-recuperacion') {
+          document.title = 'Discamus · recuperación · Panel del coach';
+          app.innerHTML = coachNavigation('archive') + '<div id="coach-archive"></div>';
+          const module = new URL('/coach-archive.js', location.origin);
+          module.search = new URL(import.meta.url).search;
+          const { setupCoachArchive } = await import(module);
+          await setupCoachArchive(app.querySelector('#coach-archive'));
+        } else if (coachTool === 'rueda' || ['#resultados', '#coach-inbox', '#group-inbox'].includes(location.hash)) {
           const [inbox, groupInbox] = await Promise.all([request('/inbox'), request('/group-inbox')]);
           app.innerHTML = coachDashboard(dashboard.sessions, inbox.responses, groupInbox.rooms);
           if (params.get('eliminada') === '1') {

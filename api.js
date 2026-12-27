@@ -57,6 +57,72 @@ async function coachParticipants(db, sessionId) {
 const token = () => crypto.randomUUID().replaceAll('-', '');
 const reply = (data, status = 200) => Response.json(data, { status, headers: { 'Cache-Control': 'no-store' } });
 const failure = (message, status = 400) => reply({ error: message }, status);
+const archiveFileId = /^[a-z0-9][a-z0-9-]{2,79}$/;
+const archiveBytes = text => {
+  const binary = atob(text);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
+  return bytes;
+};
+const archiveHex = async bytes => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)),
+  byte => byte.toString(16).padStart(2, '0')).join('');
+const archiveDisposition = name => {
+  const fallback = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9._-]/g, '_') || 'archivo';
+  const encoded = encodeURIComponent(name).replace(/['()*]/g, character => '%' + character.charCodeAt(0).toString(16).toUpperCase());
+  return `attachment; filename="${fallback}"; filename*=UTF-8''${encoded}`;
+};
+
+async function coachArchiveApi(url, db, method) {
+  if (method !== 'GET') return failure('Operación no disponible.', 405);
+  const path = url.pathname;
+  if (path === '/api/coach-archive') {
+    const documents = await db.all(`SELECT id, collection, doc_key AS docKey, title, summary, kind, fidelity,
+      sort_order AS sortOrder FROM coach_archive_documents ORDER BY sort_order, id`);
+    const files = await db.all(`SELECT id, document_id AS documentId, file_name AS fileName, mime_type AS mimeType,
+      size_bytes AS sizeBytes, sha256, sort_order AS sortOrder FROM coach_archive_files ORDER BY document_id, sort_order, id`);
+    const byDocument = new Map(documents.map(document => [document.id, { ...document, files: [] }]));
+    for (const file of files) byDocument.get(file.documentId)?.files.push(file);
+    return reply({
+      collection: documents[0]?.collection || 'discamus_recuperacion',
+      documents: documents.map(({ collection, ...document }) => ({ ...document, files: document ? byDocument.get(document.id).files : [] })),
+    });
+  }
+  const fileMatch = path.match(/^\/api\/coach-archive\/file\/([a-z0-9-]{3,80})$/);
+  if (fileMatch) {
+    const file = await db.first(`SELECT id, file_name AS fileName, mime_type AS mimeType, size_bytes AS sizeBytes, sha256
+      FROM coach_archive_files WHERE id = ?`, fileMatch[1]);
+    if (!file) return failure('No encontramos ese archivo del archivo privado.', 404);
+    const chunks = await db.all('SELECT body_base64 FROM coach_archive_file_chunks WHERE file_id = ? ORDER BY chunk_index', file.id);
+    if (!chunks.length) return failure('El archivo no tiene contenido disponible.', 404);
+    let bytes;
+    try { bytes = archiveBytes(chunks.map(chunk => chunk.body_base64).join('')); }
+    catch { return failure('No se pudo leer el archivo solicitado.', 500); }
+    if (bytes.length !== file.sizeBytes || (await archiveHex(bytes)) !== file.sha256) {
+      return failure('El archivo no supera la verificación de integridad.', 500);
+    }
+    return new Response(bytes, {
+      status: 200,
+      headers: {
+        'Content-Type': file.mimeType || 'application/octet-stream',
+        'Content-Length': String(bytes.length),
+        'Content-Disposition': archiveDisposition(file.fileName),
+        'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff',
+      },
+    });
+  }
+  const detailMatch = path.match(/^\/api\/coach-archive\/([A-Za-z0-9._-]{1,80})$/);
+  if (detailMatch) {
+    const document = await db.first(`SELECT id, collection, doc_key AS docKey, title, summary, kind, fidelity,
+      preview_markdown AS previewMarkdown, sort_order AS sortOrder FROM coach_archive_documents WHERE id = ? OR doc_key = ?`,
+    detailMatch[1], detailMatch[1]);
+    if (!document) return failure('No encontramos ese documento del archivo privado.', 404);
+    document.files = await db.all(`SELECT id, file_name AS fileName, mime_type AS mimeType, size_bytes AS sizeBytes,
+      sha256, sort_order AS sortOrder FROM coach_archive_files WHERE document_id = ? ORDER BY sort_order, id`, document.id);
+    return reply(document);
+  }
+  return failure('La dirección solicitada no existe.', 404);
+}
 const closedSession = () => failure('Esta sesión se cerró. Pide a tu coach el código de la ronda vigente.', 410);
 const savedIfOpen = result => Number(result.meta?.changes ?? result.changes) ? reply({ saved: true }) : closedSession();
 
@@ -169,6 +235,10 @@ export async function api(request, db, settings = {}) {
       return await ingresoApi(request, db, settings, () => hasCoachSession(request, db, settings));
     }
     if (path === '/api/coach-auth') return await coachAuth(request, db, settings, body);
+    if (path === '/api/coach-archive' || path.startsWith('/api/coach-archive/')) {
+      if (!(await hasCoachSession(request, db, settings))) return denyCoach();
+      return await coachArchiveApi(url, db, method);
+    }
     if (path === '/api/coach-practice' && method === 'GET') {
       return await hasCoachSession(request, db, settings) ? reply({ allowed: true }) : denyCoach();
     }

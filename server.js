@@ -122,6 +122,7 @@ const runMigration = async file => {
 if (!migrationTable('reinvencion_rounds')) await runMigration('0028_reinvencion.sql');
 if (!migrationTable('selection_processes')) await runMigration('0029_selection.sql');
 if (!migrationTable('life_goal_processes')) await runMigration('0030_life_goals.sql');
+if (!migrationTable('coach_archive_documents')) await runMigration('0031_coach_archive.sql');
 const db = {
   run: (sql, ...args) => storage.prepare(sql).run(...args),
   first: (sql, ...args) => storage.prepare(sql).get(...args),
@@ -142,6 +143,7 @@ const db = {
 const types = { '/': ['portada.html', 'text/html; charset=utf-8'],
   '/herramientas': ['index.html', 'text/html; charset=utf-8'], '/style.css': ['style.css', 'text/css; charset=utf-8'],
   '/coach-tabs.js': ['coach-tabs.js', 'text/javascript; charset=utf-8'],
+  '/coach-archive.js': ['coach-archive.js', 'text/javascript; charset=utf-8'],
   '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/consejo.webp': ['consejo.webp', 'image/webp'], '/coach': ['index.html', 'text/html; charset=utf-8'] };
 types['/herramientas/'] = types['/herramientas'];
 types['/acceso-a-sesiones'] = ['acceso-a-sesiones.html', 'text/html; charset=utf-8'];
@@ -218,7 +220,9 @@ createServer(async (incoming, outgoing) => {
     } else {
       response = new Response('Página no encontrada.', { status: 404 });
     }
-    outgoing.writeHead(response.status, { ...Object.fromEntries(response.headers), 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff' });
+    const headers = { ...Object.fromEntries(response.headers), 'Referrer-Policy': 'no-referrer' };
+    if (!headers['x-content-type-options']) headers['x-content-type-options'] = 'nosniff';
+    outgoing.writeHead(response.status, headers);
     outgoing.end(Buffer.from(await response.arrayBuffer()));
   } catch (error) {
     console.error(error);
