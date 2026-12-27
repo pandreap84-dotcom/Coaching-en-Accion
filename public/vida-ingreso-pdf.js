@@ -1,6 +1,13 @@
 import { ingresoFecha, ingresoLogo, ingresoMarca, ingresoPdfFilas, ingresoTextoAceptacion, ingresoTitulos } from './vida-ingreso-model.js';
 
 export function construirPdfIngreso(Pdf, tipo, { acuerdo, pre, codigo, fecha, muestra = false }) {
+  return construirPdfVida(Pdf, {
+    title: ingresoTitulos[tipo], coach: acuerdo.coach, name: acuerdo.nombre, code: codigo, date: fecha,
+    sample: muestra, rows: ingresoPdfFilas(tipo, acuerdo, pre), signed: tipo === 'acuerdo',
+  });
+}
+
+export function construirPdfVida(Pdf, { title, coach, name, nameLabel = 'Coachee', code, date, sample, rows, signed, figure }) {
   const pdf = new Pdf({ format: 'a4', unit: 'mm', compress: true, putOnlyUsedFonts: true });
   const margin = 20;
   const width = 170;
@@ -42,26 +49,37 @@ export function construirPdfIngreso(Pdf, tipo, { acuerdo, pre, codigo, fecha, mu
     y += after;
   }
   logo();
-  if (muestra) write('Demostración · Datos ficticios', { color: muted, bold: true });
-  write(ingresoTitulos[tipo], { size: 22, bold: true, after: 4 });
-  write('Coach responsable: ' + acuerdo.coach);
-  write('Coachee: ' + acuerdo.nombre);
-  write('Código del proceso: ' + codigo);
-  write('Fecha de diligenciamiento: ' + ingresoFecha(fecha), { after: 5 });
-  for (const [section, ...rows] of ingresoPdfFilas(tipo, acuerdo, pre)) {
+  if (sample) write('Demostración · Datos ficticios', { color: muted, bold: true });
+  write(title, { size: 22, bold: true, after: 4 });
+  if (coach) write('Coach responsable: ' + coach);
+  write(nameLabel + ': ' + name);
+  if (code) write('Código del proceso: ' + code);
+  write('Fecha de diligenciamiento: ' + ingresoFecha(date), { after: 5 });
+  function placeFigure(block) {
+    remaining(block.height);
+    block.draw(pdf, { x: margin, y, width });
+    y += block.height;
+  }
+  if (figure) placeFigure(figure);
+  for (const row of rows) {
+    if (typeof row === 'function') {
+      placeFigure(row(pdf, width));
+      continue;
+    }
+    const [section, ...entries] = row;
     remaining(23);
     write(section, { size: 13, bold: true });
-    for (const [label, value] of rows) {
+    for (const [label, value] of entries) {
       remaining(12);
       write(label, { bold: true, after: 0 });
       write(value, { color: muted, after: 3 });
     }
   }
-  if (tipo === 'acuerdo') {
+  if (signed) {
     remaining(39);
     write('Constancia de aceptación', { size: 13, bold: true });
     write(ingresoTextoAceptacion, { color: muted });
-    write('Aceptación registrada: ' + ingresoFecha(fecha));
+    write('Aceptación registrada: ' + ingresoFecha(date));
     write('Firma del coachee: __________________________________');
     write('Estado: pendiente de firma', { color: muted });
   }
@@ -70,6 +88,6 @@ export function construirPdfIngreso(Pdf, tipo, { acuerdo, pre, codigo, fecha, mu
     pdf.text('Coaching Paola · Confidencial', margin, 285);
     pdf.text(page + ' / ' + pdf.getNumberOfPages(), 190, 285, { align: 'right' });
   }
-  pdf.setProperties({ title: ingresoTitulos[tipo], creator: ingresoMarca });
+  pdf.setProperties({ title, creator: ingresoMarca });
   return pdf;
 }

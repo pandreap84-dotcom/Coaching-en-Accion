@@ -45,9 +45,12 @@ const practiceWheel = practiceTool === 'rueda';
 const coachDiscRoute = coachRoute && !sessionId && coachTool === 'disc';
 const coachWheelPath = '/coach?herramienta=rueda';
 const coachRetosPath = '/coach?herramienta=retos';
+const coachReinvencionPath = '/coach?herramienta=reinvencion';
 const teamsRoute = ['/coaching-de-equipos', '/coaching-de-equipos/'].includes(location.pathname);
 const retosPath = '/retos-del-equipo';
 const retosRoute = [retosPath, retosPath + '/'].includes(location.pathname);
+const reinvencionPath = '/reinvencion-del-equipo';
+const reinvencionRoute = [reinvencionPath, reinvencionPath + '/'].includes(location.pathname);
 const catalogRoute = ['/', '/herramientas', '/herramientas/'].includes(location.pathname) && !sessionId && !oldCoachKey &&
   location.hash !== '#equipo' && !flow.includes(location.hash.slice(1));
 const questions = [
@@ -1275,7 +1278,8 @@ app.addEventListener('submit', event => {
     error.hidden = true;
     try {
       const code = new FormData(form).get('code').trim();
-      if (retosRoute) await openRetos(code);
+      if (reinvencionRoute) await openReinvencion(code);
+      else if (retosRoute) await openRetos(code);
       else await joinSession(code);
     }
     catch (problem) {
@@ -1803,16 +1807,61 @@ async function loadLifeIntakeModule() {
   return import(module);
 }
 
+async function loadLifeGoalsModule() {
+  const module = new URL('/vida-metas.js', location.origin);
+  module.search = new URL(import.meta.url).search;
+  await loadLifeIntakeModule();
+  if (!document.querySelector('[data-vida-metas-style]')) {
+    const style = document.createElement('link');
+    style.rel = 'stylesheet';
+    style.href = '/vida-metas.css' + module.search;
+    style.dataset.vidaMetasStyle = '';
+    document.head.append(style);
+  }
+  return import(module);
+}
+
+function loadSelectionModule() {
+  const module = new URL('/seleccion.js', location.origin);
+  module.search = new URL(import.meta.url).search;
+  if (!document.querySelector('[data-selection-style]')) {
+    const style = document.createElement('link');
+    style.rel = 'stylesheet';
+    style.href = '/seleccion.css' + module.search;
+    style.dataset.selectionStyle = '';
+    document.head.append(style);
+  }
+  return import(module);
+}
+
+function loadReinvencionModule() {
+  const module = new URL('./reinvencion.js', import.meta.url);
+  module.search = new URL(import.meta.url).search;
+  if (!document.querySelector('[data-reinvencion-style]')) {
+    const style = document.createElement('link');
+    style.href = '/reinvencion.css' + module.search;
+    style.rel = 'stylesheet';
+    style.dataset.reinvencionStyle = '';
+    document.head.append(style);
+  }
+  return import(module);
+}
+
 const coachCategories = {
   vida: { title: 'Coaching de Vida', tools: [...Object.entries(lifeIntakeTools).map(([key, [title]]) =>
-    [title, '/coach?herramienta=' + key, key]), ['Rueda de la Vida', coachLifeWheelPath, 'rueda-vida'], ['DAFO de vida', coachLifeDafoPath, 'dafo-vida'], ['Árbol de la Vida', '/coach?herramienta=arbol', 'arbol'], ['Test DISC', '/coach?herramienta=disc', 'disc']] },
+    [title, '/coach?herramienta=' + key, key]), ['Rueda de la Vida', coachLifeWheelPath, 'rueda-vida'], ['DAFO de vida', coachLifeDafoPath, 'dafo-vida'], ['Árbol de la Vida', '/coach?herramienta=arbol', 'arbol'], ['Test DISC', '/coach?herramienta=disc', 'disc'],
+    ['Matriz de metas personales', '/coach?herramienta=metas-vida', 'metas-vida']] },
   equipos: { title: 'Coaching de Equipos', tools: [
     ['Rueda de Equipos', coachWheelPath, 'rueda'], ['Retos del equipo', coachRetosPath, 'retos'], ['ADN del equipo', '/coach?adn=', 'adn'],
     ['Diagnóstico individual', '/coach?herramienta=diagnostico', 'diagnostico'],
+    ['Reinvención del equipo', coachReinvencionPath, 'reinvencion'],
   ] },
   ejecutivo: { title: 'Coaching Ejecutivo', tools: [
     ['Comunicación y regulación emocional', '/coach?herramienta=comunicacion-ejecutiva', 'comunicacion-ejecutiva'],
     ['Conversaciones de liderazgo', '/coach?herramienta=sesion-ejecutiva', 'sesion-ejecutiva'],
+  ] },
+  seleccion: { title: 'Procesos de selección', tools: [
+    ['Test DISC para procesos de selección', '/coach?herramienta=disc-seleccion', 'disc-seleccion'],
   ] },
 };
 
@@ -1852,6 +1901,12 @@ async function openCoachPractice(id) {
   if (Object.hasOwn(lifeIntakeTools, id)) {
     const { abrirExploradorIngreso } = await loadLifeIntakeModule();
     abrirExploradorIngreso(target);
+  } else if (id === 'disc-seleccion') {
+    const { explorarSeleccion } = await loadSelectionModule();
+    explorarSeleccion(target);
+  } else if (id === 'metas-vida') {
+    const { explorarMetas } = await loadLifeGoalsModule();
+    explorarMetas(target);
   } else if (id === 'rueda') {
     setupWheelExplorer(target);
   } else if (id === 'disc' || id === 'diagnostico') {
@@ -1879,6 +1934,9 @@ async function openCoachPractice(id) {
       onRender: wheel => { if (wheel) target.querySelectorAll('canvas.wheel').forEach(canvas => paintWheel(canvas, wheel)); },
       factorDescriptions: wheelFactorDescriptions });
     challenge.mountExplorer(createPracticeRetos(soloFactors), wheelPanel('Rueda grupal'));
+  } else if (id === 'reinvencion') {
+    const { mountReinvencion } = await loadReinvencionModule();
+    await mountReinvencion(target, { sample: true, strengths, html, drawRadar: paintWheel });
   }
   app.setAttribute('aria-busy', 'false');
 }
@@ -1888,7 +1946,7 @@ function coachNavigation(category, toolPath, toolName) {
   const tabs = Object.entries(coachCategories).map(([id, { title }]) =>
     '<a class="tab' + (category === id ? ' active" aria-current="page' : '') + '" href="/coach?tipo=' + id + '">' +
     title + '</a>').join('');
-  return '<div class="coach-back"><nav class="tabs" aria-label="Tipos de coaching">' + tabs + '</nav>' +
+  return '<div class="coach-back"><nav class="tabs" aria-label="Secciones del panel">' + tabs + '</nav>' +
     button('coach-logout', 'Cerrar sesión') + '</div>' +
     (toolPath ? '<nav class="coach-nav-links spaced" aria-label="Ubicación">' +
       '<a href="/coach?tipo=' + category + '">' + coachCategories[category].title + '</a>' +
@@ -1896,13 +1954,22 @@ function coachNavigation(category, toolPath, toolName) {
       (tool ? '<div class="actions coach-explore">' + exploreLink(tool[2]) + '</div>' : '') : '');
 }
 
-function coachHome() {
+function coachHome(stagesByCategory) {
   const category = Object.hasOwn(coachCategories, params.get('tipo')) ? params.get('tipo') : 'equipos';
   const { title, tools } = coachCategories[category];
-  return coachNavigation(category) + '<section class="panel"><h2>' + title + '</h2>' +
-    (tools.length ? '<ul class="session-list tool-index">' + tools.map(([name, path, id]) =>
-      '<li class="coach-tool-entry"><a href="' + path + '"><strong>' + name + '</strong></a>' + exploreLink(id, name) + '</li>').join('') + '</ul>' :
-      '<p>Aún no hay herramientas de coaching ejecutivo en el sitio.</p>') + '</section>';
+  const knownTools = new Map(tools.map(tool => [tool[2], tool]));
+  const stages = category === 'seleccion' ?
+    [{ id: 'seleccion', label: 'Pruebas de selección', tools: ['disc-seleccion'] }] : stagesByCategory[category];
+  const sections = stages.map(({ id, label, tools: stageTools }) => {
+    const entries = stageTools.map(toolId => knownTools.get(toolId)).filter(Boolean);
+    return '<section class="panel stacked" id="etapa-' + html(id) + '" aria-labelledby="titulo-' + html(id) + '">' +
+      '<h3 id="titulo-' + html(id) + '">' + html(label) + '</h3>' +
+      (entries.length ? '<ul class="session-list tool-index">' + entries.map(([name, path, toolId]) =>
+        '<li class="coach-tool-entry"><a href="' + path + '"><strong>' + name + '</strong></a>' +
+        exploreLink(toolId, name) + '</li>').join('') + '</ul>' :
+        '<p class="muted">Aún no hay herramientas en esta etapa.</p>') + '</section>';
+  });
+  return coachNavigation(category) + '<div class="coach-stage-directory"><h2>' + title + '</h2>' + sections.join('') + '</div>';
 }
 
 function shareChallenges(accessCode) {
@@ -1932,7 +1999,8 @@ function coachChallenges(sessions, rooms) {
       '<span>' + label + '</span></a>' + (!entry.archivedAt && stage !== 'retos' ?
         '<a href="' + sessionLink + stage + '">' + (stage === 'dialogo' ? 'Ir al diálogo' : 'Abrir Rueda') + '</a>' : '') +
       (!entry.archivedAt && result?.challengeCode ?
-        shareChallenges(result.challengeCode) : '') + '</li>';
+        shareChallenges(result.challengeCode) : '') + (!entry.archivedAt && step >= 4 ?
+        '<a href="' + coachReinvencionPath + '&amp;ronda=' + encodeURIComponent(entry.id) + '">Abrir Reinvención</a>' : '') + '</li>';
   }).join('');
   return coachNavigation('equipos', coachRetosPath, 'Retos del equipo') +
     '<section class="panel"><h2>Retos del equipo</h2><p>Elige una sesión de la Rueda de Equipos. Tras concluir el diálogo, inicia Retos para generar su código y enlace propios.</p>' +
@@ -2034,7 +2102,7 @@ async function joinSession(code) {
   location.assign(wheelPath + '?sesion=' + encodeURIComponent(data.id) + '#sala');
 }
 
-async function openRetos(code) {
+async function retosConnection(code) {
   const response = await fetch('/api/retos-access?codigo=' + encodeURIComponent(code));
   const details = await response.json();
   if (!response.ok) throw new Error(details.error);
@@ -2055,6 +2123,26 @@ async function openRetos(code) {
     if (!result.ok) throw new Error(data.error);
     return data;
   };
+  return { details, requestRetos };
+}
+
+async function openReinvencion(code) {
+  const { requestRetos } = await retosConnection(code);
+  const { mountReinvencion } = await loadReinvencionModule();
+  const target = document.createElement('div');
+  try {
+    await mountReinvencion(target, { call: (method, payload) => requestRetos('/room-reinvencion', method, payload),
+      strengths, html, drawRadar: paintWheel });
+  } catch (error) {
+    app.querySelector('[data-rein-entry-help]').hidden = false;
+    app.querySelector('[data-rein-entry-help] a').href = retosPath + '?codigo=' + encodeURIComponent(code);
+    throw error;
+  }
+  app.replaceChildren(target);
+}
+
+async function openRetos(code) {
+  const { details, requestRetos } = await retosConnection(code);
   const initial = await requestRetos('/room-retos');
   const url = new URL(retosPath, location.origin);
   url.searchParams.set('codigo', code);
@@ -2110,7 +2198,7 @@ async function init() {
             '</h2><a class="button" href="/coach?herramienta=disc">Volver a Test DISC</a></section>';
         }
         app.innerHTML = coachNavigation('vida', '/coach?herramienta=disc', 'Test DISC') + '<h2>Test DISC</h2>' + results;
-        setupCoachDisc(app, receiptTime, sentDate.format);
+        await setupCoachDisc(app, receiptTime, sentDate.format);
         if (!params.has('respuesta') && params.get('eliminado') === '1') {
           history.replaceState(null, '', '/coach?herramienta=disc');
           notify('Resultado DISC eliminado.');
@@ -2155,11 +2243,46 @@ async function init() {
         } else if (coachTool === 'retos') {
           const { rooms } = await request('/group-inbox');
           app.innerHTML = coachChallenges(dashboard.sessions, rooms);
+        } else if (coachTool === 'reinvencion') {
+          const { reinvencionIndex, mountReinvencion } = await loadReinvencionModule();
+          const nav = coachNavigation('equipos', coachReinvencionPath, 'Reinvención del equipo');
+          const round = params.get('ronda');
+          if (!round) {
+            const { rooms } = await request('/group-inbox');
+            app.innerHTML = nav + reinvencionIndex(dashboard.sessions, rooms, html);
+          } else {
+            app.innerHTML = nav + '<div id="coach-reinvencion"></div>';
+            const target = app.querySelector('#coach-reinvencion');
+            const call = async (method, payload, live = false) => {
+              const response = await fetch('/api/sessions/' + encodeURIComponent(round) + '/room-reinvencion' + (live ? '?vista=en-vivo' : ''), {
+                method, headers: { 'X-Coach-Mode': '1', 'Content-Type': 'application/json' },
+                body: payload ? JSON.stringify(payload) : undefined,
+              });
+              const data = await response.json();
+              if (!response.ok) throw Object.assign(new Error(data.error), { status: response.status });
+              return data;
+            };
+            try { await mountReinvencion(target, { call, coach: true, strengths, html, drawRadar: paintWheel }); }
+            catch (error) {
+              if (error.status === 401) throw error;
+              target.textContent = error.message;
+            }
+          }
         } else if (Object.hasOwn(lifeIntakeTools, coachTool)) {
           const [title, kind] = lifeIntakeTools[coachTool];
           const { abrirCoachIngreso } = await loadLifeIntakeModule();
           app.innerHTML = coachNavigation('vida', '/coach?herramienta=' + coachTool, title) + '<div id="coach-life-intake"></div>';
           await abrirCoachIngreso(app.querySelector('#coach-life-intake'), kind, params.get('proceso'));
+        } else if (coachTool === 'disc-seleccion') {
+          const { gestionarSeleccion } = await loadSelectionModule();
+          app.innerHTML = coachNavigation('seleccion', '/coach?herramienta=disc-seleccion', 'Test DISC para procesos de selección') +
+            '<div id="coach-selection"></div>';
+          await gestionarSeleccion(app.querySelector('#coach-selection'));
+        } else if (coachTool === 'metas-vida') {
+          const { gestionarMetas } = await loadLifeGoalsModule();
+          app.innerHTML = coachNavigation('vida', '/coach?herramienta=metas-vida', 'Matriz de metas personales') +
+            '<div id="coach-life-goals"></div>';
+          await gestionarMetas(app.querySelector('#coach-life-goals'));
         } else if (coachTool === 'dafo-vida') {
           const { setupCoachLifeDafo } = await loadLifeDafoModule();
           app.innerHTML = coachNavigation('vida', coachLifeDafoPath, 'DAFO de vida') + '<div id="coach-life-dafo"></div>';
@@ -2189,7 +2312,7 @@ async function init() {
             '<div id="coach-diagnosis"></div>';
           await setupCoachDiagnosis(app.querySelector('#coach-diagnosis'));
         } else {
-          app.innerHTML = coachHome();
+          app.innerHTML = coachHome(dashboard.stages);
         }
         app.setAttribute('aria-busy', 'false');
         return;
@@ -2296,15 +2419,17 @@ if (lifeDafoRoute) {
     app.textContent = 'No se pudo abrir ADN del equipo. Recarga la página para intentarlo de nuevo.';
     app.setAttribute('aria-busy', 'false');
   });
-} else if (retosRoute) {
+} else if (retosRoute || reinvencionRoute) {
   document.querySelector('#catalog').hidden = true;
   document.querySelector('#workspace').hidden = false;
   document.querySelector('#begin-evaluation').hidden = true;
-  document.querySelector('#tool-title').textContent = 'Retos del equipo';
-  document.title = 'Retos del equipo · Herramientas de Coaching';
-  app.innerHTML = '<section class="panel flow-panel"><h2>Entrar a Retos del equipo</h2>' +
+  const title = reinvencionRoute ? 'Reinvención del equipo' : 'Retos del equipo';
+  document.querySelector('#tool-title').textContent = title;
+  document.title = title + ' · Herramientas de Coaching';
+  app.innerHTML = '<section class="panel flow-panel"><h2>Entrar a ' + title + '</h2>' +
     '<p>Escribe el código de Retos que empieza por RET y que te compartió tu coach.</p>' +
-    joinForm() + '</section>';
+    joinForm() + (reinvencionRoute ? '<p data-rein-entry-help hidden>Si aún estás esperando acceso al equipo, <a href="' +
+      retosPath + '">abre Retos y completa tu registro</a>.</p>' : '') + '</section>';
   app.setAttribute('aria-busy', 'false');
   const form = app.querySelector('#join-room');
   const input = form.elements.code;

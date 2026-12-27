@@ -464,6 +464,8 @@ body[data-screen="inicio"] #begin-evaluation { display:inline-block; }
 .coach-practice { margin-bottom: 16px; }
 .tool-index .coach-tool-entry { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .tool-index .coach-tool-entry .button { flex: none; width: auto; }
+.coach-stage-directory > .panel > h3 { margin-top: 0; }
+.coach-stage-directory > .panel > p:last-child { margin-bottom: 0; }
 
 .life-wheel-result dt { font-weight:700; margin-top:12px; }
 .life-wheel-result dd { margin:4px 0 0; white-space:pre-wrap; overflow-wrap:anywhere; }

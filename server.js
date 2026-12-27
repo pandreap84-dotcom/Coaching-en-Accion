@@ -1,13 +1,15 @@
 import { createServer } from 'node:http';
 import { readFile, mkdir } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
+import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { api } from './api.js';
 import { catalogPaths, readSiteHtml, searchFiles } from './site-html.js';
 
 const dataDir = new URL('./data/', import.meta.url);
 await mkdir(dataDir, { recursive: true });
-const storage = new DatabaseSync(new URL('sesiones.sqlite', dataDir));
+// node:sqlite espera una ruta de archivo (cadena), no un objeto URL.
+const storage = new DatabaseSync(fileURLToPath(new URL('sesiones.sqlite', dataDir)));
 storage.exec(await readFile(new URL('./drizzle/0000_initial.sql', import.meta.url), 'utf8'));
 if (!storage.prepare('PRAGMA table_info(sessions)').all().some(column => column.name === 'coach_owned')) {
   storage.exec(await readFile(new URL('./drizzle/0001_coach_owner.sql', import.meta.url), 'utf8'));
@@ -106,6 +108,20 @@ storage.exec(await readFile(new URL('./drizzle/0024_life_wheel.sql', import.meta
 storage.exec(await readFile(new URL('./drizzle/0025_life_dafo.sql', import.meta.url), 'utf8'));
 storage.exec(await readFile(new URL('./drizzle/0026_executive_sessions.sql', import.meta.url), 'utf8'));
 storage.exec(await readFile(new URL('./drizzle/0027_life_intake.sql', import.meta.url), 'utf8'));
+const migrationTable = name => storage.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(name);
+const runMigration = async file => {
+  storage.exec('BEGIN');
+  try {
+    storage.exec(await readFile(new URL('./drizzle/' + file, import.meta.url), 'utf8'));
+    storage.exec('COMMIT');
+  } catch (error) {
+    storage.exec('ROLLBACK');
+    throw error;
+  }
+};
+if (!migrationTable('reinvencion_rounds')) await runMigration('0028_reinvencion.sql');
+if (!migrationTable('selection_processes')) await runMigration('0029_selection.sql');
+if (!migrationTable('life_goal_processes')) await runMigration('0030_life_goals.sql');
 const db = {
   run: (sql, ...args) => storage.prepare(sql).run(...args),
   first: (sql, ...args) => storage.prepare(sql).get(...args),
@@ -153,11 +169,16 @@ types['/dafo-vida.css'] = ['dafo-vida.css', 'text/css; charset=utf-8'];
 types['/ingreso-coaching-vida'] = ['vida-ingreso.html', 'text/html; charset=utf-8'];
 types['/ingreso-coaching-vida/'] = types['/ingreso-coaching-vida'];
 types['/vida-ingreso.css'] = ['vida-ingreso.css', 'text/css; charset=utf-8'];
+types['/reinvencion.css'] = ['reinvencion.css', 'text/css; charset=utf-8'];
+types['/seleccion.css'] = ['seleccion.css', 'text/css; charset=utf-8'];
+types['/vida-metas.css'] = ['vida-metas.css', 'text/css; charset=utf-8'];
+types['/seleccion-disc'] = ['seleccion-disc.html', 'text/html; charset=utf-8'];
+types['/seleccion-disc/'] = types['/seleccion-disc'];
 types['/arbol.css'] = ['arbol.css', 'text/css; charset=utf-8'];
-for (const file of ['vida-ingreso', 'vida-ingreso-entry', 'vida-ingreso-model', 'vida-ingreso-pdf', 'explorador', 'rueda-vida', 'vida-panel', 'dafo-vida', 'arbol', 'arbol-model', 'arbol-ilustracion', 'arbol-pdf', 'arbol-coach', 'sesion-ejecutiva', 'comunicacion-ejecutiva', 'sesion-individual']) {
+for (const file of ['vida-ingreso', 'vida-ingreso-entry', 'vida-ingreso-model', 'vida-ingreso-pdf', 'explorador', 'rueda-vida', 'vida-panel', 'dafo-vida', 'arbol', 'arbol-model', 'arbol-ilustracion', 'arbol-pdf', 'arbol-coach', 'sesion-ejecutiva', 'comunicacion-ejecutiva', 'sesion-individual', 'reinvencion', 'reinvencion-contenido', 'seleccion', 'vida-metas', 'seleccion-candidato']) {
   types['/' + file + '.js'] = [file + '.js', 'text/javascript; charset=utf-8'];
 }
-const toolRoutes = ['/rueda-de-la-vida', '/rueda-de-la-vida/', '/dafo-de-la-vida', '/dafo-de-la-vida/', '/test-disc', '/test-disc/', '/rueda-de-equipos', '/rueda-de-equipos/', '/retos-del-equipo', '/retos-del-equipo/', '/diagnostico-individual', '/diagnostico-individual/'];
+const toolRoutes = ['/rueda-de-la-vida', '/rueda-de-la-vida/', '/dafo-de-la-vida', '/dafo-de-la-vida/', '/test-disc', '/test-disc/', '/rueda-de-equipos', '/rueda-de-equipos/', '/retos-del-equipo', '/retos-del-equipo/', '/reinvencion-del-equipo', '/reinvencion-del-equipo/', '/diagnostico-individual', '/diagnostico-individual/'];
 const { values: flags } = parseArgs({ options: { host: { type: 'string' }, port: { type: 'string' }, strictPort: { type: 'boolean' } } });
 const port = Number(flags.port || process.env.PORT || 3000);
 createServer(async (incoming, outgoing) => {

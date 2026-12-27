@@ -14,6 +14,12 @@ for (const [path, file, type] of [
   ['/sesion-ejecutiva.css', 'sesion-ejecutiva.css', 'text/css; charset=utf-8'],
   ['/sesion-ejecutiva.js', 'sesion-ejecutiva.js', 'text/javascript; charset=utf-8'],
   ['/arbol.css', 'arbol.css', 'text/css; charset=utf-8'],
+  ['/reinvencion.css', 'reinvencion.css', 'text/css; charset=utf-8'],
+  ['/seleccion.css', 'seleccion.css', 'text/css; charset=utf-8'],
+  ['/vida-metas.css', 'vida-metas.css', 'text/css; charset=utf-8'],
+  ...['reinvencion', 'reinvencion-contenido', 'seleccion', 'vida-metas', 'seleccion-candidato'].map(
+    name => ['/' + name + '.js', name + '.js', 'text/javascript; charset=utf-8']),
+  ['/seleccion-disc', 'seleccion-disc.html', 'text/html; charset=utf-8'],
   ...['arbol', 'arbol-model', 'arbol-ilustracion', 'arbol-pdf', 'arbol-coach'].map(
     name => ['/' + name + '.js', name + '.js', 'text/javascript; charset=utf-8']),
   ['/explorador.js', 'explorador.js', 'text/javascript; charset=utf-8'],
@@ -60,6 +66,9 @@ const disc = assets['/disc-model.js'].body;
 // The Worker uses the same PDF renderer and jsPDF distribution as the Explorer.
 const withoutImports = source => source.replace(/^import[\s\S]*?;\n/gm, '');
 const intakeApi = withoutImports(await readFile('vida-ingreso-api.js', 'utf8'));
+const reinvencionApi = withoutImports(await readFile('reinvencion-api.js', 'utf8'));
+const seleccionApi = withoutImports(await readFile('seleccion-api.js', 'utf8'));
+const lifeGoalsApi = withoutImports(await readFile('vida-metas-api.js', 'utf8'));
 const intakePdf = withoutImports(assets['/vida-ingreso-pdf.js'].body);
 const intakeModel = assets['/vida-ingreso-model.js'].body;
 const pdfEngine = 'const jsPDF = (() => { const exports = {}; const module = { exports };\n' +
@@ -68,8 +77,11 @@ const api = (await readFile('api.js', 'utf8'))
   .replace("import { ingresoApi, ingresoDestino } from './vida-ingreso-api.js';", '').replace("import { coachAuth, hasCoachSession } from './coach-auth.js';", '')
   .replace("import { discCounts, discEdition } from './public/disc-model.js';", '')
   .replace("import { strengths } from './public/strengths.js';", '')
-  .replace("import { treeOrder, treeLimits } from './public/arbol-model.js';", '');
-await writeFile('dist/server/index.js', auth + '\n' + disc + '\n' + assets['/strengths.js'].body + '\n' + assets['/arbol-model.js'].body + '\n' + pdfEngine + intakeModel + '\n' + intakePdf + '\n' + intakeApi + '\n' + api + '\nconst assets = ' + JSON.stringify(assets) + ';\n' + `
+  .replace("import { treeOrder, treeLimits } from './public/arbol-model.js';", '')
+  .replace("import { selectionApi } from './seleccion-api.js';", '')
+  .replace("import { lifeGoalsApi } from './vida-metas-api.js';", '')
+  .replace("import { reinvencionHandler } from './reinvencion-api.js';", '');
+await writeFile('dist/server/index.js', auth + '\n' + disc + '\n' + assets['/strengths.js'].body + '\n' + assets['/arbol-model.js'].body + '\n' + pdfEngine + intakeModel + '\n' + intakePdf + '\n' + intakeApi + '\n' + reinvencionApi + '\n' + seleccionApi + '\n' + lifeGoalsApi + '\n' + api + '\nconst assets = ' + JSON.stringify(assets) + ';\n' + `
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -97,8 +109,8 @@ export default {
       if (url.searchParams.has('codigo')) destination.searchParams.set('codigo', url.searchParams.get('codigo'));
       return new Response(null, { status: 302, headers: { Location: destination.pathname + destination.search, 'Referrer-Policy': 'no-referrer' } });
     }
-    const pageRoutes = ['/rueda-de-la-vida', '/rueda-de-la-vida/', '/dafo-de-la-vida', '/dafo-de-la-vida/', '/test-disc', '/test-disc/', '/coach', '/rueda-de-equipos', '/rueda-de-equipos/', '/retos-del-equipo', '/retos-del-equipo/', '/diagnostico-individual', '/diagnostico-individual/'];
-    const slashRoutes = ['/ingreso-coaching-vida/', '/herramientas/', '/acceso-a-sesiones/', '/arbol-de-la-vida/', '/sesion-ejecutiva/', '/comunicacion-ejecutiva/', ...${JSON.stringify(catalogPaths.map(path => path + '/'))}];
+    const pageRoutes = ['/rueda-de-la-vida', '/rueda-de-la-vida/', '/dafo-de-la-vida', '/dafo-de-la-vida/', '/test-disc', '/test-disc/', '/coach', '/rueda-de-equipos', '/rueda-de-equipos/', '/retos-del-equipo', '/retos-del-equipo/', '/reinvencion-del-equipo', '/reinvencion-del-equipo/', '/diagnostico-individual', '/diagnostico-individual/'];
+    const slashRoutes = ['/ingreso-coaching-vida/', '/herramientas/', '/acceso-a-sesiones/', '/arbol-de-la-vida/', '/sesion-ejecutiva/', '/comunicacion-ejecutiva/', '/seleccion-disc/', ...${JSON.stringify(catalogPaths.map(path => path + '/'))}];
     const assetPath = slashRoutes.includes(path) ? path.slice(0, -1) : path;
     const teamsActivity = assetPath === '/coaching-de-equipos' && url.searchParams.has('adn') && !url.searchParams.get('sesion');
     const legacyHome = path === '/' && (url.searchParams.get('sesion') || url.searchParams.has('adn'));

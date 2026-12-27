@@ -1,0 +1,77 @@
+.rein-session { --rein-ink: #123e35; --rein-line: #d1e0d8; --rein-paper: #f3f8f5; color: var(--rein-ink); }
+.rein-session [hidden] { display: none !important; }
+.rein-intro { background: var(--rein-paper); border-color: var(--rein-line); margin-bottom: 1rem; }
+.rein-intro > p:first-child { margin-bottom: .25rem; font-weight: 650; color: #426054; }
+.rein-intro h2, .rein-panel h2 { margin-top: 0; }
+.rein-panel + .rein-panel { margin-top: 1rem; }
+.rein-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: .65rem; }
+.rein-details { margin-block: .55rem; border: 1px solid var(--rein-line); border-radius: .7rem; background: var(--rein-paper); min-width: 0; }
+.rein-grid .rein-details { margin: 0; }
+.rein-details summary { cursor: pointer; padding: .75rem .9rem; font-weight: 700; }
+.rein-details > div { padding: 0 .9rem .85rem; overflow-wrap: anywhere; }
+.rein-facts { display: grid; gap: .6rem .9rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); margin: .65rem 0; }
+.rein-facts dt { font-weight: 700; }
+.rein-facts dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.rein-source { padding: .8rem; background: var(--rein-paper); border: 1px solid var(--rein-line); border-radius: .65rem; }
+.rein-strengths { display: grid; gap: .55rem; padding: 0; list-style: none; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }
+.rein-strengths li, .rein-member { padding: .7rem .8rem; border: 1px solid var(--rein-line); border-radius: .6rem; min-width: 0; }
+.rein-strengths p { margin: .35rem 0 0; overflow-wrap: anywhere; }
+.rein-member h3 { margin-top: 0; }
+.rein-wheel-summary { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); align-items: center; gap: .9rem; }
+.rein-wheel-summary figure { margin: 0; }
+.rein-wheel-summary canvas { display: block; width: 100%; height: auto; }
+.rein-wheel-key { display: flex; flex-wrap: wrap; justify-content: center; gap: .6rem 1rem; font-size: .875rem; }
+.rein-wheel-key span::before { content: ""; display: inline-block; width: .85rem; margin-right: .35rem; vertical-align: .2em; border-top: 3px solid #793253; }
+.rein-wheel-key span + span::before { border-color: #96621c; border-top-style: dashed; }
+.rein-wheel-table { width: 100%; border-collapse: collapse; font-size: .9rem; font-variant-numeric: tabular-nums; }
+.rein-wheel-table caption { text-align: left; font-weight: 700; padding: .5rem 0; }
+.rein-wheel-table th, .rein-wheel-table td { padding: .4rem .35rem; border-bottom: 1px solid var(--rein-line); text-align: right; }
+.rein-wheel-table th:first-child { text-align: left; overflow-wrap: anywhere; }
+.rein-wheel-table th[scope="row"] { font-weight: 500; }
+.rein-wheel-table thead { background: var(--rein-paper); }
+.rein-picks { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: .5rem; border: 1px solid var(--rein-line); margin-bottom: .9rem; }
+.rein-picks legend { font-weight: 700; }
+.rein-picks input[type="number"] { width: 8rem; }
+.rein-guide { min-width: 0; padding: .85rem; margin: 0 0 1rem; border: 1px solid var(--rein-line); border-radius: .7rem; }
+.rein-guide legend { padding-inline: .25rem; font-weight: 700; }
+.rein-observations { border: 0; margin: 1.1rem 0 0; padding: 0; min-width: 0; scroll-margin-top: 1rem; }
+.rein-observations > legend { padding: 0; font-size: 1.15rem; font-weight: 700; }
+.rein-rating-group { margin-bottom: 1.2rem; }
+.rein-process-rating { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .6rem; padding: .45rem 0; }
+.rein-process-rating + .rein-process-rating { border-top: 1px solid var(--rein-line); }
+.rein-percent { display: flex; align-items: center; gap: .25rem; }
+.rein-percent input { width: 4.5rem; }
+.rein-received-ratings { margin: .5rem 0 1rem; }
+.rein-received-ratings > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .6rem; padding: .35rem 0; border-bottom: 1px solid var(--rein-line); }
+.rein-received-ratings dd { margin: 0; font-variant-numeric: tabular-nums; }
+.rein-panel form { margin-block: .8rem; }
+.rein-panel [data-rein-personal] { scroll-margin: 1rem; }
+.rein-panel[data-rein-phase] { scroll-margin: 1rem; }
+.rein-phase-notes { border-top: 1px solid var(--rein-line); margin-top: 1rem; padding-top: .8rem; }
+.rein-phase-notes h4 { margin: 0 0 .5rem; }
+.rein-phase-notes-list { list-style: none; margin: 0; padding: 0; }
+.rein-phase-notes-list li { padding: .6rem .75rem; margin-bottom: .4rem; border-radius: .5rem; background: var(--rein-paper); }
+.rein-phase-notes-list p { white-space: pre-wrap; overflow-wrap: anywhere; margin: .2rem 0 0; }
+.rein-note-feedback:empty { display: none; }
+.rein-live-scroll { overflow-x: auto; }
+.rein-live-table th, .rein-live-table td { text-align: center; }
+.rein-live-table th:first-child { text-align: left; }
+.rein-live-table th[scope="col"] { padding-inline: .55rem; }
+.rein-strengths [data-rein-carry] { margin-top: .45rem; }
+.rein-session [data-rein-status]:empty { display: none; }
+.rein-session [data-rein-status] { border-left: 3px solid #31674f; padding: .4rem .7rem; }
+.rein-session .rein-error { border-color: #963e31; color: #782b24; }
+@media (max-width: 46rem) {
+  .rein-wheel-summary { grid-template-columns: minmax(0, 1fr); }
+}
+
+.rein-example { background: var(--rein-paper); border: 1px solid var(--rein-line); border-radius: .7rem; padding: .9rem; margin: .55rem 0 1rem; }
+.rein-example h4, .rein-guide > h4 { margin: 0 0 .65rem; font-size: 1.05rem; }
+.rein-example .rein-example-sequence { grid-template-columns: minmax(0, 1fr); gap: .8rem; margin: 0; }
+.rein-example-sequence > div + div { border-top: 1px solid var(--rein-line); padding-top: .7rem; }
+.rein-example-sequence dt { margin-bottom: .2rem; }
+.rein-example-sequence dd, .rein-guide .rein-guidance { line-height: 1.5; }
+.rein-guide .rein-guidance { margin: 0 0 .85rem; }
+.rein-guide > .field { margin-bottom: 1rem; }
+.rein-guide .rein-power-picker { margin: .75rem 0 1rem; }
+.rein-power-picker [data-rein-power-help]:empty { display: none; }

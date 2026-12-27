@@ -3,6 +3,9 @@ import { coachAuth, hasCoachSession } from './coach-auth.js';
 import { discCounts, discEdition } from './public/disc-model.js';
 import { strengths } from './public/strengths.js';
 import { treeOrder, treeLimits } from './public/arbol-model.js';
+import { selectionApi } from './seleccion-api.js';
+import { lifeGoalsApi } from './vida-metas-api.js';
+import { reinvencionHandler } from './reinvencion-api.js';
 
 const discCode = value => typeof value === 'string' ? value.replace(/[-\s]/g, '').toLowerCase() : '';
 const discCodePattern = /^[a-f0-9]{16}$/;
@@ -65,6 +68,26 @@ const teamInvitations = (db, code) => db.all(
 const challengeInvitation = (db, code) => db.first(`SELECT c.session_id AS id FROM team_challenges c
   JOIN sessions s ON s.id = c.session_id AND s.coach_owned = 1
   WHERE c.access_code = ? AND s.archived_at IS NULL AND s.group_deleted_at IS NULL`, code);
+const reinvencionInvitation = (db, code) => db.first(`SELECT r.session_id AS id FROM reinvencion_rounds r
+  JOIN sessions s ON s.id = r.session_id AND s.coach_owned = 1
+  WHERE r.access_code = ? AND r.enabled = 1 AND r.archived = 0
+    AND s.archived_at IS NULL AND s.group_deleted_at IS NULL`, code);
+// Etapas del panel del coach reconstruidas: no se recuperaron las etiquetas originales.
+const coachStages = {
+  vida: [
+    { id: 'inicio', label: 'Inicio y acuerdo', tools: ['inscripcion-vida', 'prediagnostico-vida'] },
+    { id: 'exploracion', label: 'Exploración personal', tools: ['rueda-vida', 'dafo-vida', 'arbol', 'disc'] },
+    { id: 'metas', label: 'Metas personales', tools: ['metas-vida'] },
+  ],
+  equipos: [
+    { id: 'diagnostico', label: 'Diagnóstico del equipo', tools: ['rueda', 'diagnostico', 'adn'] },
+    { id: 'retos', label: 'Retos y Reinvención', tools: ['retos', 'reinvencion'] },
+  ],
+  ejecutivo: [
+    { id: 'comunicacion', label: 'Comunicación y regulación emocional', tools: ['comunicacion-ejecutiva'] },
+    { id: 'liderazgo', label: 'Conversaciones de liderazgo', tools: ['sesion-ejecutiva'] },
+  ],
+};
 const discInvitation = (db, code) => db.first(`SELECT s.id AS submitted, i.result_deleted_at AS deletedAt FROM disc_invitations i
   LEFT JOIN disc_submissions s ON s.id = i.id WHERE i.code = ?`, code);
 const diagnosisInvitation = (db, code) => db.first('SELECT id, name FROM diagnosis_sessions WHERE code = ?', code);
@@ -201,6 +224,12 @@ export async function api(request, db, settings = {}) {
       return failure('Solicitud del coach no válida.', 403);
     }
     const owner = coachRequest && await hasCoachSession(request, db, settings);
+    if (path === '/api/selection' || path.startsWith('/api/selection/')) {
+      return await selectionApi(request, db, { coach: await hasCoachSession(request, db, settings) });
+    }
+    if (path === '/api/life-goals') {
+      return await lifeGoalsApi(request, db, { coach: await hasCoachSession(request, db, settings) });
+    }
     if (path === '/api/adn-access' && method === 'POST') {
       if (origin && origin !== url.origin) return failure('Solicitud no válida.', 403);
       const { code: raw } = await body() ?? {};
@@ -281,7 +310,7 @@ export async function api(request, db, settings = {}) {
     if (path === '/api/retos-access' && method === 'GET') {
       const code = retosCode(url.searchParams.get('codigo'));
       if (!code) return failure('Ingresa el código de Retos que empieza por RET.');
-      const result = await challengeInvitation(db, code);
+      const result = await challengeInvitation(db, code) || await reinvencionInvitation(db, code);
       if (!result) return failure('Ese código de Retos no está disponible. Revisa el código con tu coach.', 404);
       return reply({ id: result.id });
     }
@@ -324,7 +353,7 @@ export async function api(request, db, settings = {}) {
       const sessions = await db.all(`SELECT s.id, s.name, s.archived_at AS archivedAt, COUNT(p.participant_key) AS responses
         FROM sessions s LEFT JOIN participants p ON p.session_id = s.id
         WHERE s.coach_owned = 1 AND s.id <> ? GROUP BY s.id, s.name, s.archived_at ORDER BY s.rowid DESC`, individualIntake);
-      return reply({ sessions });
+      return reply({ sessions, stages: coachStages });
     }
 
     if (path === '/api/sessions' && method === 'POST') {
@@ -341,7 +370,7 @@ export async function api(request, db, settings = {}) {
       return reply({ id }, 201);
     }
 
-    const match = path.match(/^\/api\/sessions\/([a-f0-9]{32})(?:\/(participant|group|claim|room|room-strengths|room-ballot|room-factors|room-self|room-dialogue|room-cards|room-team-cards|room-send|room-analysis|room-retos|archive|restart|response-admin|delete-group-result|delete-session))?$/);
+    const match = path.match(/^\/api\/sessions\/([a-f0-9]{32})(?:\/(participant|group|claim|room|room-strengths|room-ballot|room-factors|room-self|room-dialogue|room-cards|room-team-cards|room-send|room-analysis|room-retos|room-reinvencion|archive|restart|response-admin|delete-group-result|delete-session))?$/);
     if (!match) return failure('La dirección solicitada no existe.', 404);
     const [, id, section] = match;
     const session = await db.first('SELECT * FROM sessions WHERE id = ?', id);
@@ -357,6 +386,9 @@ export async function api(request, db, settings = {}) {
     if (coachMode && !session.coach_owned) return failure('Abre el enlace original de coach para incorporar esta sesión a tu panel.', 403);
     if (id === individualIntake && (section?.startsWith('room') || ['group', 'archive', 'restart', 'delete-group-result', 'delete-session'].includes(section))) {
       return failure('Esta invitación es para una evaluación individual.', 404);
+    }
+    if (section === 'room-reinvencion') {
+      return await reinvencionHandler({ request, url, method, db, session, coach: coachMode });
     }
     if (method === 'POST' && section === 'archive') {
       await db.run('UPDATE sessions SET archived_at = COALESCE(archived_at, ?) WHERE id = ?', Date.now(), id);
@@ -1407,8 +1439,15 @@ async function teamChallenges(request, db, body, session, receipt, coach, browse
   const { access_code: accessCode, focus_member_key: focusMemberKey, work_member_key: workMemberKey, chosen_proposal: chosenProposal, ...planFields } = row || {};
   const plan = row && planFields;
   const submittedCode = request.headers.get('X-Retos-Code');
-  const invitation = Boolean(!coach && accessCode && submittedCode && retosCode(submittedCode) === accessCode &&
+  let invitation = Boolean(!coach && accessCode && submittedCode && retosCode(submittedCode) === accessCode &&
     !session.archived_at && !session.group_deleted_at);
+  if (!coach && !invitation && submittedCode && !session.archived_at && !session.group_deleted_at) {
+    const reinventionCode = retosCode(submittedCode);
+    if (reinventionCode) {
+      invitation = Boolean(await db.first(`SELECT 1 FROM reinvencion_rounds
+        WHERE session_id = ? AND access_code = ? AND enabled = 1 AND archived = 0`, id, reinventionCode));
+    }
+  }
   if (!coach && (!keyPattern.test(browserKey) || (submittedCode && !invitation))) {
     return failure('Ingresa con el código de Retos de tu equipo.', 403);
   }
@@ -1459,8 +1498,11 @@ async function teamChallenges(request, db, body, session, receipt, coach, browse
     const notes = plan && plan.step >= 3 ? await db.all(
       'SELECT participant_key, notes FROM challenge_matrix_notes WHERE session_id = ? AND (? OR participant_key = ?)',
       id, Number(coach), key ?? '') : [];
+    const reinvention = !coach && plan && plan.step >= 4 ? await db.first(
+      'SELECT access_code FROM reinvencion_rounds WHERE session_id = ? AND enabled = 1 AND archived = 0', id) : null;
     return reply({
       team: session.name,
+      ...(reinvention ? { reinventionAccess: reinvention.access_code } : {}),
       ...(coach ? { accessCode: accessCode ?? null, pending: await Promise.all(pending.map(async entry => ({
         id: await responseId(id, 'retos-solicitud:' + entry.browser_key + ':' + entry.attempt), name: entry.name,
       }))) } : {}),

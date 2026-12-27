@@ -458,9 +458,13 @@ export function createRetos({ app, request, html, button, notify, strengths, ses
   }
 
   function closingPanel() {
+    const reinvencion = practice ? '' : isCoach() ?
+      '<a class="button" href="/coach?herramienta=reinvencion&amp;ronda=' + encodeURIComponent(sessionId) + '">Abrir Reinvención</a>' :
+      data.reinventionAccess ? '<a class="button" href="/reinvencion-del-equipo?codigo=' +
+        encodeURIComponent('RET-' + data.reinventionAccess) + '">Entrar a Reinvención</a>' : '';
     return allCommitted() ? '<section class="panel reto-closing"><h3>El equipo ya tiene un plan</h3>' +
       '<p>Todos registraron su compromiso. Descarguen la sesión completa para revisar las acciones, fechas y acuerdos en su próxima reunión.</p>' +
-      '<button class="button primary" type="button" data-reto-pdf>Descargar sesión en PDF</button></section>' : '';
+      '<div class="actions"><button class="button primary" type="button" data-reto-pdf>Descargar sesión en PDF</button>' + reinvencion + '</div></section>' : '';
   }
 
   function commitmentsPanel() {
