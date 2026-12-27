@@ -16,6 +16,7 @@ Respalda el código fuente de cada versión en `pandreap84-dotcom/Rueda-Ejecutiv
 ## Contexto de recuperación (rama `recuperacion-v115`)
 
 - La rama `recuperacion-v115` contiene el frontend v115 exacto y módulos reconstruidos y etiquetados sobre la base AI Studio v90. No es el backend original de ChatGPT Sites v115 (no recuperado; producción en 404).
+- **Producción:** la aplicación está publicada en Cloudflare Workers + D1 con `wrangler.toml` (Worker `coaching-en-accion`, binding `DB`). Guía de despliegue: `DESPLIEGUE_CLOUDFLARE.md`. No guardes secretos en el repositorio ni edites migraciones ya aplicadas en D1; para cambios de esquema crea una migración nueva en `drizzle/`.
 - Mantén las etiquetas de «Módulo reconstruido» / «Backend reconstruido» en el código y en la interfaz; no presentes reconstrucciones como originales.
 - No declares recuperadas las versiones v116 ni v162 sin evidencia nueva. De v116 solo hay HTML cacheado que referencia activos no recuperados.
 - La versión visible y `siteVersion` del estado recuperado se mantienen en 90. Para nuevas versiones aplica la regla de versión de este archivo: actualiza `siteVersion` y el pie «Versión N» en portada y panel del coach, y compruébalo en la compilación.

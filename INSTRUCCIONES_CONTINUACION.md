@@ -9,11 +9,14 @@ Guía para retomar el desarrollo —tú o cualquier IA— desde GitHub, con el e
 | Repositorio | https://github.com/pandreap84-dotcom/Coaching-en-Accion |
 | Rama de trabajo | https://github.com/pandreap84-dotcom/Coaching-en-Accion/tree/recuperacion-v115 |
 | Comparación con `main` | https://github.com/pandreap84-dotcom/Coaching-en-Accion/compare/main...recuperacion-v115 |
+| **Aplicación publicada** | https://coaching-en-accion.p-andrea-p84.workers.dev |
+| Panel del coach | https://coaching-en-accion.p-andrea-p84.workers.dev/coach |
+| Guía de despliegue | [DESPLIEGUE_CLOUDFLARE.md](DESPLIEGUE_CLOUDFLARE.md) |
 | Página local | http://localhost:3000 (tras `npm ci`, `npm run build` y `npm start`) |
 
-**Sobre la página:** la aplicación necesita servidor Node.js + SQLite, por lo que **no tiene una URL pública** en GitHub Pages ni en GitHub (GitHub aloja el código, no ejecuta la app). El sitio original de producción (`rueda-ejecutiva-coaching.rea-de-traba-7672.chatgpt.site`) devuelve 404 y no se publicó la app en internet. Para verla visualmente, ejecútala en local y abre `http://localhost:3000`.
+**Sobre la página:** la aplicación está publicada en **Cloudflare Workers + D1** (plan gratuito) en https://coaching-en-accion.p-andrea-p84.workers.dev. GitHub aloja el código y GitHub Pages no ejecuta la app (solo sirve archivos estáticos); el antiguo sitio de ChatGPT Sites (`rueda-ejecutiva-coaching.rea-de-traba-7672.chatgpt.site`) devuelve 404. En local se ejecuta con Node.js + SQLite en `http://localhost:3000`.
 
-Si en el futuro se autoriza publicarla en internet, habrá que desplegarla en un hosting que ejecute Node 22 con almacenamiento persistente para SQLite (o el bundle Worker con D1) y configurar las variables de entorno allí; nunca subir secretos ni datos reales al repositorio.
+El despliegue, los secretos y la verificación están documentados en [`DESPLIEGUE_CLOUDFLARE.md`](DESPLIEGUE_CLOUDFLARE.md); nunca subas secretos ni datos reales al repositorio.
 
 ## 2. Estado actual (no perder de vista)
 
@@ -21,7 +24,8 @@ Si en el futuro se autoriza publicarla en internet, habrá que desplegarla en un
 - **Backend:** base AI Studio v90 + módulos **reconstruidos y etiquetados**: Selección DISC, Matriz de metas personales, backend de Reinvención y directorio de etapas del coach. **No** es el backend original de ChatGPT Sites v115 (no recuperado; producción en 404).
 - **Versiones:** visible «Versión 90» y `siteVersion: 90`. **v116** solo tiene evidencia HTML (activos no recuperados). **v162** sin evidencia. No declarar recuperadas ninguna de las dos.
 - **Sesiones históricas:** 18 identificadas por metadatos; **contenido recuperado: 0**. No inventar ni sembrar datos reales.
-- **Verificación:** `npm ci` + `npm run build` + `node --check dist/server/index.js` correctos; suites Node 339/0 y Worker 95/0 sobre el código del commit `d186786…` (el commit de documentación no cambia código).
+- **Verificación local:** `npm ci` + `npm run build` + `node --check dist/server/index.js` correctos; suites Node 339/0 y Worker 95/0 sobre el código del commit `d186786…` (el commit de documentación no cambia código).
+- **Producción (2026-12-27):** Worker `coaching-en-accion` publicado con el bundle real de esta rama; D1 `coaching-en-accion` (`55467cc5-f41d-47ad-b04a-c5530ad597d2`) con las 31 migraciones aplicadas; secretos `COACH_SETUP_CODE` y `COACH_PASSWORD_PEPPER` cargados en Cloudflare; cuenta productiva `CoachPaola` creada. Probados en el plan gratuito: rutas HTML, login, sesión compartida con dos participantes y PDF de selección en servidor. Detalles en [`DESPLIEGUE_CLOUDFLARE.md`](DESPLIEGUE_CLOUDFLARE.md).
 - **`main`:** intacta en `aebb6e3cfb8a5a22123e88badd90b39bb095da35`. No se ha fusionado nada ni abierto PR.
 
 Detalle completo: [`INFORME_RECUPERACION.md`](INFORME_RECUPERACION.md).
@@ -35,6 +39,7 @@ Detalle completo: [`INFORME_RECUPERACION.md`](INFORME_RECUPERACION.md).
 5. No subas al repositorio contraseñas, códigos de configuración, tokens, bases de datos, `data/`, `node_modules`, `dist`, informes descargados ni respuestas de sesiones reales. El `.gitignore` ya cubre lo habitual.
 6. Antes de cambiar código, revisa `AGENTS.md` (flujo de herramientas y exploradores). Mantén los exploradores en modo sin datos reales.
 7. Cualquier cambio funcional debe compilarse y probarse antes del commit.
+8. Para publicar cambios en producción usa `wrangler.toml` y sigue [`DESPLIEGUE_CLOUDFLARE.md`](DESPLIEGUE_CLOUDFLARE.md). No borres ni sobrescribas la base D1 ni cambies secretos sin necesidad. Mientras la integración Git del Worker siga apuntando a `main` en el panel de Cloudflare, no hagas push a `main`.
 
 ## 4. Ejecutar en local
 
@@ -85,9 +90,12 @@ git status
 git add <archivos>
 git commit -m "Descripción del cambio"
 git push origin recuperacion-v115
+
+# Publicar en producción (Cloudflare Workers + D1)
+npx wrangler@4.42.0 deploy
 ```
 
-Para subir a GitHub necesitas autorización de la cuenta propietaria (`pandreap84-dotcom`): iniciar sesión en el navegador cuando Git Credential Manager lo solicite o usar un token de acceso personal con permiso de escritura. Nunca escribas el token en el chat ni en archivos del repositorio.
+Para subir a GitHub necesitas autorización de la cuenta propietaria (`pandreap84-dotcom`): iniciar sesión en el navegador cuando Git Credential Manager lo solicite o usar un token de acceso personal con permiso de escritura. Nunca escribas el token en el chat ni en archivos del repositorio. Para Wrangler, inicia sesión con `wrangler login` (OAuth en el navegador) o configura una API Token en Wrangler sin compartirla en el chat ni en el repositorio.
 
 ## 7. Contexto para otra IA
 
@@ -102,7 +110,10 @@ original de ChatGPT Sites v115 no se recuperó. siteVersion y el pie visible son
 declares recuperadas v116 ni v162 ni inventes datos de sesiones. Lee INFORME_RECUPERACION.md,
 INSTRUCCIONES_CONTINUACION.md y AGENTS.md antes de cambiar nada. Node >= 22.13:
 npm ci && npm run build && npm start (http://localhost:3000). Verifica con
-node --check dist/server/index.js antes de hacer commit y push.
+node --check dist/server/index.js antes de hacer commit y push. Producción:
+Cloudflare Workers + D1 (https://coaching-en-accion.p-andrea-p84.workers.dev),
+configurada en wrangler.toml; lee DESPLIEGUE_CLOUDFLARE.md y no guardes secretos
+en el repositorio.
 ```
 
 ## 8. Pendientes reales
@@ -110,4 +121,5 @@ node --check dist/server/index.js antes de hacer commit y push.
 - Reemplazar la reconstrucción por el backend original v115 solo si aparece una copia externa o acceso al proyecto original.
 - Contenido de las 18 sesiones históricas: no recuperado (depende de la base de producción o de PDF/EML ya inexistentes).
 - Activos v116 y versión v162: sin evidencia recuperable.
-- Decidir si se integra `recuperacion-v115` a `main` o se despliega en un hosting público.
+- Revisar en el panel de Cloudflare la integración Git / Workers Builds del Worker `coaching-en-accion`: apunta a `main` con build `npm run build` y deploy `npx wrangler deploy`; cambiarla a `recuperacion-v115` o desactivar builds automáticos para evitar que un push a `main` sobrescriba el despliegue.
+- Probar manualmente en navegador (escritorio y móvil) todas las herramientas, exploradores y PDFs específicos. La verificación automática cubrió rutas principales, login, sesión compartida de dos participantes y un PDF de proceso de selección.

@@ -4,7 +4,8 @@
 > Este repositorio contiene la recuperación de Herramientas de Coaching / Coaching en Acción: frontend v115 exacto y módulos reconstruidos y etiquetados (Selección DISC, Metas personales, Reinvención) sobre la base AI Studio v90.  
 > - Informe completo: [INFORME_RECUPERACION.md](INFORME_RECUPERACION.md)  
 > - Cómo continuar el trabajo (tú u otra IA): [INSTRUCCIONES_CONTINUACION.md](INSTRUCCIONES_CONTINUACION.md)  
-> - Página local: [http://localhost:3000](http://localhost:3000) tras `npm ci`, `npm run build` y `npm start`. No hay URL pública: el sitio original de producción devuelve 404 y la app necesita servidor Node/SQLite (GitHub aloja el código, no ejecuta la app).  
+> - **Aplicación publicada (Cloudflare Workers + D1):** [https://coaching-en-accion.p-andrea-p84.workers.dev](https://coaching-en-accion.p-andrea-p84.workers.dev) — panel del coach en [/coach](https://coaching-en-accion.p-andrea-p84.workers.dev/coach). Detalles y redepliegue: [DESPLIEGUE_CLOUDFLARE.md](DESPLIEGUE_CLOUDFLARE.md).  
+> - Página local: [http://localhost:3000](http://localhost:3000) tras `npm ci`, `npm run build` y `npm start`. GitHub Pages no ejecuta la aplicación (solo es hosting estático); el sitio original de ChatGPT Sites devuelve 404.  
 > - `main` no se ha modificado; los cambios de recuperación viven en la rama `recuperacion-v115`.
 
 Herramienta en español para facilitar sesiones de diagnóstico y coaching de equipos.
@@ -20,7 +21,9 @@ Las preguntas de cierre se adaptaron de *Herramientas de coaching de equipos*, I
 
 ## Ejecutar el proyecto
 
-Con Node.js 22.13 o posterior, ejecuta `npm run dev` y abre [http://localhost:3000](http://localhost:3000). La aplicación guarda los datos en SQLite. Para usarla en varios dispositivos, ejecuta una sola instancia en un servidor HTTPS accesible para el equipo.
+En producción funciona en **Cloudflare Workers + D1** (plan gratuito): [https://coaching-en-accion.p-andrea-p84.workers.dev](https://coaching-en-accion.p-andrea-p84.workers.dev). El código fuente sigue en GitHub; la guía de despliegue y redepliegue está en [DESPLIEGUE_CLOUDFLARE.md](DESPLIEGUE_CLOUDFLARE.md).
+
+Con Node.js 22.13 o posterior, ejecuta `npm run dev` y abre [http://localhost:3000](http://localhost:3000). En local la aplicación guarda los datos en SQLite (`data/sesiones.sqlite`). Para usarla en varios dispositivos localmente, ejecuta una sola instancia en un servidor HTTPS accesible para el equipo.
 
 El panel del coach utiliza una cuenta privada con usuario y contraseña. El primer acceso requiere configurar `COACH_SETUP_CODE` y `COACH_PASSWORD_PEPPER` como secretos del entorno. Al guardar una sesión en el historial se conserva el diagnóstico y se cierra su código. Iniciar otra ronda crea un código nuevo y una evaluación vacía con las mismas áreas.
 

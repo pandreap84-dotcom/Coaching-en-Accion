@@ -1,0 +1,10 @@
+name = "coaching-en-accion"
+main = "dist/server/index.js"
+compatibility_date = "2026-12-17"
+compatibility_flags = ["nodejs_compat"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "coaching-en-accion"
+database_id = "55467cc5-f41d-47ad-b04a-c5530ad597d2"
+migrations_dir = "drizzle"
