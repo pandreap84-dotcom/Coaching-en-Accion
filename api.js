@@ -255,7 +255,13 @@ export async function api(request, db, settings = {}) {
       if (method === 'DELETE') {
         const code = discCode(url.searchParams.get('codigo'));
         if (!discCodePattern.test(code)) return failure('No encontramos ese código.', 404);
-        await db.run('DELETE FROM disc_invitations WHERE code = ?', code);
+        const invitation = await db.first('SELECT id FROM disc_invitations WHERE code = ?', code);
+        if (invitation) {
+          await db.batch([
+            ['DELETE FROM disc_invitations WHERE id = ?', invitation.id],
+            ['DELETE FROM disc_teams WHERE invitation_id = ? AND NOT EXISTS (SELECT 1 FROM disc_submissions WHERE id = ?)', invitation.id, invitation.id],
+          ]);
+        }
         return reply({ deleted: true });
       }
       if (method === 'POST') {
@@ -290,6 +296,7 @@ export async function api(request, db, settings = {}) {
           ['UPDATE disc_invitations SET result_deleted_at = ? WHERE id = ? AND EXISTS (SELECT 1 FROM disc_submissions WHERE id = ?)',
             Date.now(), id, id],
           ['DELETE FROM disc_submissions WHERE id = ?', id],
+          ['DELETE FROM disc_teams WHERE invitation_id = ? AND NOT EXISTS (SELECT 1 FROM disc_invitations WHERE id = ?)', id, id],
         ]);
         if (!Number(deleted.meta?.changes ?? deleted.changes)) return failure('No encontramos esa evaluación.', 404);
         return reply({ deleted: true });
@@ -422,6 +429,9 @@ export async function api(request, db, settings = {}) {
         ['DELETE FROM room_strength_profiles WHERE session_id = ?', id],
         ['DELETE FROM rooms WHERE session_id = ?', id],
         ['DELETE FROM participants WHERE session_id = ?', id],
+        ['DELETE FROM reinvencion_notes WHERE session_id = ?', id],
+        ['DELETE FROM reinvencion_own WHERE session_id = ?', id],
+        ['DELETE FROM reinvencion_rounds WHERE session_id = ?', id],
         ['UPDATE sessions SET previous_id = NULL WHERE previous_id = ?', id],
         ['DELETE FROM sessions WHERE id = ?', id],
       ]);
