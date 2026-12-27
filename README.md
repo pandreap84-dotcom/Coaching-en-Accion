@@ -6,7 +6,7 @@
 > - Cómo continuar el trabajo (tú u otra IA): [INSTRUCCIONES_CONTINUACION.md](INSTRUCCIONES_CONTINUACION.md)  
 > - **Aplicación publicada (Cloudflare Workers + D1):** [https://coaching-en-accion.p-andrea-p84.workers.dev](https://coaching-en-accion.p-andrea-p84.workers.dev) - panel del coach en [/coach](https://coaching-en-accion.p-andrea-p84.workers.dev/coach). Detalles y redepliegue: [DESPLIEGUE_CLOUDFLARE.md](DESPLIEGUE_CLOUDFLARE.md).  
 > - **Versión publicada:** 116 (`siteVersion: 116`); incluye la sección privada **«Discamus · recuperación»** (`/coach?herramienta=discamus-recuperacion`), servida desde D1 y visible solo con sesión de coach. El contenido reconstruido de Discamus vive únicamente en D1 y en el respaldo privado fuera del repositorio.  
-> - **Verificación v116:** Worker 148/0, Node 391/0, integridad remota D1 314/0; sin datos reales en las pruebas.  
+> - **Verificación v116:** Worker 148/0, Node 391/0, integridad remota D1 314/0, producción API 329/0 y E2E de interfaz en producción 24/0; sin datos reales en las pruebas locales.  
 > - Página local: [http://localhost:3000](http://localhost:3000) tras `npm ci`, `npm run build` y `npm start`. GitHub Pages no ejecuta la aplicación (solo es hosting estático); el sitio original de ChatGPT Sites devuelve 404.  
 > - `main` no se ha modificado; los cambios de recuperación viven en la rama `recuperacion-v115`.
 
