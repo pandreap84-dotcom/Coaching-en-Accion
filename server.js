@@ -123,6 +123,7 @@ if (!migrationTable('reinvencion_rounds')) await runMigration('0028_reinvencion.
 if (!migrationTable('selection_processes')) await runMigration('0029_selection.sql');
 if (!migrationTable('life_goal_processes')) await runMigration('0030_life_goals.sql');
 if (!migrationTable('coach_archive_documents')) await runMigration('0031_coach_archive.sql');
+if (!migrationTable('logros_sessions')) await runMigration('0032_logros.sql');
 const db = {
   run: (sql, ...args) => storage.prepare(sql).run(...args),
   first: (sql, ...args) => storage.prepare(sql).get(...args),
@@ -172,15 +173,16 @@ types['/ingreso-coaching-vida'] = ['vida-ingreso.html', 'text/html; charset=utf-
 types['/ingreso-coaching-vida/'] = types['/ingreso-coaching-vida'];
 types['/vida-ingreso.css'] = ['vida-ingreso.css', 'text/css; charset=utf-8'];
 types['/reinvencion.css'] = ['reinvencion.css', 'text/css; charset=utf-8'];
+types['/logros.css'] = ['logros.css', 'text/css; charset=utf-8'];
 types['/seleccion.css'] = ['seleccion.css', 'text/css; charset=utf-8'];
 types['/vida-metas.css'] = ['vida-metas.css', 'text/css; charset=utf-8'];
 types['/seleccion-disc'] = ['seleccion-disc.html', 'text/html; charset=utf-8'];
 types['/seleccion-disc/'] = types['/seleccion-disc'];
 types['/arbol.css'] = ['arbol.css', 'text/css; charset=utf-8'];
-for (const file of ['vida-ingreso', 'vida-ingreso-entry', 'vida-ingreso-model', 'vida-ingreso-pdf', 'explorador', 'rueda-vida', 'vida-panel', 'dafo-vida', 'arbol', 'arbol-model', 'arbol-ilustracion', 'arbol-pdf', 'arbol-coach', 'sesion-ejecutiva', 'comunicacion-ejecutiva', 'sesion-individual', 'reinvencion', 'reinvencion-contenido', 'seleccion', 'vida-metas', 'seleccion-candidato']) {
+for (const file of ['vida-ingreso', 'vida-ingreso-entry', 'vida-ingreso-model', 'vida-ingreso-pdf', 'explorador', 'rueda-vida', 'vida-panel', 'dafo-vida', 'arbol', 'arbol-model', 'arbol-ilustracion', 'arbol-pdf', 'arbol-coach', 'sesion-ejecutiva', 'comunicacion-ejecutiva', 'sesion-individual', 'reinvencion', 'reinvencion-contenido', 'logros', 'seleccion', 'vida-metas', 'seleccion-candidato']) {
   types['/' + file + '.js'] = [file + '.js', 'text/javascript; charset=utf-8'];
 }
-const toolRoutes = ['/rueda-de-la-vida', '/rueda-de-la-vida/', '/dafo-de-la-vida', '/dafo-de-la-vida/', '/test-disc', '/test-disc/', '/rueda-de-equipos', '/rueda-de-equipos/', '/retos-del-equipo', '/retos-del-equipo/', '/reinvencion-del-equipo', '/reinvencion-del-equipo/', '/diagnostico-individual', '/diagnostico-individual/'];
+const toolRoutes = ['/rueda-de-la-vida', '/rueda-de-la-vida/', '/dafo-de-la-vida', '/dafo-de-la-vida/', '/test-disc', '/test-disc/', '/rueda-de-equipos', '/rueda-de-equipos/', '/retos-del-equipo', '/retos-del-equipo/', '/reinvencion-del-equipo', '/reinvencion-del-equipo/', '/logros-del-equipo', '/logros-del-equipo/', '/diagnostico-individual', '/diagnostico-individual/'];
 const { values: flags } = parseArgs({ options: { host: { type: 'string' }, port: { type: 'string' }, strictPort: { type: 'boolean' } } });
 const port = Number(flags.port || process.env.PORT || 3000);
 createServer(async (incoming, outgoing) => {

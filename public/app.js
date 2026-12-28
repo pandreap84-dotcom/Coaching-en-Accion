@@ -46,12 +46,15 @@ const coachDiscRoute = coachRoute && !sessionId && coachTool === 'disc';
 const coachWheelPath = '/coach?herramienta=rueda';
 const coachRetosPath = '/coach?herramienta=retos';
 const coachReinvencionPath = '/coach?herramienta=reinvencion';
+const coachLogrosPath = '/coach?herramienta=logros';
 const coachArchivePath = '/coach?herramienta=discamus-recuperacion';
 const teamsRoute = ['/coaching-de-equipos', '/coaching-de-equipos/'].includes(location.pathname);
 const retosPath = '/retos-del-equipo';
 const retosRoute = [retosPath, retosPath + '/'].includes(location.pathname);
 const reinvencionPath = '/reinvencion-del-equipo';
 const reinvencionRoute = [reinvencionPath, reinvencionPath + '/'].includes(location.pathname);
+const logrosPath = '/logros-del-equipo';
+const logrosRoute = [logrosPath, logrosPath + '/'].includes(location.pathname);
 const catalogRoute = ['/', '/herramientas', '/herramientas/'].includes(location.pathname) && !sessionId && !oldCoachKey &&
   location.hash !== '#equipo' && !flow.includes(location.hash.slice(1));
 const questions = [
@@ -1279,7 +1282,8 @@ app.addEventListener('submit', event => {
     error.hidden = true;
     try {
       const code = new FormData(form).get('code').trim();
-      if (reinvencionRoute) await openReinvencion(code);
+      if (logrosRoute) await openLogros(code);
+      else if (reinvencionRoute) await openReinvencion(code);
       else if (retosRoute) await openRetos(code);
       else await joinSession(code);
     }
@@ -1848,6 +1852,19 @@ function loadReinvencionModule() {
   return import(module);
 }
 
+function loadLogrosModule() {
+  const module = new URL('./logros.js', import.meta.url);
+  module.search = new URL(import.meta.url).search;
+  if (!document.querySelector('[data-logros-style]')) {
+    const style = document.createElement('link');
+    style.href = '/logros.css' + module.search;
+    style.rel = 'stylesheet';
+    style.dataset.logrosStyle = '';
+    document.head.append(style);
+  }
+  return import(module);
+}
+
 const coachCategories = {
   vida: { title: 'Coaching de Vida', tools: [...Object.entries(lifeIntakeTools).map(([key, [title]]) =>
     [title, '/coach?herramienta=' + key, key]), ['Rueda de la Vida', coachLifeWheelPath, 'rueda-vida'], ['DAFO de vida', coachLifeDafoPath, 'dafo-vida'], ['Árbol de la Vida', '/coach?herramienta=arbol', 'arbol'], ['Test DISC', '/coach?herramienta=disc', 'disc'],
@@ -1856,6 +1873,7 @@ const coachCategories = {
     ['Rueda de Equipos', coachWheelPath, 'rueda'], ['Retos del equipo', coachRetosPath, 'retos'], ['ADN del equipo', '/coach?adn=', 'adn'],
     ['Diagnóstico individual', '/coach?herramienta=diagnostico', 'diagnostico'],
     ['Reinvención del equipo', coachReinvencionPath, 'reinvencion'],
+    ['Sesión de logros', coachLogrosPath, 'logros'],
   ] },
   ejecutivo: { title: 'Coaching Ejecutivo', tools: [
     ['Comunicación y regulación emocional', '/coach?herramienta=comunicacion-ejecutiva', 'comunicacion-ejecutiva'],
@@ -1938,6 +1956,11 @@ async function openCoachPractice(id) {
   } else if (id === 'reinvencion') {
     const { mountReinvencion } = await loadReinvencionModule();
     await mountReinvencion(target, { sample: true, strengths, html, drawRadar: paintWheel });
+  } else if (id === 'logros') {
+    target.innerHTML = '<section class="panel"><h3>Sesión de logros</h3>' +
+      '<p>En esta sesión el equipo repasa el proceso, reconoce avances individuales y colectivos, diligencia el formato «El Cliente en el rol de Observador» y cierra con gratitud y compromiso.</p>' +
+      '<p class="muted">Para trabajarla con un equipo, crea una sesión desde la herramienta y comparte su código.</p>' +
+      '<a class="button" href="' + coachLogrosPath + '">Abrir Sesión de logros</a></section>';
   }
   app.setAttribute('aria-busy', 'false');
 }
@@ -2145,6 +2168,16 @@ async function openReinvencion(code) {
   app.replaceChildren(target);
 }
 
+async function openLogros(code) {
+  const { openLogrosParticipant } = await loadLogrosModule();
+  const target = document.createElement('div');
+  await openLogrosParticipant(target, { code, html });
+  app.replaceChildren(target);
+  const url = new URL(logrosPath, location.origin);
+  url.searchParams.set('codigo', code);
+  history.replaceState(null, '', url);
+}
+
 async function openRetos(code) {
   const { details, requestRetos } = await retosConnection(code);
   const initial = await requestRetos('/room-retos');
@@ -2279,6 +2312,10 @@ async function init() {
               target.textContent = error.message;
             }
           }
+        } else if (coachTool === 'logros') {
+          const { setupCoachLogros } = await loadLogrosModule();
+          app.innerHTML = coachNavigation('equipos', coachLogrosPath, 'Sesión de logros') + '<div id="coach-logros"></div>';
+          await setupCoachLogros(app.querySelector('#coach-logros'), { html });
         } else if (Object.hasOwn(lifeIntakeTools, coachTool)) {
           const [title, kind] = lifeIntakeTools[coachTool];
           const { abrirCoachIngreso } = await loadLifeIntakeModule();
@@ -2430,6 +2467,24 @@ if (lifeDafoRoute) {
     app.textContent = 'No se pudo abrir ADN del equipo. Recarga la página para intentarlo de nuevo.';
     app.setAttribute('aria-busy', 'false');
   });
+} else if (logrosRoute) {
+  document.querySelector('#catalog').hidden = true;
+  document.querySelector('#workspace').hidden = false;
+  document.querySelector('#begin-evaluation').hidden = true;
+  document.querySelector('#tool-title').textContent = 'Sesión de logros';
+  document.title = 'Sesión de logros · Herramientas de Coaching';
+  app.innerHTML = '<section class="panel flow-panel"><h2>Entrar a Sesión de logros</h2>' +
+    '<p>Escribe el código que empieza por LOG y que te compartió tu coach.</p>' + joinForm() + '</section>';
+  app.setAttribute('aria-busy', 'false');
+  const form = app.querySelector('#join-room');
+  const input = form.elements.code;
+  input.placeholder = 'LOG-AB12-CD34-EF56-7890';
+  input.maxLength = 32;
+  const code = params.get('codigo')?.trim();
+  if (code) {
+    input.value = code;
+    form.requestSubmit(form.querySelector('button[type="submit"]'));
+  }
 } else if (retosRoute || reinvencionRoute) {
   document.querySelector('#catalog').hidden = true;
   document.querySelector('#workspace').hidden = false;

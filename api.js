@@ -6,6 +6,7 @@ import { treeOrder, treeLimits } from './public/arbol-model.js';
 import { selectionApi } from './seleccion-api.js';
 import { lifeGoalsApi } from './vida-metas-api.js';
 import { reinvencionHandler } from './reinvencion-api.js';
+import { logrosApi } from './logros-api.js';
 
 const discCode = value => typeof value === 'string' ? value.replace(/[-\s]/g, '').toLowerCase() : '';
 const discCodePattern = /^[a-f0-9]{16}$/;
@@ -148,6 +149,7 @@ const coachStages = {
   equipos: [
     { id: 'diagnostico', label: 'Diagnóstico del equipo', tools: ['rueda', 'diagnostico', 'adn'] },
     { id: 'retos', label: 'Retos y Reinvención', tools: ['retos', 'reinvencion'] },
+    { id: 'logros', label: 'Logros y cierre', tools: ['logros'] },
   ],
   ejecutivo: [
     { id: 'comunicacion', label: 'Comunicación y regulación emocional', tools: ['comunicacion-ejecutiva'] },
@@ -238,6 +240,13 @@ export async function api(request, db, settings = {}) {
     if (path === '/api/coach-archive' || path.startsWith('/api/coach-archive/')) {
       if (!(await hasCoachSession(request, db, settings))) return denyCoach();
       return await coachArchiveApi(url, db, method);
+    }
+    if (path === '/api/logros-access' || path === '/api/logros-form') {
+      return await logrosApi({ request, url, method, db, coach: false });
+    }
+    if (path === '/api/coach-logros' || path.startsWith('/api/coach-logros/')) {
+      if (!(await hasCoachSession(request, db, settings))) return denyCoach();
+      return await logrosApi({ request, url, method, db, coach: true });
     }
     if (path === '/api/coach-practice' && method === 'GET') {
       return await hasCoachSession(request, db, settings) ? reply({ allowed: true }) : denyCoach();
