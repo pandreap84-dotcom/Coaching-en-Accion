@@ -1,7 +1,7 @@
 # Informe de recuperación — Herramientas de Coaching / Coaching en Acción
 
 **Fecha de cierre:** 26 de diciembre de 2026  
-**Nota posterior (2026-12-27):** la versión visible y `siteVersion` se actualizaron a **115** tras corregir y verificar producción. Más tarde ese mismo día se publicó la **versión 116** de la rama, que añade la sección privada «Discamus · recuperación» y la migración `0031_coach_archive.sql` (32 migraciones aplicadas); ver [`DESPLIEGUE_CLOUDFLARE.md`](DESPLIEGUE_CLOUDFLARE.md) e [`INSTRUCCIONES_CONTINUACION.md`](INSTRUCCIONES_CONTINUACION.md). El resto de este informe describe el estado de la recuperación a su fecha de cierre.  
+**Nota posterior (2026-12-27):** la versión visible y `siteVersion` se actualizaron a **115** tras corregir y verificar producción. Más tarde ese mismo día se publicó la **versión 116** de la rama, que añade la sección privada «Discamus · recuperación» y la migración `0031_coach_archive.sql` (32 migraciones aplicadas). El **2026-12-28** se publicó la **versión 117**, que añade la herramienta «Sesión de logros» de Coaching de Equipos y la migración `0032_logros.sql` (33 migraciones aplicadas); ver [`DESPLIEGUE_CLOUDFLARE.md`](DESPLIEGUE_CLOUDFLARE.md) e [`INSTRUCCIONES_CONTINUACION.md`](INSTRUCCIONES_CONTINUACION.md). El resto de este informe describe el estado de la recuperación a su fecha de cierre.  
 **Versión recuperada con evidencia:** v115 (frontend) + base AI Studio v90 + módulos reconstruidos  
 **Repositorio:** https://github.com/pandreap84-dotcom/Coaching-en-Accion  
 **Rama publicada:** `recuperacion-v115` (independiente; `main` no se modificó)  

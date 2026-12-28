@@ -1,12 +1,12 @@
 # Rueda Ejecutiva
 
 > **Rama de recuperación `recuperacion-v115`**  
-> Este repositorio contiene la recuperación de Herramientas de Coaching / Coaching en Acción: frontend base v115 y módulos reconstruidos y etiquetados (Selección DISC, Metas personales, Reinvención y archivo documental privado del coach) sobre la base AI Studio v90.  
+> Este repositorio contiene la recuperación de Herramientas de Coaching / Coaching en Acción: frontend base v115 y módulos reconstruidos y etiquetados (Selección DISC, Metas personales, Reinvención y archivo documental privado del coach), además de la herramienta «Sesión de logros» de Coaching de Equipos, sobre la base AI Studio v90.  
 > - Informe completo: [INFORME_RECUPERACION.md](INFORME_RECUPERACION.md)  
 > - Cómo continuar el trabajo (tú u otra IA): [INSTRUCCIONES_CONTINUACION.md](INSTRUCCIONES_CONTINUACION.md)  
 > - **Aplicación publicada (Cloudflare Workers + D1):** [https://coaching-en-accion.p-andrea-p84.workers.dev](https://coaching-en-accion.p-andrea-p84.workers.dev) - panel del coach en [/coach](https://coaching-en-accion.p-andrea-p84.workers.dev/coach). Detalles y redepliegue: [DESPLIEGUE_CLOUDFLARE.md](DESPLIEGUE_CLOUDFLARE.md).  
-> - **Versión publicada:** 116 (`siteVersion: 116`); incluye la sección privada **«Discamus · recuperación»** (`/coach?herramienta=discamus-recuperacion`), servida desde D1 y visible solo con sesión de coach. El contenido reconstruido de Discamus vive únicamente en D1 y en el respaldo privado fuera del repositorio.  
-> - **Verificación v116:** Worker 148/0, Node 391/0, integridad remota D1 314/0, producción API 329/0 y E2E de interfaz en producción 24/0; sin datos reales en las pruebas locales.  
+> - **Versión publicada:** 117 (`siteVersion: 117`); incluye la sección privada **«Discamus · recuperación»** (`/coach?herramienta=discamus-recuperacion`), servida desde D1 y visible solo con sesión de coach, y la herramienta **«Sesión de logros»** de Coaching de Equipos (`/coach?herramienta=logros` para el coach y `/logros-del-equipo` para participantes). El contenido reconstruido de Discamus vive únicamente en D1 y en el respaldo privado fuera del repositorio.  
+> - **Verificación v117:** Worker 288/0, Node 531/0, E2E local 57/0, producción API 138/0 y E2E de interfaz en producción 27/0; sin datos reales en las pruebas locales ni sesiones reales de logros en producción.  
 > - Página local: [http://localhost:3000](http://localhost:3000) tras `npm ci`, `npm run build` y `npm start`. GitHub Pages no ejecuta la aplicación (solo es hosting estático); el sitio original de ChatGPT Sites devuelve 404.  
 > - `main` no se ha modificado; los cambios de recuperación viven en la rama `recuperacion-v115`.
 
@@ -30,5 +30,7 @@ Con Node.js 22.13 o posterior, ejecuta `npm run dev` y abre [http://localhost:30
 El panel del coach utiliza una cuenta privada con usuario y contraseña. El primer acceso requiere configurar `COACH_SETUP_CODE` y `COACH_PASSWORD_PEPPER` como secretos del entorno. Al guardar una sesión en el historial se conserva el diagnóstico y se cierra su código. Iniciar otra ronda crea un código nuevo y una evaluación vacía con las mismas áreas.
 
 La pestaña **«Discamus · recuperación»** del panel del coach muestra el archivo documental privado de Discamus servido desde D1. Solo se muestra con sesión de coach; sus documentos y descargas no se publican en el repositorio ni en páginas para participantes. La migración `drizzle/0031_coach_archive.sql` crea las tablas privadas del archivo; el contenido se carga de forma puntual y con respaldo previo, nunca mediante datos de ejemplo en el repositorio.
+
+La herramienta **«Sesión de logros»** (etapa «Logros y cierre» de Coaching de Equipos) tiene una ruta del coach en `/coach?herramienta=logros` y una ruta pública para participantes en `/logros-del-equipo` con código `LOG-XXXX-XXXX-XXXX-XXXX` o enlace directo. El participante diligencia el formato «El Cliente en el rol de Observador» (satisfacción, cuatro factores, cinco preguntas abiertas, referidos e interés ICL opcionales y firma mediante nombre + declaración); el coach revisa avances manuales, respuestas en vivo, cierre e informe, y genera PDFs consolidado e individuales en el navegador con `jsPDF`. Los referidos, el interés ICL y las respuestas solo se consultan con sesión de coach. La migración `drizzle/0032_logros.sql` crea las tablas `logros_sessions`, `logros_members`, `logros_observations` y `logros_notes` con su índice.
 
 Las sesiones anteriores se pueden incorporar desde el enlace original del coach. Los participantes pueden iniciar una evaluación nueva en blanco o recuperar un resultado guardado desde su navegador.

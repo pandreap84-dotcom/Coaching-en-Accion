@@ -1,6 +1,6 @@
 # Despliegue en Cloudflare Workers + D1
 
-Estado verificado el **2026-12-27** sobre la rama `recuperacion-v115`, versión de aplicación **116**.
+Estado verificado el **2026-12-28** sobre la rama `recuperacion-v115`, versión de aplicación **117**.
 
 ## URL pública
 
@@ -10,6 +10,8 @@ Estado verificado el **2026-12-27** sobre la rama `recuperacion-v115`, versión 
 | Herramientas | https://coaching-en-accion.p-andrea-p84.workers.dev/herramientas |
 | Panel del coach | https://coaching-en-accion.p-andrea-p84.workers.dev/coach |
 | Sección privada del coach | https://coaching-en-accion.p-andrea-p84.workers.dev/coach?herramienta=discamus-recuperacion |
+| Sesión de logros (panel del coach) | https://coaching-en-accion.p-andrea-p84.workers.dev/coach?herramienta=logros |
+| Sesión de logros (participantes) | https://coaching-en-accion.p-andrea-p84.workers.dev/logros-del-equipo |
 | Acceso a sesiones | https://coaching-en-accion.p-andrea-p84.workers.dev/acceso-a-sesiones |
 
 El Worker `coaching-en-accion` ya existía en la cuenta de Cloudflare; se reemplazó su contenido por el bundle real de esta rama. No se creó otro Worker.
@@ -27,19 +29,19 @@ El Worker `coaching-en-accion` ya existía en la cuenta de Cloudflare; se reempl
 | `compatibility_date` | `2026-12-17` |
 | `compatibility_flags` | `["nodejs_compat"]` (el bundle usa `Buffer`/`process`) |
 | Entrada | `dist/server/index.js` (generado por `node scripts/build.js`) |
-| Migraciones | `drizzle/0000_initial.sql` … `drizzle/0031_coach_archive.sql` |
+| Migraciones | `drizzle/0000_initial.sql` … `drizzle/0032_logros.sql` |
 
 La configuración está en `wrangler.toml`. El plan de Cloudflare utilizado es el **gratuito**; no se activó ningún plan de pago.
 
 ## Migraciones aplicadas
 
-Las 32 migraciones se aplicaron correctamente a D1 con:
+Las 33 migraciones se aplicaron correctamente a D1 con:
 
 ```bash
 wrangler d1 migrations apply coaching-en-accion --remote
 ```
 
-Todas figuran como aplicadas en la tabla `d1_migrations`, incluidas `0017_retos_access_and_audio.sql` (trigger con `BEGIN . END`) y `0031_coach_archive.sql` (tres tablas y un índice para el archivo privado del coach). No edites migraciones ya aplicadas: si necesitas cambiar el esquema, crea una migración nueva.
+Todas figuran como aplicadas en la tabla `d1_migrations`, incluidas `0017_retos_access_and_audio.sql` (trigger con `BEGIN . END`), `0031_coach_archive.sql` (tres tablas y un índice para el archivo privado del coach) y `0032_logros.sql` (cuatro tablas y un índice para la Sesión de logros, aplicada el 2026-12-28). No edites migraciones ya aplicadas: si necesitas cambiar el esquema, crea una migración nueva.
 
 ## Sección privada «Discamus · recuperación»
 
@@ -66,6 +68,29 @@ Con autorización expresa para la escritura puntual en D1 y respaldo previo:
 6. **Conteos posteriores:** las tablas previas conservaron sus conteos; solo cambiaron `d1_migrations` (31 → 32) y `coach_logins` (6 → 1 por expiración normal de sesiones). Quedaron `coach_archive_documents=8`, `coach_archive_files=19`, `coach_archive_file_chunks=51`, `sessions=1`, `participants=0`, `coach_account=1`, `coach_login_attempts=0`, `coach_logins=1`.
 
 No se incluyen en el repositorio documentos, vistas previas, archivos reconstruidos, respaldos, hashes de contenido real ni secretos.
+
+## Sesión de logros (Coaching de Equipos)
+
+La versión 117 añade la herramienta **«Sesión de logros»** a la etapa «Logros y cierre» de Coaching de Equipos, con un flujo híbrido coach + participantes por código o enlace, a partir de *Herramientas de coaching de equipos* (formato «El Cliente en el rol de Observador»; el formato «Observador Líder Coach», pág. 29, quedó fuera del primer alcance).
+
+- **Rutas:**
+  - Coach: `/coach?herramienta=logros` (índice de sesiones) y `/coach?herramienta=logros&id=<sessionId>` (detalle).
+  - Participantes: `/logros-del-equipo` (entrada por código) y `/logros-del-equipo?codigo=LOG-XXXX-XXXX-XXXX-XXXX` (enlace directo).
+  - El coach crea la sesión con organización (opcional), equipo, coach, líder de equipo (opcionales) y fecha; el código tiene formato `LOG-` + 16 hex. La sesión de logros es independiente de `sessions`.
+- **Formato del participante:** satisfacción (`muy`, `satisfecho`, `poco`, `nada`), cuatro factores con texto (confianza, preguntas, respeto, escucha), cinco preguntas abiertas (otras preguntas, qué haría diferente, lo mejor, resultados, recomendaciones), hasta tres referidos opcionales (nombre, teléfono, correo), interés en ICL (`si`/`no`) y declaración de firma mediante nombre + declaración (sin firma dibujada). El envío exige todos los campos obligatorios y la declaración; el borrador se guarda sin `submittedAt` y limpia un envío previo. Los referidos y el interés ICL son visibles solo para el coach.
+- **Panel del coach:** pestañas «Repaso y avances» (notas de avance: repaso, individual, colectivo y vivencial, registradas manualmente), «Observador», «Resultados en vivo» (auto-refresco cada 5 s), «Cierre» (feedback, agradecimiento y compromiso) e «Informe». Permite cerrar/abrir respuestas, archivar/reactivar, editar datos de la sesión, copiar código y enlace, generar los PDF consolidado e individuales con `jsPDF` (`/jspdf.js`, en el navegador y sin servicios externos), ver el formato en papel, y eliminar la sesión escribiendo `ELIMINAR` como confirmación.
+- **Interfaz y activos:** `public/logros.js` y `public/logros.css`, cargados solo en las rutas de la herramienta; reutilizan los tokens visuales existentes.
+- **API:**
+  - Pública de participantes: `GET /api/logros-access?codigo=…` (valida el código y devuelve el estado abierto/cerrado) y `GET`/`PUT /api/logros-form` con la cabecera `X-Participant-Key` (clave local del navegador de 32 hex). Código inexistente → 404; formulario sin clave o con clave inválida → 403; sesión cerrada o archivada → 410 en el formulario y `open:false` en `logros-access`; escritura con código inexistente → 404 sin escribir. Todas las respuestas usan `Cache-Control: no-store`.
+  - Del coach: `GET` y `POST /api/coach-logros`, y `GET`, `PUT` y `DELETE /api/coach-logros/:id` (id de 32 hex). Siempre protegidas por `hasCoachSession`; sin sesión, con cookie inválida o con `X-Coach-Mode` sin cookie → 401. Borrar una sesión elimina puntualmente sus filas en `logros_observations`, `logros_members`, `logros_notes` y `logros_sessions`.
+- **Almacenamiento:** las cuatro tablas y el índice de la migración `0032_logros.sql`: `logros_sessions`, `logros_members`, `logros_observations`, `logros_notes` e índice `logros_observations_session_idx` sobre `logros_observations (session_id, submitted_at)`.
+- **Privacidad:** las respuestas de los participantes, los referidos, el interés ICL y los datos de contacto solo se consultan con sesión de coach; el HTML público y los activos no incluyen datos de sesiones ni estructuras internas. No se publican contraseñas, tokens, sellos, respaldos ni datos reales.
+
+### Respaldo y migración 0032 (2026-12-28)
+
+1. **Respaldo privado previo:** exportación SQL completa de D1 (`coaching-en-accion_pre_logros.sql`, 2.511.818 bytes, 46 tablas), bookmark de Time Travel (`time_travel_bookmark_pre.json`) y conteos por tabla (`counts_pre.json`), en `RESPALDO_PRIVADO_LOGROS_2026-12-28/`, fuera del repositorio. Bookmark previo: `0000001c-00000000-0000514f-7ef7fee437a6f2259e50593ea122bb90`.
+2. **Migración 0032:** aplicada en D1 remoto (`wrangler d1 migrations apply coaching-en-accion --remote`, 6 comandos, éxito). `d1_migrations` pasó de 32 a 33 y se crearon `logros_sessions`, `logros_members`, `logros_observations`, `logros_notes` y el índice `logros_observations_session_idx`. El resto de tablas quedó intacto. Bookmark posterior a la migración: `0000001c-00000002-0000514f-9564f1a0e00523d102da0dc96dc71b48`.
+3. **Sin datos reales:** no se cargaron ni crearon sesiones reales de logros en producción; `logros_sessions=0`, `logros_members=0`, `logros_observations=0`, `logros_notes=0`. Todas las pruebas de escritura y UI con datos se hicieron en copias locales con datos sintéticos.
 
 ## Secretos del Worker
 
@@ -99,8 +124,8 @@ Notas:
 
 - Wrangler `4.42.0` funciona con Node 22.13. Si usas Node >= 22.19 puedes usar la versión más reciente de Wrangler (`npx wrangler deploy`).
 - `wrangler deploy` conserva los secretos existentes; no los borra.
-- No hace falta volver a aplicar migraciones si no hay archivos nuevos en `drizzle/`; la `0031` ya está aplicada en D1.
-- Después de desplegar, comprueba `/`, `/herramientas`, `/coach`, `/acceso-a-sesiones`, `/api/coach-auth`, el inicio de sesión en `/coach`, la pestaña «Discamus · recuperación» y las rutas `/api/coach-archive` (401 sin sesión; lista, detalle y descargas íntegras con sesión de coach).
+- No hace falta volver a aplicar migraciones si no hay archivos nuevos en `drizzle/`; las migraciones `0031` y `0032` ya están aplicadas en D1.
+- Después de desplegar, comprueba `/`, `/herramientas`, `/coach`, `/acceso-a-sesiones`, `/api/coach-auth`, el inicio de sesión en `/coach`, la pestaña «Discamus · recuperación» y las rutas `/api/coach-archive` (401 sin sesión; lista, detalle y descargas íntegras con sesión de coach), la ruta `/coach?herramienta=logros` con el índice «Sesión de logros», la ruta pública `/logros-del-equipo` con su formulario de código y las rutas `/api/logros-access`, `/api/logros-form` y `/api/coach-logros` (401 sin sesión; validaciones públicas; lista vacía con sesión de coach si no hay sesiones reales).
 
 ## Integración Git / Workers Builds
 
@@ -119,6 +144,8 @@ Antecedentes verificados el **2026-12-27**:
 - Commit `77ebf08`: build `15409c9c-9e6a-4d1e-9d15-12439ff5dbdb` (`success`) y versión `25ceb82c-7639-42d1-98c2-6f2d07950fe9` (deployment `fe341589-685b-4ee1-bbb9-9a9d9234a27e`).
 - Commit `89e83ed` (versión 115): build `33ca0dca-fe7a-43e6-a0c9-8a52379e9134` (`success`) y versión `5d7dbcf6-71cd-48b7-8ebb-2d83206142cb` (deployment `a146718c-4039-4ff4-81ac-d745ffdef50c`). Un push que solo cambie documentación también dispara build y redepliega el mismo código.
 - Commit `b3ef51a` (versión 116): build `b967ecc7-b14b-43a9-9323-d9838174c5bf` (`success`, 2026-12-27T23:45:00Z → 23:45:37Z), versión `130f4ec1-36fb-49b2-9b60-8f0c2b455515` y deployment `ca8c5d02-6083-4282-8f2b-88cbad489cb3` (2026-12-27T23:45:34Z). Un push posterior solo de documentación vuelve a construir y desplegar el mismo código con IDs nuevos.
+- Commit `196a31b` (documentación de la versión 116): build `b60598f2-fd68-48a5-b41c-4ce246841438` (`success`, 2026-12-27T23:51:54Z → 23:52:25Z), versión `720c04a1-a22f-43b0-84af-ab67840e7a0d` y deployment `e386fd96-d90b-44d9-b904-e25af05f6449` (2026-12-27T23:52:22Z).
+- Commit `7a43a05` (versión 117): build `90b8c3ee-64c6-4000-87e8-80b20c383e0e` (`success`, 2026-12-28T18:04:58Z → 18:05:27Z), versión `ee1ef1c8-8054-4be6-b5a5-262396bbd87e` y deployment `c92c1925-148b-4533-bc65-7b78329a48cf` (2026-12-28T18:05:24Z).
 
 ## Correcciones y cambios aplicados (2026-12-27)
 
@@ -127,14 +154,16 @@ Antecedentes verificados el **2026-12-27**:
 - `DELETE /api/disc-inbox?respuesta=` elimina `disc_teams` si la invitación ya no existe, evitando equipos huérfanos.
 - Versión 115: `siteVersion` y pie visible actualizados de 90 a 115, sin cambiar textos ni identidad visual.
 - Versión 116: nueva sección privada «Discamus · recuperación», migración `0031_coach_archive.sql`, rutas `/api/coach-archive`, módulo `public/coach-archive.js` y estilos asociados; sin cambiar la identidad visual ni los textos aprobados de las demás secciones.
+- Versión 117: nueva herramienta «Sesión de logros» en la etapa «Logros y cierre» de Coaching de Equipos, rutas `/coach?herramienta=logros` y `/logros-del-equipo`, migración `0032_logros.sql`, API `/api/logros-access`, `/api/logros-form` y `/api/coach-logros*`, módulos `logros-api.js`, `public/logros.js` y `public/logros.css`, PDFs con `jsPDF` (`/jspdf.js`); sin cambiar la identidad visual ni los textos aprobados de las demás secciones.
 
 ## Respaldo, restauración y rollback
 
 - Antes de limpiar D1 en la v115 se exportó un respaldo SQL privado fuera del repositorio (`RESPALDO_PRIVADO_CLOUDFLARE_2026-12-27/`).
 - Antes de la carga privada de Discamus se tomó otro respaldo completo, bookmark de Time Travel y conteos base en `RESPALDO_PRIVADO_DISCAMUS_2026-12-27/`, fuera del repositorio. No subir respaldos, bases de datos ni datos reales al repositorio.
+- Antes de aplicar la migración `0032` de la Sesión de logros se tomó un respaldo completo, bookmark de Time Travel y conteos base en `RESPALDO_PRIVADO_LOGROS_2026-12-28/`, fuera del repositorio. Bookmark previo: `0000001c-00000000-0000514f-7ef7fee437a6f2259e50593ea122bb90`. Bookmark posterior a la migración: `0000001c-00000002-0000514f-9564f1a0e00523d102da0dc96dc71b48`.
 - Para exportar un respaldo nuevo: `wrangler d1 export coaching-en-accion --remote --output <archivo.sql>`, guardando el archivo fuera del repositorio.
-- Rollback de código: usar Cloudflare Dashboard o `wrangler rollback` para volver a la versión anterior del Worker. La versión previa a la v115 era `25ceb82c-7639-42d1-98c2-6f2d07950fe9`; la versión v115 anterior a la v116 es `5d7dbcf6-71cd-48b7-8ebb-2d83206142cb` (deployment `a146718c-4039-4ff4-81ac-d745ffdef50c`); la v116 desplegada es la versión `130f4ec1-36fb-49b2-9b60-8f0c2b455515` (deployment `ca8c5d02-6083-4282-8f2b-88cbad489cb3`).
-- Rollback de datos: restaurar el respaldo SQL privado correspondiente o usar Time Travel de D1 desde el panel de Cloudflare. La migración `0031` es aditiva; si solo se revierte el Worker, las tablas del archivo quedan sin uso. Para volver exactamente al estado previo de datos, usar el respaldo privado o el bookmark previo de Time Travel. Antes de cualquier escritura manual, exportar respaldo nuevo y actuar solo por IDs/códigos concretos; nunca hacer borrados masivos.
+- Rollback de código: usar Cloudflare Dashboard o `wrangler rollback` para volver a la versión anterior del Worker. La versión previa a la v115 era `25ceb82c-7639-42d1-98c2-6f2d07950fe9`; la versión v115 anterior a la v116 es `5d7dbcf6-71cd-48b7-8ebb-2d83206142cb` (deployment `a146718c-4039-4ff4-81ac-d745ffdef50c`); la v116 del commit `b3ef51a` es la versión `130f4ec1-36fb-49b2-9b60-8f0c2b455515` (deployment `ca8c5d02-6083-4282-8f2b-88cbad489cb3`) y la v116 desplegada tras el commit de documentación `196a31b` es la versión `720c04a1-a22f-43b0-84af-ab67840e7a0d` (deployment `e386fd96-d90b-44d9-b904-e25af05f6449`); la v117 desplegada es la versión `ee1ef1c8-8054-4be6-b5a5-262396bbd87e` (deployment `c92c1925-148b-4533-bc65-7b78329a48cf`).
+- Rollback de datos: restaurar el respaldo SQL privado correspondiente o usar Time Travel de D1 desde el panel de Cloudflare. La migración `0031` es aditiva; si solo se revierte el Worker, las tablas del archivo quedan sin uso. La migración `0032` también es aditiva; si solo se revierte el Worker a la v116, las tablas de logros quedan sin uso. Para volver exactamente al estado previo de datos tras la v117, usar el respaldo privado `RESPALDO_PRIVADO_LOGROS_2026-12-28/` o el bookmark previo de Time Travel `0000001c-00000000-0000514f-7ef7fee437a6f2259e50593ea122bb90`. Antes de cualquier escritura manual, exportar respaldo nuevo y actuar solo por IDs/códigos concretos; nunca hacer borrados masivos.
 - Tras cualquier restauración o limpieza, ejecutar el SQL de conteos y comparar todos los campos contra el baseline esperado.
 
 ## Verificación realizada
@@ -145,5 +174,8 @@ Antecedentes verificados el **2026-12-27**:
 - **Verificación remota D1 v116 (2026-12-27):** 314 comprobaciones aprobadas y 0 fallidas sobre la carga privada de Discamus; 8 documentos, 19 archivos, 51 fragmentos y 1.821.163 bytes verificados.
 - **Verificación visual local v116 (2026-12-27):** con un fixture sintético en el servidor local, la pestaña y la sección privada se renderizan, el Markdown con etiquetas `script` se muestra como texto literal sin ejecutarse, la descarga de prueba conserva bytes exactos y cabeceras (`attachment`, `no-store`, `nosniff` único) y no hay errores de consola. La verificación visual v115 ya había cubierto portada, `/herramientas`, `/acceso-a-sesiones` y `/coach`.
 - **Verificación producción v116 (2026-12-27, tras el despliegue):** rutas `/`, `/herramientas`, `/coach`, `/coach?herramienta=discamus-recuperacion` y `/acceso-a-sesiones` → 200 con pie «Versión 116»; `/api/coach-auth` → `{"needsSetup":false}`; `/api/coach-archive`, detalle y descarga → 401 sin sesión, con cookie inválida o con `X-Coach-Mode` sin cookie; `/api/coach` sin sesión → 401. Con sesión de coach: **329 comprobaciones aprobadas y 0 fallidas** sobre la API real (8 documentos, 19 archivos, 1.821.163 bytes; detalle por id y por `docKey`; 404 y 405; 19 descargas con tamaño y SHA-256 exactos — 5 PDF, 6 DOCX, 7 MD y 1 JSON —; cabeceras de descarga; descarga comprimida por el edge equivalente; sin ids, títulos ni vistas previas en HTML público, activos o respuestas 401; logout y posteriores 401). La compresión automática de Cloudflare (`br`) omite `Content-Length` en textos, pero el cuerpo descomprimido conserva tamaño y SHA-256; con `Accept-Encoding: identity` la cabecera coincide con el tamaño. E2E de interfaz con Chrome headless sobre producción: **24 comprobaciones aprobadas y 0 fallidas** (login real en la interfaz, pestaña activa, insignia privada, 8 documentos, vista previa, navegación al documento visual sin vista previa Markdown, descarga íntegra desde la interfaz, sin errores de consola ni respuestas API ≥ 400 durante la sesión, logout y retorno al login).
-- **Conteos D1 tras la verificación de producción (solo lectura):** `d1_migrations=32`, `coach_archive_documents=8`, `coach_archive_files=19`, `coach_archive_file_chunks=51`, `sessions=1`, `participants=0`, `coach_account=1`, `coach_login_attempts=0`. `coach_logins=2`: la sesión previa más una sesión temporal de la sonda de verificación cuya cookie se descartó (no es usable y expira sola en unas 8 h); las demás sesiones de verificación se cerraron con logout.
+- **Conteos D1 tras la verificación de producción v116 (solo lectura):** `d1_migrations=32`, `coach_archive_documents=8`, `coach_archive_files=19`, `coach_archive_file_chunks=51`, `sessions=1`, `participants=0`, `coach_account=1`, `coach_login_attempts=0`. `coach_logins=2`: la sesión previa más una sesión temporal de la sonda de verificación cuya cookie se descartó (no es usable y expira sola en unas 8 h); las demás sesiones de verificación se cerraron con logout.
+- **Verificación local v117 (2026-12-28):** compilación `node scripts/build.js` y `node --check dist/server/index.js` correctas (bundle con la Sesión de logros). Suite Worker: **288 aprobadas, 0 fallidas** (`WORKER_OK`). Suite Node de integración: **531 aprobadas, 0 fallidas** (`TODO_OK`) sobre base local fresca, incluida la sección «H. Sesión de logros» con fixtures sintéticos (participante por código, borrador/envío, validaciones, cierre/reapertura, archivo, notas, cierre, borrado y 404). E2E de interfaz local con Chrome headless: **57 aprobadas, 0 fallidas** (`UI_LOCAL_OK`) con datos sintéticos (login, índice, creación, notas, cierre, borrador y recarga, error de envío incompleto, envío con XSS literal, PDFs, edición/reenvío, formato en papel, resultados en vivo con auto-refresco de 5 s, cerrar/archivar/reabrir, editar datos, vista a 390 px, borrado y 404 posterior, sin errores de consola ni API).
+- **Verificación producción v117 (2026-12-28, tras el despliegue, solo lectura salvo login/logout del coach):** `/`, `/herramientas`, `/coach`, `/coach?herramienta=logros`, `/logros-del-equipo`, `/logros-del-equipo/` y `/acceso-a-sesiones` → 200 con pie «Versión 117»; activos `/logros.css`, `/logros.js`, `/jspdf.js` y `/app.js?v=117` → 200; `/api/logros-access` y `/api/logros-form` con validaciones de código/clave/origen/JSON (400, 403, 404, 405; un `PUT` sobre código inexistente devuelve 404 sin escribir); `/api/coach-logros` y `/api/coach-logros/:id` → 401 sin sesión, con cookie inválida o con `X-Coach-Mode` sin cookie; con sesión de coach, `GET /api/coach` incluye la etapa `logros` («Logros y cierre») y `GET /api/coach-logros` devuelve `sessions: []`; regresión del archivo privado v116 (8 documentos, 19 archivos, 1.821.163 bytes y descarga íntegra con SHA-256); privacidad y logout. Resultado: **138 aprobadas, 0 fallidas** (`PROD_OK`). E2E de interfaz con Chrome headless sobre producción: **27 aprobadas, 0 fallidas** (`UI_PROD_OK`): `/logros-del-equipo` con formulario de código y error de código inexistente, login real en la interfaz, índice «Sesión de logros» con 0 sesiones, formulario de creación abierto y plegado sin enviar, directorio con etapa «Logros y cierre», navegación al índice, regresión de la pestaña v116 (8 documentos), sin errores de consola ni respuestas API ≥ 400, logout y retorno al login. No se crearon sesiones reales de logros.
+- **Conteos D1 tras la verificación de producción v117 (solo lectura):** 50 tablas (sin contar `_cf_KV`), `d1_migrations=33`, `logros_sessions=0`, `logros_members=0`, `logros_observations=0`, `logros_notes=0`, `coach_archive_documents=8`, `coach_archive_files=19`, `coach_archive_file_chunks=51`, `sessions=1`, `participants=0`, `coach_account=1`, `coach_login_attempts=0`, `coach_logins=1`; índice `logros_observations_session_idx` presente. Las tablas previas conservaron sus conteos.
 - **Pendiente no bloqueante:** faltan las cabeceras `strict-transport-security`, `content-security-policy` y `x-frame-options` en `/`, y sigue pendiente una prueba manual exhaustiva en navegador (escritorio y móvil) de todas las herramientas, exploradores y PDFs específicos.

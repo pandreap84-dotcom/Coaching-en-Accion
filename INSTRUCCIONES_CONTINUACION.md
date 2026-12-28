@@ -12,6 +12,8 @@ Guía para retomar el desarrollo —tú o cualquier IA— desde GitHub, con el e
 | **Aplicación publicada** | https://coaching-en-accion.p-andrea-p84.workers.dev |
 | Panel del coach | https://coaching-en-accion.p-andrea-p84.workers.dev/coach |
 | Sección privada de Discamus | https://coaching-en-accion.p-andrea-p84.workers.dev/coach?herramienta=discamus-recuperacion |
+| Sesión de logros (panel del coach) | https://coaching-en-accion.p-andrea-p84.workers.dev/coach?herramienta=logros |
+| Sesión de logros (participantes) | https://coaching-en-accion.p-andrea-p84.workers.dev/logros-del-equipo |
 | Guía de despliegue | [DESPLIEGUE_CLOUDFLARE.md](DESPLIEGUE_CLOUDFLARE.md) |
 | Página local | http://localhost:3000 (tras `npm ci`, `npm run build` y `npm start`) |
 
@@ -21,15 +23,16 @@ El despliegue, los secretos y la verificación están documentados en [`DESPLIEG
 
 ## 2. Estado actual (no perder de vista)
 
-- **Versión de la aplicación:** **116** (`siteVersion: 116`), con pie visible «Versión 116» en portada y panel del coach. Es una versión nueva de esta rama; **no** significa haber recuperado el frontend histórico original v116 de ChatGPT Sites, que sigue sin recuperarse.
-- **Frontend base:** original exacto v115 recuperado (16 activos en `public/` y `public/*.webp`, `favicon.ico`), más el módulo nuevo de la sección privada de Discamus y los parches ya documentados. El original v115 exacto está en el paquete externo `recuperado/sitios_v115/`.
-- **Backend:** base AI Studio v90 + módulos **reconstruidos y etiquetados**: Selección DISC, Matriz de metas personales, backend de Reinvención, directorio de etapas del coach y archivo documental privado del coach. **No** es el backend original de ChatGPT Sites v115 (no recuperado; producción en 404).
+- **Versión de la aplicación:** **117** (`siteVersion: 117`), con pie visible «Versión 117» en portada y panel del coach. Es una versión nueva de esta rama (Sesión de logros); **no** significa haber recuperado el frontend histórico original v117 de ChatGPT Sites. Las versiones históricas originales v116 y v162 siguen sin recuperarse.
+- **Frontend base:** original exacto v115 recuperado (16 activos en `public/` y `public/*.webp`, `favicon.ico`), más el módulo de la sección privada de Discamus, el módulo de la Sesión de logros (`public/logros.js` y `public/logros.css`) y los parches ya documentados. El original v115 exacto está en el paquete externo `recuperado/sitios_v115/`.
+- **Backend:** base AI Studio v90 + módulos **reconstruidos y etiquetados**: Selección DISC, Matriz de metas personales, backend de Reinvención, directorio de etapas del coach, archivo documental privado del coach y Sesión de logros (`logros-api.js`). **No** es el backend original de ChatGPT Sites v115 (no recuperado; producción en 404).
 - **Sección privada «Discamus · recuperación»:** disponible en `/coach?herramienta=discamus-recuperacion` solo con sesión de coach. Los documentos reconstruidos/recuperados de Discamus (S-09, ronda `4884a3681412465bb3519eef37315e99`) se sirven desde D1 mediante `GET /api/coach-archive`, `GET /api/coach-archive/:id` (o `docKey`) y `GET /api/coach-archive/file/:fileId`, todas protegidas por `hasCoachSession`. El contenido real vive solo en D1 y en la carpeta privada de respaldo; **no** está en el repositorio ni se muestra a participantes. Contenido: 8 documentos, 19 archivos (incluidos originales recuperados sin modificar), 51 fragmentos y 1.821.163 bytes. El PDF original del Diagnóstico y las ruedas individuales completas no se recuperaron; las reconstrucciones están etiquetadas.
-- **D1 y migraciones:** Worker `coaching-en-accion` y D1 `coaching-en-accion` (`55467cc5-f41d-47ad-b04a-c5530ad597d2`). **32 migraciones aplicadas**, incluida `0031_coach_archive.sql` (tablas `coach_archive_documents`, `coach_archive_files`, `coach_archive_file_chunks` e índice). La carga privada se hizo con autorización expresa, respaldo previo SQL/Time Travel y 78 sentencias idempotentes sin `DELETE`; el respaldo está fuera del repositorio en `RESPALDO_PRIVADO_DISCAMUS_2026-12-27/`.
-- **Verificación v116:** compilación y `node --check` correctos; suite Worker **148 aprobadas, 0 fallidas**; suite Node de integración **391 aprobadas, 0 fallidas** (incluye fixtures sintéticos de `/api/coach-archive`, sin datos reales); verificación remota de integridad de D1 **314 aprobadas, 0 fallidas**. En producción: **329 aprobadas, 0 fallidas** sobre la API real y **24 aprobadas, 0 fallidas** en el E2E de interfaz con Chrome headless (login, 8 documentos, vista previa, navegación, descarga íntegra y logout).
+- **Sesión de logros (Coaching de Equipos, versión 117):** herramienta híbrida coach + participantes por código o enlace, en la etapa «Logros y cierre» del directorio de Coaching de Equipos. Ruta del coach: `/coach?herramienta=logros` (índice; detalle con `&id=<sessionId>`); ruta pública: `/logros-del-equipo` (código `LOG-XXXX-XXXX-XXXX-XXXX` o enlace `?codigo=LOG-...`). Formato «El Cliente en el rol de Observador»: satisfacción, cuatro factores con texto (confianza, preguntas, respeto, escucha), cinco preguntas abiertas, hasta tres referidos opcionales, interés ICL opcional y firma mediante nombre + declaración (sin firma dibujada); referidos e interés ICL son visibles solo para el coach. El coach gestiona avances manuales (notas de repaso, logro individual, logro colectivo y actividad vivencial), pestañas «Repaso y avances», «Observador», «Resultados en vivo» (auto-refresco 5 s), «Cierre» e «Informe», cierre/reapertura, archivo/desarchivo, edición de datos, copia de código/enlace, formato en papel, PDFs consolidado e individuales con `jsPDF` (`/jspdf.js`, en el navegador y sin servicios externos) y borrado con confirmación `ELIMINAR`. API pública `/api/logros-access` y `/api/logros-form` (con `X-Participant-Key`); API del coach `/api/coach-logros` y `/api/coach-logros/:id`, siempre con `hasCoachSession`. Tablas de la migración `0032_logros.sql`: `logros_sessions`, `logros_members`, `logros_observations` (índice `logros_observations_session_idx`) y `logros_notes`. La sesión de logros es independiente de `sessions`. El formato «Observador Líder Coach» (pág. 29) quedó fuera del primer alcance.
+- **D1 y migraciones:** Worker `coaching-en-accion` y D1 `coaching-en-accion` (`55467cc5-f41d-47ad-b04a-c5530ad597d2`). **33 migraciones aplicadas**, incluidas `0031_coach_archive.sql` (tablas `coach_archive_documents`, `coach_archive_files`, `coach_archive_file_chunks` e índice) y `0032_logros.sql` (cuatro tablas de logros y su índice, aplicada el 2026-12-28). La carga privada de Discamus se hizo con autorización expresa, respaldo previo SQL/Time Travel y 78 sentencias idempotentes sin `DELETE`; su respaldo está fuera del repositorio en `RESPALDO_PRIVADO_DISCAMUS_2026-12-27/`. La migración `0032` se aplicó con respaldo privado previo SQL/Time Travel y conteos en `RESPALDO_PRIVADO_LOGROS_2026-12-28/` (bookmark previo `0000001c-00000000-0000514f-7ef7fee437a6f2259e50593ea122bb90`); no se cargaron datos reales de logros (`logros_*=0`).
+- **Verificación v117:** compilación y `node --check` correctos; suite Worker **288 aprobadas, 0 fallidas**; suite Node de integración **531 aprobadas, 0 fallidas** (incluye la sección «H. Sesión de logros» con fixtures sintéticos); E2E de interfaz local **57 aprobadas, 0 fallidas** con datos sintéticos. En producción: **138 aprobadas, 0 fallidas** sobre la API real (incluida regresión del archivo privado v116) y **27 aprobadas, 0 fallidas** en el E2E de interfaz con Chrome headless (sin crear sesiones reales de logros).
 - **Sesiones históricas:** 18 identificadas por metadatos; el archivo privado de Discamus es la primera recuperación documental publicada en el panel del coach. No inventar ni sembrar datos reales.
 - **`main`:** intacta en `aebb6e3cfb8a5a22123e88badd90b39bb095da35`. No se ha fusionado nada ni abierto PR.
-- **Producción:** la v116 ya está desplegada y verificada. El commit `b3ef51a` en `recuperacion-v115` disparó el build `b967ecc7-b14b-43a9-9323-d9838174c5bf` (éxito) → versión `130f4ec1-36fb-49b2-9b60-8f0c2b455515` (deployment `ca8c5d02-6083-4282-8f2b-88cbad489cb3`). Cualquier push posterior a `recuperacion-v115` (incluida documentación) vuelve a construir y desplegar el mismo código con IDs nuevos; el detalle y el rollback están en [`DESPLIEGUE_CLOUDFLARE.md`](DESPLIEGUE_CLOUDFLARE.md).
+- **Producción:** la v117 ya está desplegada y verificada. El commit `7a43a05` en `recuperacion-v115` disparó el build `90b8c3ee-64c6-4000-87e8-80b20c383e0e` (éxito) → versión `ee1ef1c8-8054-4be6-b5a5-262396bbd87e` (deployment `c92c1925-148b-4533-bc65-7b78329a48cf`). La versión v116 desplegada antes es `720c04a1-a22f-43b0-84af-ab67840e7a0d` (deployment `e386fd96-d90b-44d9-b904-e25af05f6449`). Cualquier push posterior a `recuperacion-v115` (incluida documentación) vuelve a construir y desplegar el mismo código con IDs nuevos; el detalle y el rollback están en [`DESPLIEGUE_CLOUDFLARE.md`](DESPLIEGUE_CLOUDFLARE.md).
 
 Detalle completo de la recuperación: [`INFORME_RECUPERACION.md`](INFORME_RECUPERACION.md).
 
@@ -37,10 +40,10 @@ Detalle completo de la recuperación: [`INFORME_RECUPERACION.md`](INFORME_RECUPE
 
 1. Trabaja en `recuperacion-v115` o crea una rama nueva a partir de ella. **No** hagas push a `main` ni `force push` sin autorización expresa.
 2. No inventes datos ni presentes reconstrucciones como originales. Conserva las etiquetas «Módulo reconstruido» / «Backend reconstruido» y las notas de módulo reconstruido.
-3. No declares recuperadas las versiones históricas originales v116 ni v162 sin evidencia nueva. La versión 116 de la aplicación es la versión nueva de esta rama, no el frontend original recuperado.
-4. Mantén `siteVersion` y el pie «Versión» en **116** mientras no se trate de una versión nueva. Cuando crees una versión nueva, sigue `AGENTS.md`: actualiza `siteVersion` y el pie «Versión N» en portada y panel del coach, y pruébalo en la compilación.
-5. No subas al repositorio contraseñas, códigos de configuración, tokens, bases de datos, `data/`, `node_modules/`, `dist/`, informes descargados, respaldos, documentos de Discamus, vistas previas ni respuestas de sesiones reales. El `.gitignore` ya cubre lo habitual. El contenido del archivo privado solo se sirve desde D1.
-6. Cualquier cambio en el archivo privado o en D1 requiere autorización, respaldo previo, operación puntual por IDs/códigos y verificación posterior; nunca limpiezas SQL masivas ni borrado de tablas. No cambies la privacidad: la sección es solo para la coach.
+3. No declares recuperadas las versiones históricas originales v116 ni v162 sin evidencia nueva. La versión 117 de la aplicación es la versión nueva de esta rama (Sesión de logros), no el frontend original recuperado; la versión 116 también fue una versión nueva de esta rama (Discamus).
+4. Mantén `siteVersion` y el pie «Versión» en **117** mientras no se trate de una versión nueva. Cuando crees una versión nueva, sigue `AGENTS.md`: actualiza `siteVersion` y el pie «Versión N» en portada y panel del coach, y pruébalo en la compilación.
+5. No subas al repositorio contraseñas, códigos de configuración, tokens, bases de datos, `data/`, `node_modules/`, `dist/`, informes descargados, respaldos, documentos de Discamus, vistas previas ni respuestas de sesiones reales (incluidas las de Sesión de logros, referidos o interés ICL). El `.gitignore` ya cubre lo habitual. El contenido del archivo privado solo se sirve desde D1.
+6. Cualquier cambio en el archivo privado, en la Sesión de logros o en D1 requiere autorización, respaldo previo, operación puntual por IDs/códigos y verificación posterior; nunca limpiezas SQL masivas ni borrado de tablas. No cambies la privacidad: la sección de Discamus es solo para la coach y los referidos e interés ICL de logros solo los ve el coach.
 7. Antes de cambiar código, revisa `AGENTS.md` (flujo de herramientas y exploradores). Mantén los exploradores en modo sin datos reales y las pruebas con fixtures sintéticos.
 8. Cualquier cambio funcional debe compilarse y probarse antes del commit.
 9. Para publicar cambios en producción usa `wrangler.toml` y sigue [`DESPLIEGUE_CLOUDFLARE.md`](DESPLIEGUE_CLOUDFLARE.md). No borres ni sobrescribas la base D1 ni cambies secretos sin necesidad. La integración Git/Workers Builds del Worker apunta a `recuperacion-v115`; no la cambies a `main` ni hagas push a `main` sin autorización expresa.
@@ -74,9 +77,9 @@ npm run build
 node --check dist/server/index.js
 ```
 
-Comprueba además, en la build, que la portada y el panel del coach muestren el pie «Versión 116» (o el número nuevo si estás creando versión) y que las rutas principales respondan: `/`, `/herramientas`, `/coach?herramienta=discamus-recuperacion`, `/coaching-de-vida`, `/coaching-de-equipos`, `/test-disc`, `/seleccion-disc`, etc.
+Comprueba además, en la build, que la portada y el panel del coach muestren el pie «Versión 117» (o el número nuevo si estás creando versión) y que las rutas principales respondan: `/`, `/herramientas`, `/coach?herramienta=discamus-recuperacion`, `/coach?herramienta=logros`, `/logros-del-equipo`, `/logros-del-equipo?codigo=LOG-...`, `/coaching-de-vida`, `/coaching-de-equipos`, `/test-disc`, `/seleccion-disc`, etc.
 
-Las suites de integración y sus salidas están en el paquete externo de recuperación y en los scripts de prueba usados durante la recuperación. Las suites v116 están en copias externas adaptadas a `repo_publish`/puerto 4321 y usan exclusivamente fixtures sintéticos; no se copian al repositorio. Estado actual: Worker 148/0, Node 391/0, verificación remota D1 314/0. Si añades pruebas al repositorio, ejecútalas antes del push.
+Las suites de integración y sus salidas están en el paquete externo de recuperación y en los scripts de prueba usados durante la recuperación. Las suites v117 están en copias externas adaptadas a `repo_publish`/puerto 4322 (Worker y Node) y usan exclusivamente fixtures sintéticos; no se copian al repositorio. Estado actual: Worker 288/0, Node 531/0, E2E de interfaz local 57/0; en producción API 138/0 y E2E de interfaz 27/0 (sobre la v117). Verificación remota de integridad de D1 v116: 314/0. Si añades pruebas al repositorio, ejecútalas antes del push.
 
 ## 6. Flujo sugerido para cambios y nuevas versiones
 
@@ -84,7 +87,7 @@ Las suites de integración y sus salidas están en el paquete externo de recuper
 git clone https://github.com/pandreap84-dotcom/Coaching-en-Accion.git
 cd Coaching-en-Accion
 git checkout recuperacion-v115
-# o: git checkout -b version-117 recuperacion-v115
+# o: git checkout -b version-118 recuperacion-v115
 
 # ... cambios ...
 npm run build
@@ -111,15 +114,20 @@ rama recuperacion-v115 (no toques main sin autorización). El código es la recu
 Herramientas de Coaching: frontend base v115 y módulos reconstruidos y etiquetados
 (Selección DISC, Metas personales, Reinvención, archivo documental privado del coach)
 sobre la base AI Studio v90; el backend original de ChatGPT Sites v115 no se recuperó.
-siteVersion y el pie visible son 116; la versión 116 de la app incluye la sección privada
-«Discamus · recuperación» (/coach?herramienta=discamus-recuperacion) servida desde D1
-con las tablas coach_archive_* (migración 0031, 8 documentos, 19 archivos, 51 fragmentos).
-El contenido real de Discamus solo vive en D1 y en el respaldo privado fuera del repo:
-no lo copies al repositorio ni lo expongas a participantes. No declares recuperadas las
-versiones históricas originales v116 ni v162 ni inventes datos de sesiones. Lee
-INFORME_RECUPERACION.md, INSTRUCCIONES_CONTINUACION.md, AGENTS.md y
-DESPLIEGUE_CLOUDFLARE.md antes de cambiar nada. Node >= 22.13:
-npm ci && npm run build && npm start (http://localhost:3000). Verifica con
+siteVersion y el pie visible son 117; la versión 117 de la app añade la herramienta
+«Sesión de logros» en Coaching de Equipos: panel del coach en /coach?herramienta=logros,
+participantes en /logros-del-equipo (código LOG-XXXX-XXXX-XXXX-XXXX), formato «El Cliente
+en el rol de Observador» con referidos e interés ICL visibles solo para el coach y PDFs
+con jsPDF; tablas logros_* (migración 0032, 33 migraciones aplicadas en D1). La versión
+116 añadió la sección privada «Discamus · recuperación»
+(/coach?herramienta=discamus-recuperacion) servida desde D1 con las tablas
+coach_archive_* (migración 0031, 8 documentos, 19 archivos, 51 fragmentos). El contenido
+real de Discamus solo vive en D1 y en el respaldo privado fuera del repo: no lo copies al
+repositorio ni lo expongas a participantes. La Sesión de logros no tiene datos reales en
+producción (logros_*=0). No declares recuperadas las versiones históricas originales v116
+ni v162 ni inventes datos de sesiones. Lee INFORME_RECUPERACION.md,
+INSTRUCCIONES_CONTINUACION.md, AGENTS.md y DESPLIEGUE_CLOUDFLARE.md antes de cambiar nada.
+Node >= 22.13: npm ci && npm run build && npm start (http://localhost:3000). Verifica con
 node --check dist/server/index.js antes de hacer commit y push. Producción:
 Cloudflare Workers + D1 (https://coaching-en-accion.p-andrea-p84.workers.dev),
 configurada en wrangler.toml; no guardes secretos en el repositorio.
@@ -130,5 +138,6 @@ configurada en wrangler.toml; no guardes secretos en el repositorio.
 - Reemplazar la reconstrucción por el backend original v115 solo si aparece una copia externa o acceso al proyecto original.
 - Contenido de las 18 sesiones históricas: no recuperado (depende de la base de producción o de PDF/EML ya inexistentes). En Discamus se recuperaron y publicaron en privado los documentos disponibles, pero el PDF original del Diagnóstico y el DOCX de Diagnóstico de WhatsApp no se recuperaron (este último devolvió HTTP 410), y las ruedas individuales no pueden reconstruirse completas.
 - Activos históricos v116 y versión v162: sin evidencia recuperable.
+- Sesión de logros: el formato «Observador Líder Coach» (pág. 29 de *Herramientas de coaching de equipos*) quedó fuera del primer alcance; solo se implementó «El Cliente en el rol de Observador». Los avances se registran manualmente (no hay automatismos de medición).
 - Endurecer cabeceras de seguridad en `/`: faltan `strict-transport-security`, `content-security-policy` y `x-frame-options` (no bloqueante para el funcionamiento actual).
-- Probar manualmente en navegador (escritorio y móvil) todas las herramientas, exploradores y PDFs específicos. La verificación automática cubrió rutas principales, login, sesión compartida de dos participantes, PDF de proceso de selección, arnés live de la v115 (378 comprobaciones), archivo privado v116 (Worker 148, Node 391, D1 remoto 314, producción API 329 y E2E de interfaz en producción 24) y la verificación visual de portada, `/herramientas`, `/acceso-a-sesiones`, `/coach` y la sección privada de Discamus (local con fixtures sintéticos y en producción).
+- Probar manualmente en navegador (escritorio y móvil) todas las herramientas, exploradores y PDFs específicos. La verificación automática cubrió rutas principales, login, sesión compartida de dos participantes, PDF de proceso de selección, arnés live de la v115 (378 comprobaciones), archivo privado v116 (Worker 148, Node 391, D1 remoto 314, producción API 329 y E2E de interfaz en producción 24), Sesión de logros v117 (Worker 288, Node 531, E2E local 57, producción API 138 y E2E de interfaz en producción 27, con regresión del archivo privado v116) y la verificación visual de portada, `/herramientas`, `/acceso-a-sesiones`, `/coach`, la sección privada de Discamus y la Sesión de logros (local con fixtures sintéticos y en producción).
