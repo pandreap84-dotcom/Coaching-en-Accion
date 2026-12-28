@@ -1,4 +1,4 @@
-// Backend de la Sesión de logros (Coaching de Equipos, versión 117).
+// Backend de la Sesión de logros (Coaching de Equipos, versión 119).
 // Sin imports: se concatena en dist/server/index.js y también se importa desde api.js en Node.
 
 const lgrSatisfaction = ['muy', 'satisfecho', 'poco', 'nada'];
@@ -42,8 +42,21 @@ const lgrBlankData = () => ({
   satisfaction: '',
   confianza: '', preguntas: '', respeto: '', escucha: '',
   otrasPreguntas: '', diferente: '', mejor: '', resultados: '', recomendaciones: '',
-  referrals: [], iclInterest: '', declaration: false,
+  declaration: false,
 });
+
+// Lee respuestas guardadas con versiones anteriores: conserva solo los campos vigentes
+// y descarta las claves que ya no hacen parte del formato.
+function lgrReadData(input) {
+  const source = input && typeof input === 'object' && !Array.isArray(input) ? input : {};
+  const data = lgrBlankData();
+  if (lgrSatisfaction.includes(source.satisfaction)) data.satisfaction = source.satisfaction;
+  for (const [key] of lgrTextFields) {
+    if (typeof source[key] === 'string') data[key] = source[key];
+  }
+  data.declaration = source.declaration === true;
+  return data;
+}
 
 function lgrNormalizeData(input, strict = false) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) {
@@ -62,38 +75,12 @@ function lgrNormalizeData(input, strict = false) {
     if (text.length > lgrTextLimit) return { error: 'El campo «' + label + '» admite hasta ' + lgrTextLimit + ' caracteres.' };
     data[key] = text;
   }
-  const referrals = input.referrals ?? [];
-  if (!Array.isArray(referrals) || referrals.length > 3) {
-    return { error: 'Registra como máximo 3 empresas referidas.' };
-  }
-  for (const [index, referral] of referrals.entries()) {
-    if (referral === null || referral === undefined) continue;
-    if (typeof referral !== 'object' || Array.isArray(referral)) {
-      return { error: 'Revisa los datos de las empresas referidas.' };
-    }
-    const row = {};
-    for (const [key, max] of [['name', 120], ['phone', 40], ['email', 120]]) {
-      const value = referral[key] ?? '';
-      if (typeof value !== 'string' || value.length > max) return { error: 'Revisa los datos de las empresas referidas.' };
-      row[key] = value.trim();
-    }
-    if (!row.name && !row.phone && !row.email) continue;
-    if (!row.name) return { error: 'Escribe el nombre de la empresa referida ' + (index + 1) + '.' };
-    if (!row.phone && !row.email) return { error: 'Agrega celular o mail de la empresa referida ' + (index + 1) + '.' };
-    if (row.phone && !/^[0-9+()\s.-]{7,30}$/.test(row.phone)) return { error: 'Revisa el celular de la empresa referida ' + (index + 1) + '.' };
-    if (row.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(row.email)) return { error: 'Revisa el mail de la empresa referida ' + (index + 1) + '.' };
-    data.referrals.push(row);
-  }
-  const icl = typeof input.iclInterest === 'string' ? input.iclInterest : '';
-  if (icl && !['si', 'no'].includes(icl)) return { error: 'Indica si te gustaría formar parte de la Red ICL.' };
-  data.iclInterest = icl;
   data.declaration = input.declaration === true;
   if (strict) {
     if (!data.satisfaction) return { error: 'Selecciona tu nivel de satisfacción con el proceso.' };
     for (const [key, label] of lgrTextFields) {
       if (!data[key]) return { error: 'Responde: ' + label + '.' };
     }
-    if (!data.iclInterest) return { error: 'Indica si te gustaría formar parte de la Red de Liderazgo y Coaching de la ICL.' };
     if (!data.declaration) return { error: 'Marca la declaración para firmar y enviar tu formato.' };
   }
   return { data };
@@ -155,30 +142,25 @@ async function lgrDetail(db, id) {
   const observations = await Promise.all(obsRows.map(async item => {
     let parsed = {};
     try { parsed = item.data ? JSON.parse(item.data) : {}; } catch { parsed = {}; }
-    const source = parsed.source === 'paper' ? 'paper' : 'digital';
-    delete parsed.source;
+    const source = parsed?.source === 'paper' ? 'paper' : 'digital';
     return {
       id: await lgrMemberId(id, item.member_key),
       name: item.name,
       source,
       savedAt: item.saved_at ?? null,
       submittedAt: item.submitted_at ?? null,
-      data: { ...lgrBlankData(), ...parsed },
+      data: lgrReadData(parsed),
     };
   }));
   const summary = {
     members: observations.length,
     submitted: 0,
     satisfaction: { muy: 0, satisfecho: 0, poco: 0, nada: 0 },
-    icl: { si: 0, no: 0 },
-    referrals: 0,
   };
   for (const observation of observations) {
     if (!observation.submittedAt) continue;
     summary.submitted++;
     if (lgrSatisfaction.includes(observation.data.satisfaction)) summary.satisfaction[observation.data.satisfaction]++;
-    if (['si', 'no'].includes(observation.data.iclInterest)) summary.icl[observation.data.iclInterest]++;
-    summary.referrals += observation.data.referrals.length;
   }
   return {
     ...lgrSessionView(row),
@@ -241,11 +223,7 @@ async function lgrParticipantForm(request, url, method, db) {
       : null;
     let data = lgrBlankData();
     if (observation?.data) {
-      try {
-        const parsed = JSON.parse(observation.data);
-        delete parsed.source;
-        data = { ...data, ...parsed };
-      } catch { data = lgrBlankData(); }
+      try { data = lgrReadData(JSON.parse(observation.data)); } catch { data = lgrBlankData(); }
     }
     return lgrReply({
       saved: false,

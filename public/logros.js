@@ -1,4 +1,4 @@
-// Sesión de logros · Coaching de Equipos (versión 118).
+// Sesión de logros · Coaching de Equipos (versión 119).
 // Módulo de interfaz para el panel del coach, el formato «El Cliente en el rol de Observador» y su explorador.
 import { explorerStages } from './explorador.js';
 const logrosPublicPath = '/logros-del-equipo';
@@ -45,17 +45,16 @@ const logrosBlankData = () => ({
   satisfaction: '',
   confianza: '', preguntas: '', respeto: '', escucha: '',
   otrasPreguntas: '', diferente: '', mejor: '', resultados: '', recomendaciones: '',
-  referrals: [], iclInterest: '', declaration: false,
+  declaration: false,
 });
 const logrosNormalizeData = value => {
   const input = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
-  const data = { ...logrosBlankData(), ...input };
-  data.referrals = Array.isArray(input.referrals) ? input.referrals.slice(0, 3).map(row => ({
-    name: typeof row?.name === 'string' ? row.name : '',
-    phone: typeof row?.phone === 'string' ? row.phone : '',
-    email: typeof row?.email === 'string' ? row.email : '',
-  })) : [];
-  while (data.referrals.length < 3) data.referrals.push({ name: '', phone: '', email: '' });
+  const data = logrosBlankData();
+  if (logrosSatisfaction.some(([key]) => key === input.satisfaction)) data.satisfaction = input.satisfaction;
+  for (const [key] of [...logrosFactors, ...logrosOpen]) {
+    if (typeof input[key] === 'string') data[key] = input[key];
+  }
+  data.declaration = input.declaration === true;
   return data;
 };
 const logrosSatisfactionLabel = value => logrosSatisfaction.find(([key]) => key === value)?.[1] || 'Sin respuesta';
@@ -131,23 +130,11 @@ function logrosObserverFieldsHtml(rawData, prefix, { includeDeclaration = true }
     '<label class="field" for="' + logrosInputId(prefix, key) + '"><span>' + logrosEsc(label) + '</span>' +
     '<textarea id="' + logrosInputId(prefix, key) + '" name="' + logrosEsc(prefix + '-' + key) + '" maxlength="' + logrosTextLimit +
     '" rows="3" placeholder="Escribe tu respuesta.">' + logrosEsc(data[key]) + '</textarea></label>').join('');
-  const referrals = data.referrals.map((row, index) =>
-    '<fieldset class="logros-ref-row"><legend>Empresa referida ' + (index + 1) + '</legend>' +
-    '<label class="field">Nombre<input name="' + logrosEsc(prefix) + '-ref-' + index + '-name" maxlength="120" autocomplete="off" value="' + logrosEsc(row.name) + '"></label>' +
-    '<label class="field">Celular<input name="' + logrosEsc(prefix) + '-ref-' + index + '-phone" maxlength="30" inputmode="tel" autocomplete="off" value="' + logrosEsc(row.phone) + '"></label>' +
-    '<label class="field">Mail<input name="' + logrosEsc(prefix) + '-ref-' + index + '-email" maxlength="120" type="email" autocomplete="off" value="' + logrosEsc(row.email) + '"></label>' +
-    '</fieldset>').join('');
   return '<div class="logros-observer-fields">' +
     '<fieldset class="logros-fieldset"><legend>Nivel de satisfacción con el proceso de coaching</legend>' +
     '<div class="logros-choice-group" role="radiogroup" aria-label="Nivel de satisfacción">' + satisfaction + '</div></fieldset>' +
     '<fieldset class="logros-fieldset"><legend>Factores de observación</legend><div class="logros-factor-grid">' + factors + '</div></fieldset>' +
     '<fieldset class="logros-fieldset"><legend>Preguntas abiertas</legend>' + open + '</fieldset>' +
-    '<fieldset class="logros-fieldset"><legend>Empresas referidas</legend>' +
-    '<p class="small muted">Opcional. Comparte los datos de hasta 3 empresas que consideres se beneficiarían de un proceso de coaching.</p>' +
-    '<div class="logros-refs-grid">' + referrals + '</div></fieldset>' +
-    '<fieldset class="logros-fieldset"><legend>Red de Liderazgo y Coaching ICL</legend>' +
-    '<p>¿Le gustaría formar parte de la Red de Liderazgo y Coaching de la ICL y recibir información virtual permanente?</p>' +
-    logrosChoiceGroup(prefix, 'icl', [['si', 'Sí'], ['no', 'No']], data.iclInterest) + '</fieldset>' +
     (includeDeclaration
       ? '<label class="logros-declaration"><input type="checkbox" name="' + logrosEsc(prefix) + '-declaration"' + (data.declaration ? ' checked' : '') + '>' +
         '<span>Declaro que estas respuestas reflejan mi experiencia y autorizo que mi coach las use para el informe final del proceso. Mi nombre registra la firma del formato.</span></label>'
@@ -161,12 +148,6 @@ function logrosReadObserverForm(form, prefix) {
   const data = logrosBlankData();
   data.satisfaction = value('satisfaction');
   for (const [key] of [...logrosFactors, ...logrosOpen]) data[key] = value(key);
-  data.referrals = [0, 1, 2].map(index => ({
-    name: value('ref-' + index + '-name').trim(),
-    phone: value('ref-' + index + '-phone').trim(),
-    email: value('ref-' + index + '-email').trim(),
-  }));
-  data.iclInterest = value('icl');
   data.declaration = Boolean(form.querySelector('[name="' + prefix + '-declaration"]')?.checked);
   return data;
 }
@@ -175,17 +156,10 @@ function logrosObserverReadHtml(rawData) {
   const data = logrosNormalizeData(rawData);
   const qa = fields => '<dl class="logros-qa">' + fields.map(([key, label]) =>
     '<div><dt>' + logrosEsc(label) + '</dt><dd>' + logrosEsc(data[key] || 'Sin respuesta') + '</dd></div>').join('') + '</dl>';
-  const referrals = data.referrals.filter(row => row.name || row.phone || row.email);
   return '<div class="logros-read">' +
     '<p><strong>Nivel de satisfacción:</strong> ' + logrosEsc(logrosSatisfactionLabel(data.satisfaction)) + '</p>' +
     '<h4>Factores de observación</h4>' + qa(logrosFactors) +
     '<h4>Preguntas abiertas</h4>' + qa(logrosOpen) +
-    '<h4>Empresas referidas</h4>' +
-    (referrals.length ? '<ul class="logros-refs">' + referrals.map(row =>
-      '<li><strong>' + logrosEsc(row.name) + '</strong><span>' + logrosEsc(row.phone || 'Sin celular') + '</span><span>' + logrosEsc(row.email || 'Sin mail') + '</span></li>').join('') + '</ul>'
-      : '<p class="muted">Sin empresas referidas.</p>') +
-    '<p><strong>Red de Liderazgo y Coaching ICL:</strong> ' +
-    (data.iclInterest === 'si' ? 'Sí' : data.iclInterest === 'no' ? 'No' : 'Sin respuesta') + '</p>' +
     '</div>';
 }
 
@@ -285,15 +259,6 @@ function logrosObservadorPdf(Pdf, { session, observation, draftLabel = '' }) {
   for (const [key, label] of logrosFactors) writer.labelValue(label, data[key]);
   writer.heading('Preguntas abiertas');
   for (const [key, label] of logrosOpen) writer.labelValue(label, data[key]);
-  writer.heading('Empresas referidas');
-  const referrals = data.referrals.filter(row => row.name || row.phone || row.email);
-  if (!referrals.length) writer.write('Sin empresas referidas.', { color: muted, gap: 3 });
-  else referrals.forEach((row, index) => writer.labelValue('Empresa referida ' + (index + 1),
-    row.name + ' - Cel.: ' + (row.phone || '-') + ' - Mail: ' + (row.email || '-')));
-  writer.heading('Red de Liderazgo y Coaching ICL');
-  writer.write(data.iclInterest === 'si'
-    ? 'Sí, le gustaría formar parte de la Red de Liderazgo y Coaching de la ICL y recibir información virtual permanente.'
-    : data.iclInterest === 'no' ? 'No.' : 'Sin respuesta.', { gap: 4 });
   writer.divider();
   writer.labelValue('Firma Líder de Equipo', session.leaderName ? session.leaderName + ' (registro del coach)' : '______________________________');
   writer.labelValue('Firma Integrante Equipo', observation.name +
@@ -326,8 +291,6 @@ function logrosInformePdf(Pdf, session) {
     const percent = summary.submitted ? Math.round(count * 100 / summary.submitted) : 0;
     writer.labelValue(label, count + ' (' + percent + '%)');
   }
-  writer.labelValue('Interés en la Red de Liderazgo y Coaching ICL', 'Sí: ' + (summary.icl.si || 0) + ' - No: ' + (summary.icl.no || 0));
-  writer.labelValue('Empresas referidas', String(summary.referrals || 0));
   if (drafts) writer.labelValue('Borradores sin enviar', String(drafts));
   writer.heading('Repaso y avances del proceso');
   if (!session.notes.length) writer.write('Sin notas registradas.', { color: muted });
@@ -351,12 +314,6 @@ function logrosInformePdf(Pdf, session) {
     writer.labelValue('Nivel de satisfacción', logrosSatisfactionLabel(data.satisfaction));
     for (const [key, label] of logrosFactors) writer.labelValue(label, data[key]);
     for (const [key, label] of logrosOpen) writer.labelValue(label, data[key]);
-    const referrals = data.referrals.filter(row => row.name || row.phone || row.email);
-    if (referrals.length) {
-      writer.labelValue('Empresas referidas', referrals.map(row =>
-        row.name + ' (' + [row.phone, row.email].filter(Boolean).join(' / ') + ')').join('; '));
-    }
-    writer.labelValue('Red de Liderazgo y Coaching ICL', data.iclInterest === 'si' ? 'Sí' : data.iclInterest === 'no' ? 'No' : '-');
     writer.write('Enviado: ' + logrosFormatDateTime(observation.submittedAt), { size: 8.5, color: muted, gap: 3 });
     if (index < submitted.length - 1) writer.divider();
   });
@@ -642,7 +599,7 @@ async function logrosCoachSession(root, id, { sample = false, detail: sampleDeta
     return '<section class="logros logros-coach" data-logros-coach>' +
       '<section class="panel logros-header">' +
       (sample
-        ? '<p class="logros-back">Modo exploración · Datos ficticios</p>'
+        ? ''
         : '<p class="logros-back"><a href="' + logrosCoachPath + '">← Volver a Sesión de logros</a></p>') +
       '<div class="logros-title-row"><div><p class="logros-eyebrow">Sesión de logros</p>' +
       '<h2 data-logros-title>' + logrosEsc(detail.teamName) + '</h2></div>' +
@@ -791,14 +748,12 @@ async function logrosCoachSession(root, id, { sample = false, detail: sampleDeta
     }).join('');
     panel.innerHTML = '<section class="panel"><div class="logros-live-head"><div><h3>Resultados en vivo</h3>' +
       '<p class="small muted">' + (sample
-        ? 'Resultados de muestra calculados a partir de los formatos ficticios.'
+        ? 'Vista de ejemplo.'
         : 'Se actualiza automáticamente cada 5 segundos.') + '</p></div>' +
       '<button class="button" type="button" data-logros-action="refresh-live"' + (state.liveLoading ? ' disabled' : '') + '>Actualizar</button></div>' +
       '<div class="logros-stats">' +
       '<article class="logros-stat"><span class="logros-stat-label">Formatos enviados</span><strong>' + summary.submitted + ' / ' + summary.members + '</strong></article>' +
       '<article class="logros-stat"><span class="logros-stat-label">Satisfacción</span><strong>' + (summary.submitted ? Math.round((summary.satisfaction.muy + summary.satisfaction.satisfecho) * 100 / summary.submitted) + '%' : '-') + '</strong><span class="logros-stat-note">Muy satisfecho o satisfecho</span></article>' +
-      '<article class="logros-stat"><span class="logros-stat-label">Red ICL</span><strong>' + summary.icl.si + ' sí · ' + summary.icl.no + ' no</strong></article>' +
-      '<article class="logros-stat"><span class="logros-stat-label">Empresas referidas</span><strong>' + summary.referrals + '</strong></article>' +
       '</div>' +
       '<h4>Nivel de satisfacción</h4><div class="logros-bars">' + bars + '</div>' +
       '<h4>Participantes</h4>' +
@@ -843,7 +798,7 @@ async function logrosCoachSession(root, id, { sample = false, detail: sampleDeta
         : '<p class="muted">Aún no hay formatos enviados para descargar.</p>') +
       '</section>' +
       (sample
-        ? '<section class="panel"><p class="small muted">Modo exploración · Datos ficticios: la sesión de muestra no se guarda ni se elimina.</p></section>'
+        ? ''
         : '<section class="panel logros-danger"><details><summary>Eliminar sesión de logros</summary>' +
           '<p>Esta acción borra la sesión, los formatos de los integrantes y las notas de avance. No se puede deshacer.</p>' +
           '<form data-logros-form="delete" novalidate><label class="field">Escribe ELIMINAR para confirmar<input name="confirm" maxlength="10" autocomplete="off" required></label>' +
@@ -947,8 +902,7 @@ async function logrosCoachSession(root, id, { sample = false, detail: sampleDeta
       const value = action === 'copy-code' ? state.detail.code : logrosParticipantLink(state.detail.code);
       try {
         await navigator.clipboard.writeText(value);
-        setStatus((action === 'copy-code' ? 'Código copiado.' : 'Enlace copiado.') +
-          (sample ? ' Dato ficticio de la muestra.' : ''));
+        setStatus(action === 'copy-code' ? 'Código copiado.' : 'Enlace copiado.');
       } catch {
         const input = root.querySelector(action === 'copy-code' ? '[data-logros-code]' : '[data-logros-link]');
         input.focus();
@@ -1080,34 +1034,12 @@ function logrosValidateObserverData(input, strict = false) {
     if (text.length > logrosTextLimit) return { error: 'El campo «' + label + '» admite hasta ' + logrosTextLimit + ' caracteres.' };
     data[key] = text;
   }
-  const referrals = input.referrals ?? [];
-  if (!Array.isArray(referrals) || referrals.length > 3) return { error: 'Registra como máximo 3 empresas referidas.' };
-  for (const [index, referral] of referrals.entries()) {
-    if (referral === null || referral === undefined) continue;
-    if (typeof referral !== 'object' || Array.isArray(referral)) return { error: 'Revisa los datos de las empresas referidas.' };
-    const row = {};
-    for (const [key, max] of [['name', 120], ['phone', 40], ['email', 120]]) {
-      const value = referral[key] ?? '';
-      if (typeof value !== 'string' || value.length > max) return { error: 'Revisa los datos de las empresas referidas.' };
-      row[key] = value.trim();
-    }
-    if (!row.name && !row.phone && !row.email) continue;
-    if (!row.name) return { error: 'Escribe el nombre de la empresa referida ' + (index + 1) + '.' };
-    if (!row.phone && !row.email) return { error: 'Agrega celular o mail de la empresa referida ' + (index + 1) + '.' };
-    if (row.phone && !/^[0-9+()\s.-]{7,30}$/.test(row.phone)) return { error: 'Revisa el celular de la empresa referida ' + (index + 1) + '.' };
-    if (row.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(row.email)) return { error: 'Revisa el mail de la empresa referida ' + (index + 1) + '.' };
-    data.referrals.push(row);
-  }
-  const icl = typeof input.iclInterest === 'string' ? input.iclInterest : '';
-  if (icl && !['si', 'no'].includes(icl)) return { error: 'Indica si te gustaría formar parte de la Red ICL.' };
-  data.iclInterest = icl;
   data.declaration = input.declaration === true;
   if (strict) {
     if (!data.satisfaction) return { error: 'Selecciona tu nivel de satisfacción con el proceso.' };
     for (const [key, label] of textFields) {
       if (!data[key]) return { error: 'Responde: ' + label + '.' };
     }
-    if (!data.iclInterest) return { error: 'Indica si te gustaría formar parte de la Red de Liderazgo y Coaching de la ICL.' };
     if (!data.declaration) return { error: 'Marca la declaración para firmar y enviar tu formato.' };
   }
   return { data };
@@ -1153,8 +1085,6 @@ function logrosSampleObserverData(overrides = {}) {
     mejor: 'La claridad de los acuerdos y la confianza para hablar de temas difíciles.',
     resultados: 'Mejoramos la coordinación del equipo y definimos compromisos concretos con responsables y fechas.',
     recomendaciones: 'Mantener encuentros breves de seguimiento después del cierre del proceso.',
-    referrals: [],
-    iclInterest: 'si',
     declaration: true,
     ...overrides,
   };
@@ -1188,16 +1118,13 @@ function logrosSampleDetail() {
     observations: [
       {
         id: 'a'.repeat(32), name: 'Ana Ejemplo', source: 'digital', savedAt: base + 5400000, submittedAt: base + 5400000,
-        data: logrosSampleObserverData({
-          referrals: [{ name: 'Empresa Aliada Ejemplo', phone: '3000000000', email: 'contacto@ejemplo.invalid' }],
-        }),
+        data: logrosSampleObserverData(),
       },
       {
         id: 'b'.repeat(32), name: 'Carlos Ejemplo', source: 'paper', savedAt: base + 7200000, submittedAt: base + 7200000,
         data: logrosSampleObserverData({
           satisfaction: 'satisfecho',
           mejor: 'El acompañamiento cercano del coach y la constancia de las sesiones.',
-          iclInterest: 'si',
         }),
       },
       {
@@ -1205,8 +1132,6 @@ function logrosSampleDetail() {
         data: logrosSampleObserverData({
           satisfaction: 'satisfecho',
           confianza: 'Sí. Desde el inicio hubo acuerdos claros sobre el proceso y la confidencialidad.',
-          referrals: [{ name: 'Empresa Referida Ejemplo', phone: '', email: 'gerencia@ejemplo.invalid' }],
-          iclInterest: 'no',
         }),
       },
       {
@@ -1216,7 +1141,7 @@ function logrosSampleDetail() {
           confianza: 'Respuesta en borrador de ejemplo: aún estoy ordenando mis ideas sobre este punto.',
           preguntas: '', respeto: '', escucha: '',
           otrasPreguntas: '', diferente: '', mejor: '', resultados: '', recomendaciones: '',
-          referrals: [], iclInterest: '', declaration: false,
+          declaration: false,
         }),
       },
     ],
@@ -1229,17 +1154,12 @@ function logrosRefreshSummary(detail) {
     members: detail.observations.length,
     submitted: 0,
     satisfaction: { muy: 0, satisfecho: 0, poco: 0, nada: 0 },
-    icl: { si: 0, no: 0 },
-    referrals: 0,
   };
   for (const observation of detail.observations) {
     if (!observation.submittedAt) continue;
     summary.submitted++;
     const data = observation.data || {};
     if (logrosSatisfaction.some(([key]) => key === data.satisfaction)) summary.satisfaction[data.satisfaction]++;
-    if (['si', 'no'].includes(data.iclInterest)) summary.icl[data.iclInterest]++;
-    summary.referrals += (Array.isArray(data.referrals) ? data.referrals : [])
-      .filter(row => row && (row.name || row.phone || row.email)).length;
   }
   detail.summary = summary;
   return summary;
@@ -1311,19 +1231,14 @@ function logrosExplorarParticipante(root) {
   const state = {
     own: {
       name: 'Observador de ejemplo',
-      data: logrosSampleObserverData({
-        referrals: [{ name: 'Empresa Aliada Ejemplo', phone: '3000000000', email: 'contacto@ejemplo.invalid' }],
-      }),
+      data: logrosSampleObserverData(),
       submittedAt: null,
     },
     editing: true,
   };
-  const noteHtml = '<section class="panel logros-intro"><p><strong>Modo exploración · Datos ficticios.</strong> ' +
-    'Edita el formato y usa «Guardar borrador» o «Enviar formato»: la validación, el resumen y el PDF funcionan en tu navegador; ' +
-    'nada se guarda ni se envía.</p></section>';
   const renderForm = () => {
     root.innerHTML = '<section class="logros logros-participant">' +
-      logrosParticipantIntroHtml(access) + noteHtml + logrosParticipantFormHtml(state.own) + '</section>';
+      logrosParticipantIntroHtml(access) + logrosParticipantFormHtml(state.own) + '</section>';
     const formElement = root.querySelector('#logros-participant-form');
     const statusElement = formElement.querySelector('[data-logros-participant-status]');
     const errorElement = formElement.querySelector('[data-logros-participant-error]');
@@ -1365,7 +1280,7 @@ function logrosExplorarParticipante(root) {
   };
   const renderSent = () => {
     root.innerHTML = '<section class="logros logros-participant">' +
-      logrosParticipantIntroHtml(access) + noteHtml + logrosParticipantSentHtml(state.own) + '</section>';
+      logrosParticipantIntroHtml(access) + logrosParticipantSentHtml(state.own) + '</section>';
     const errorElement = root.querySelector('[data-logros-participant-error]');
     root.querySelector('[data-logros-action="download-own"]').addEventListener('click', async () => {
       errorElement.hidden = true;
@@ -1386,16 +1301,9 @@ function logrosExplorarParticipante(root) {
 }
 
 export function explorarLogros(root) {
-  root.innerHTML = '<section class="logros logros-explorer">' +
-    '<section class="panel logros-intro">' +
-    '<p class="logros-eyebrow">Sesión de logros · Explorador</p>' +
-    '<h2>Sesión de logros</h2>' +
-    '<p><strong>Modo exploración · Datos ficticios.</strong> Recorre el formato «El Cliente en el rol de Observador» y el panel del coach ' +
-    'sin diligenciar información real: nada se guarda, no se crea una sesión y no se envían respuestas.</p>' +
-    '</section>' +
-    '<div data-logros-explorer-content></div>' +
-    '</section>';
-  const content = root.querySelector('[data-logros-explorer-content]');
+  root.classList.add('logros-explorer');
+  const content = document.createElement('div');
+  root.replaceChildren(content);
   explorerStages(content, [
     ['participante', 'Formato del participante'],
     ['coach', 'Panel del coach'],

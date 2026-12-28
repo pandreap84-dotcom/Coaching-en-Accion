@@ -1,4 +1,4 @@
-/* Sesión de logros · Coaching de Equipos (versión 118). Reutiliza los tokens de coaching-theme.css. */
+/* Sesión de logros · Coaching de Equipos (versión 119). Reutiliza los tokens de coaching-theme.css. */
 .logros { color: var(--coaching-ink); }
 .logros [hidden] { display: none !important; }
 .logros .panel + .panel { margin-top: 1rem; }
@@ -20,10 +20,6 @@
 .logros-factor-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: .2rem .9rem; }
 .logros-observer-fields .field { font-weight: 600; }
 .logros-observer-fields .field > span { font-weight: 650; }
-.logros-refs-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: .65rem; }
-.logros-ref-row { margin: 0; padding: .7rem .8rem .2rem; border: 1px dashed var(--coaching-input-border); border-radius: 12px; background: var(--coaching-surface); min-width: 0; }
-.logros-ref-row > legend { padding-inline: .25rem; font-size: .9rem; font-weight: 700; color: var(--coaching-muted); }
-.logros-ref-row .field { font-size: .9rem; }
 .logros-declaration { display: flex; align-items: flex-start; gap: .6rem; padding: .85rem .95rem; margin: .4rem 0 1rem; border: 1px solid var(--coaching-line); border-radius: 12px; background: var(--coaching-sand); font-weight: 600; cursor: pointer; }
 .logros-declaration input { flex: none; width: 18px; height: 18px; margin-top: .15rem; }
 .logros-status { margin: .65rem 0 0; padding: 10px 14px; border-radius: 11px; background: var(--coaching-mint); color: var(--coaching-green); font-weight: 650; }
@@ -33,9 +29,6 @@
 .logros-qa { margin: 0; display: grid; gap: .6rem; }
 .logros-qa dt { font-weight: 700; font-size: .92rem; color: var(--coaching-green-light); }
 .logros-qa dd { margin: .15rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-.logros-refs { margin: .35rem 0 0; padding: 0; list-style: none; display: grid; gap: .45rem; }
-.logros-refs li { display: flex; flex-wrap: wrap; gap: .25rem .8rem; padding: .55rem .7rem; border: 1px solid var(--coaching-line); border-radius: 10px; background: var(--coaching-paper); overflow-wrap: anywhere; }
-.logros-refs li span { color: var(--coaching-muted); font-size: .92rem; }
 .logros-pill { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: var(--coaching-button-radius); background: var(--coaching-sand); color: var(--coaching-ink); font-size: .8rem; font-weight: 750; white-space: nowrap; }
 .logros-pill.ok { background: var(--coaching-mint); color: var(--coaching-green); }
 .logros-pill.archived { background: var(--coaching-sand); color: var(--coaching-gold-text); }
