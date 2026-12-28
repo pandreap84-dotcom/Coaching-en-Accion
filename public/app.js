@@ -1957,10 +1957,8 @@ async function openCoachPractice(id) {
     const { mountReinvencion } = await loadReinvencionModule();
     await mountReinvencion(target, { sample: true, strengths, html, drawRadar: paintWheel });
   } else if (id === 'logros') {
-    target.innerHTML = '<section class="panel"><h3>Sesión de logros</h3>' +
-      '<p>En esta sesión el equipo repasa el proceso, reconoce avances individuales y colectivos, diligencia el formato «El Cliente en el rol de Observador» y cierra con gratitud y compromiso.</p>' +
-      '<p class="muted">Para trabajarla con un equipo, crea una sesión desde la herramienta y comparte su código.</p>' +
-      '<a class="button" href="' + coachLogrosPath + '">Abrir Sesión de logros</a></section>';
+    const { explorarLogros } = await loadLogrosModule();
+    explorarLogros(target);
   }
   app.setAttribute('aria-busy', 'false');
 }

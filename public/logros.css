@@ -1,4 +1,4 @@
-/* Sesión de logros · Coaching de Equipos (versión 117). Reutiliza los tokens de coaching-theme.css. */
+/* Sesión de logros · Coaching de Equipos (versión 118). Reutiliza los tokens de coaching-theme.css. */
 .logros { color: var(--coaching-ink); }
 .logros [hidden] { display: none !important; }
 .logros .panel + .panel { margin-top: 1rem; }

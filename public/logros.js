@@ -1,5 +1,6 @@
-// Sesión de logros · Coaching de Equipos (versión 117).
-// Módulo de interfaz para el panel del coach y para el formato «El Cliente en el rol de Observador».
+// Sesión de logros · Coaching de Equipos (versión 118).
+// Módulo de interfaz para el panel del coach, el formato «El Cliente en el rol de Observador» y su explorador.
+import { explorerStages } from './explorador.js';
 const logrosPublicPath = '/logros-del-equipo';
 const logrosCoachPath = '/coach?herramienta=logros';
 const logrosTextLimit = 1500;
@@ -384,6 +385,51 @@ function logrosSetStatus(element, message = '', error = false) {
 // ---------------------------------------------------------------------------
 // Participante: /logros-del-equipo?codigo=LOG-...
 // ---------------------------------------------------------------------------
+function logrosParticipantIntroHtml(access) {
+  return '<section class="panel logros-intro">' +
+    '<p class="logros-eyebrow">Sesión de logros · El Cliente en el rol de Observador</p>' +
+    '<h2>' + logrosEsc(access.teamName) + '</h2>' +
+    '<dl class="logros-meta">' +
+    '<div><dt>Organización</dt><dd>' + logrosEsc(access.organization) + '</dd></div>' +
+    '<div><dt>Coach</dt><dd>' + logrosEsc(access.coachName || '-') + '</dd></div>' +
+    '<div><dt>Fecha</dt><dd>' + logrosEsc(logrosFormatDate(access.sessionDate)) + '</dd></div>' +
+    (access.leaderName ? '<div><dt>Líder de equipo</dt><dd>' + logrosEsc(access.leaderName) + '</dd></div>' : '') +
+    '</dl></section>';
+}
+
+function logrosParticipantFormHtml(own) {
+  return '<section class="panel">' +
+    '<h3>Tu formato de observador</h3>' +
+    '<p>Tu coach te invita a evaluar de forma constructiva tu experiencia de coaching. Responde con tus propias palabras; ' +
+    'tu formato se guarda para el informe final del proceso y solo lo consulta tu coach.</p>' +
+    '<p class="small muted">Los campos marcados con * son obligatorios para enviar. Puedes guardar un borrador y volver después desde este mismo dispositivo.</p>' +
+    '<form id="logros-participant-form" novalidate>' +
+    '<label class="field" for="logros-participant-name"><span>Tu nombre completo *</span>' +
+    '<input id="logros-participant-name" name="participant-name" maxlength="100" required autocomplete="name" value="' + logrosEsc(own.name) + '"></label>' +
+    logrosObserverFieldsHtml(own.data, 'participant') +
+    '<p class="logros-status" role="status" data-logros-participant-status hidden></p>' +
+    '<p class="inline-error" role="alert" data-logros-participant-error hidden></p>' +
+    '<div class="actions logros-actions">' +
+    '<button class="button" type="submit" data-logros-intent="save">Guardar borrador</button>' +
+    '<button class="button primary" type="submit" data-logros-intent="submit">Enviar formato</button>' +
+    '</div></form></section>';
+}
+
+function logrosParticipantSentHtml(own) {
+  return '<section class="panel">' +
+    '<p class="logros-pill ok">Formato enviado</p>' +
+    '<h3>Gracias, ' + logrosEsc(own.name) + '</h3>' +
+    '<p>Tu formato «El Cliente en el rol de Observador» quedó registrado' +
+    (own.submittedAt ? ' el ' + logrosEsc(logrosFormatDateTime(own.submittedAt)) : '') + '.</p>' +
+    '<p class="inline-error" role="alert" data-logros-participant-error hidden></p>' +
+    '<div class="actions logros-actions">' +
+    '<button class="button primary" type="button" data-logros-action="download-own">Descargar mi formato en PDF</button>' +
+    '<button class="button" type="button" data-logros-action="edit-own">Editar respuestas</button>' +
+    '</div>' +
+    '<div class="logros-sent-detail">' + logrosObserverReadHtml(own.data) + '</div>' +
+    '</section>';
+}
+
 export async function openLogrosParticipant(root, { code }) {
   const access = await logrosApiFetch('/api/logros-access?codigo=' + encodeURIComponent(code));
   const keyName = 'logros-participante-' + access.code;
@@ -420,34 +466,12 @@ export async function openLogrosParticipant(root, { code }) {
     editing: !form.own?.submittedAt,
     busy: false,
   };
-  const headerHtml = () => '<section class="panel logros-intro">' +
-    '<p class="logros-eyebrow">Sesión de logros · El Cliente en el rol de Observador</p>' +
-    '<h2>' + logrosEsc(access.teamName) + '</h2>' +
-    '<dl class="logros-meta">' +
-    '<div><dt>Organización</dt><dd>' + logrosEsc(access.organization) + '</dd></div>' +
-    '<div><dt>Coach</dt><dd>' + logrosEsc(access.coachName || '-') + '</dd></div>' +
-    '<div><dt>Fecha</dt><dd>' + logrosEsc(logrosFormatDate(access.sessionDate)) + '</dd></div>' +
-    (access.leaderName ? '<div><dt>Líder de equipo</dt><dd>' + logrosEsc(access.leaderName) + '</dd></div>' : '') +
-    '</dl></section>';
+  const headerHtml = () => logrosParticipantIntroHtml(access);
 
   const renderForm = () => {
     const own = state.own || { name: '', data: logrosBlankData() };
     root.innerHTML = '<section class="logros logros-participant">' + headerHtml() +
-      '<section class="panel">' +
-      '<h3>Tu formato de observador</h3>' +
-      '<p>Tu coach te invita a evaluar de forma constructiva tu experiencia de coaching. Responde con tus propias palabras; ' +
-      'tu formato se guarda para el informe final del proceso y solo lo consulta tu coach.</p>' +
-      '<p class="small muted">Los campos marcados con * son obligatorios para enviar. Puedes guardar un borrador y volver después desde este mismo dispositivo.</p>' +
-      '<form id="logros-participant-form" novalidate>' +
-      '<label class="field" for="logros-participant-name"><span>Tu nombre completo *</span>' +
-      '<input id="logros-participant-name" name="participant-name" maxlength="100" required autocomplete="name" value="' + logrosEsc(own.name) + '"></label>' +
-      logrosObserverFieldsHtml(own.data, 'participant') +
-      '<p class="logros-status" role="status" data-logros-participant-status hidden></p>' +
-      '<p class="inline-error" role="alert" data-logros-participant-error hidden></p>' +
-      '<div class="actions logros-actions">' +
-      '<button class="button" type="submit" data-logros-intent="save">Guardar borrador</button>' +
-      '<button class="button primary" type="submit" data-logros-intent="submit">Enviar formato</button>' +
-      '</div></form></section></section>';
+      logrosParticipantFormHtml(own) + '</section>';
     const formElement = root.querySelector('#logros-participant-form');
     const statusElement = formElement.querySelector('[data-logros-participant-status]');
     const errorElement = formElement.querySelector('[data-logros-participant-error]');
@@ -495,18 +519,7 @@ export async function openLogrosParticipant(root, { code }) {
   const renderSent = () => {
     const own = state.own;
     root.innerHTML = '<section class="logros logros-participant">' + headerHtml() +
-      '<section class="panel">' +
-      '<p class="logros-pill ok">Formato enviado</p>' +
-      '<h3>Gracias, ' + logrosEsc(own.name) + '</h3>' +
-      '<p>Tu formato «El Cliente en el rol de Observador» quedó registrado' +
-      (own.submittedAt ? ' el ' + logrosEsc(logrosFormatDateTime(own.submittedAt)) : '') + '.</p>' +
-      '<p class="inline-error" role="alert" data-logros-participant-error hidden></p>' +
-      '<div class="actions logros-actions">' +
-      '<button class="button primary" type="button" data-logros-action="download-own">Descargar mi formato en PDF</button>' +
-      '<button class="button" type="button" data-logros-action="edit-own">Editar respuestas</button>' +
-      '</div>' +
-      '<div class="logros-sent-detail">' + logrosObserverReadHtml(own.data) + '</div>' +
-      '</section></section>';
+      logrosParticipantSentHtml(own) + '</section>';
     const errorElement = root.querySelector('[data-logros-participant-error]');
     root.querySelector('[data-logros-action="download-own"]').addEventListener('click', async () => {
       errorElement.hidden = true;
@@ -616,10 +629,10 @@ async function logrosCoachIndex(root) {
   });
 }
 
-async function logrosCoachSession(root, id) {
+async function logrosCoachSession(root, id, { sample = false, detail: sampleDetail = null } = {}) {
   const state = {
     detail: null, tab: 'avances', busy: false, liveTimer: null, liveLoading: false,
-    createFormOpen: false,
+    createFormOpen: false, sample, sampleSequence: 0,
   };
   const shellHtml = detail => {
     const link = logrosParticipantLink(detail.code);
@@ -628,7 +641,9 @@ async function logrosCoachSession(root, id) {
       (state.tab === key ? 'true' : 'false') + '" data-logros-tab="' + key + '">' + logrosEsc(label) + '</button>').join('');
     return '<section class="logros logros-coach" data-logros-coach>' +
       '<section class="panel logros-header">' +
-      '<p class="logros-back"><a href="' + logrosCoachPath + '">← Volver a Sesión de logros</a></p>' +
+      (sample
+        ? '<p class="logros-back">Modo exploración · Datos ficticios</p>'
+        : '<p class="logros-back"><a href="' + logrosCoachPath + '">← Volver a Sesión de logros</a></p>') +
       '<div class="logros-title-row"><div><p class="logros-eyebrow">Sesión de logros</p>' +
       '<h2 data-logros-title>' + logrosEsc(detail.teamName) + '</h2></div>' +
       '<div class="logros-title-actions">' +
@@ -659,12 +674,18 @@ async function logrosCoachSession(root, id) {
       '<div id="logros-tab-panel" role="tabpanel"></div>' +
       '</section>';
   };
-  try {
-    state.detail = await logrosCoachFetch('/api/coach-logros/' + encodeURIComponent(id));
-  } catch (error) {
-    root.innerHTML = '<section class="logros logros-coach"><section class="panel"><h2>No se pudo abrir la sesión de logros</h2>' +
-      '<p>' + logrosEsc(error.message) + '</p><a class="button" href="' + logrosCoachPath + '">Volver a Sesión de logros</a></section></section>';
-    return;
+  if (sample) {
+    state.detail = sampleDetail || logrosSampleDetail();
+    state.sampleSequence = state.detail.notes.length;
+    logrosRefreshSummary(state.detail);
+  } else {
+    try {
+      state.detail = await logrosCoachFetch('/api/coach-logros/' + encodeURIComponent(id));
+    } catch (error) {
+      root.innerHTML = '<section class="logros logros-coach"><section class="panel"><h2>No se pudo abrir la sesión de logros</h2>' +
+        '<p>' + logrosEsc(error.message) + '</p><a class="button" href="' + logrosCoachPath + '">Volver a Sesión de logros</a></section></section>';
+      return;
+    }
   }
   const detail = state.detail;
   root.innerHTML = shellHtml(detail);
@@ -769,7 +790,9 @@ async function logrosCoachSession(root, id) {
         '<span class="logros-bar-value">' + count + ' · ' + percent + '%</span></div>';
     }).join('');
     panel.innerHTML = '<section class="panel"><div class="logros-live-head"><div><h3>Resultados en vivo</h3>' +
-      '<p class="small muted">Se actualiza automáticamente cada 5 segundos.</p></div>' +
+      '<p class="small muted">' + (sample
+        ? 'Resultados de muestra calculados a partir de los formatos ficticios.'
+        : 'Se actualiza automáticamente cada 5 segundos.') + '</p></div>' +
       '<button class="button" type="button" data-logros-action="refresh-live"' + (state.liveLoading ? ' disabled' : '') + '>Actualizar</button></div>' +
       '<div class="logros-stats">' +
       '<article class="logros-stat"><span class="logros-stat-label">Formatos enviados</span><strong>' + summary.submitted + ' / ' + summary.members + '</strong></article>' +
@@ -819,11 +842,13 @@ async function logrosCoachSession(root, id) {
         '<button class="button" type="button" data-logros-action="download-one" data-observation-index="' + current.observations.indexOf(observation) + '">Descargar PDF</button></li>').join('') + '</ul>'
         : '<p class="muted">Aún no hay formatos enviados para descargar.</p>') +
       '</section>' +
-      '<section class="panel logros-danger"><details><summary>Eliminar sesión de logros</summary>' +
-      '<p>Esta acción borra la sesión, los formatos de los integrantes y las notas de avance. No se puede deshacer.</p>' +
-      '<form data-logros-form="delete" novalidate><label class="field">Escribe ELIMINAR para confirmar<input name="confirm" maxlength="10" autocomplete="off" required></label>' +
-      '<p class="inline-error" role="alert" data-logros-form-error hidden></p>' +
-      '<div class="actions logros-actions"><button class="button danger" type="submit">Eliminar definitivamente</button></div></form></details></section>';
+      (sample
+        ? '<section class="panel"><p class="small muted">Modo exploración · Datos ficticios: la sesión de muestra no se guarda ni se elimina.</p></section>'
+        : '<section class="panel logros-danger"><details><summary>Eliminar sesión de logros</summary>' +
+          '<p>Esta acción borra la sesión, los formatos de los integrantes y las notas de avance. No se puede deshacer.</p>' +
+          '<form data-logros-form="delete" novalidate><label class="field">Escribe ELIMINAR para confirmar<input name="confirm" maxlength="10" autocomplete="off" required></label>' +
+          '<p class="inline-error" role="alert" data-logros-form-error hidden></p>' +
+          '<div class="actions logros-actions"><button class="button danger" type="submit">Eliminar definitivamente</button></div></form></details></section>');
   };
 
   const paintTab = () => {
@@ -841,6 +866,10 @@ async function logrosCoachSession(root, id) {
   };
 
   const refreshDetail = async () => {
+    if (sample) {
+      logrosRefreshSummary(state.detail);
+      return;
+    }
     state.detail = await logrosCoachFetch('/api/coach-logros/' + encodeURIComponent(id));
   };
 
@@ -873,7 +902,7 @@ async function logrosCoachSession(root, id) {
     state.tab = tab;
     paintTabs();
     paintTab();
-    if (tab === 'vivo') startLive();
+    if (tab === 'vivo' && !sample) startLive();
     else stopLive();
   };
 
@@ -882,14 +911,15 @@ async function logrosCoachSession(root, id) {
     state.busy = true;
     paintHeader();
     try {
-      await logrosCoachFetch('/api/coach-logros/' + encodeURIComponent(id), method, body);
+      if (sample) logrosApplySampleMutation(state, method, body);
+      else await logrosCoachFetch('/api/coach-logros/' + encodeURIComponent(id), method, body);
       if (method === 'DELETE') return true;
       await refreshDetail();
       paint();
       if (successMessage) setStatus(successMessage);
       return true;
     } catch (error) {
-      if (error.status === 401) throw error;
+      if (!sample && error.status === 401) throw error;
       const errorBox = panel.querySelector('[data-logros-form-error]');
       if (errorBox) {
         errorBox.textContent = error.message;
@@ -917,7 +947,8 @@ async function logrosCoachSession(root, id) {
       const value = action === 'copy-code' ? state.detail.code : logrosParticipantLink(state.detail.code);
       try {
         await navigator.clipboard.writeText(value);
-        setStatus(action === 'copy-code' ? 'Código copiado.' : 'Enlace copiado.');
+        setStatus((action === 'copy-code' ? 'Código copiado.' : 'Enlace copiado.') +
+          (sample ? ' Dato ficticio de la muestra.' : ''));
       } catch {
         const input = root.querySelector(action === 'copy-code' ? '[data-logros-code]' : '[data-logros-link]');
         input.focus();
@@ -1024,6 +1055,354 @@ async function logrosCoachSession(root, id) {
   });
 
   paint();
-  if (state.tab === 'vivo') startLive();
-  window.addEventListener('pagehide', stopLive, { once: true });
+  if (state.tab === 'vivo' && !sample) startLive();
+  if (!sample) window.addEventListener('pagehide', stopLive, { once: true });
+}
+
+// ---------------------------------------------------------------------------
+// Explorador: /coach?explorar=logros (modo muestra, sin API ni escrituras)
+// ---------------------------------------------------------------------------
+function logrosValidateObserverData(input, strict = false) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    return { error: 'Revisa las respuestas del formato.' };
+  }
+  const data = logrosBlankData();
+  const satisfaction = typeof input.satisfaction === 'string' ? input.satisfaction : '';
+  if (satisfaction && !logrosSatisfaction.some(([key]) => key === satisfaction)) {
+    return { error: 'Selecciona un nivel de satisfacción válido.' };
+  }
+  data.satisfaction = satisfaction;
+  const textFields = [...logrosFactors, ...logrosOpen];
+  for (const [key, label] of textFields) {
+    const value = input[key] ?? '';
+    if (typeof value !== 'string') return { error: 'Revisa el campo «' + label + '».' };
+    const text = value.replace(/\r\n?/g, '\n').trim();
+    if (text.length > logrosTextLimit) return { error: 'El campo «' + label + '» admite hasta ' + logrosTextLimit + ' caracteres.' };
+    data[key] = text;
+  }
+  const referrals = input.referrals ?? [];
+  if (!Array.isArray(referrals) || referrals.length > 3) return { error: 'Registra como máximo 3 empresas referidas.' };
+  for (const [index, referral] of referrals.entries()) {
+    if (referral === null || referral === undefined) continue;
+    if (typeof referral !== 'object' || Array.isArray(referral)) return { error: 'Revisa los datos de las empresas referidas.' };
+    const row = {};
+    for (const [key, max] of [['name', 120], ['phone', 40], ['email', 120]]) {
+      const value = referral[key] ?? '';
+      if (typeof value !== 'string' || value.length > max) return { error: 'Revisa los datos de las empresas referidas.' };
+      row[key] = value.trim();
+    }
+    if (!row.name && !row.phone && !row.email) continue;
+    if (!row.name) return { error: 'Escribe el nombre de la empresa referida ' + (index + 1) + '.' };
+    if (!row.phone && !row.email) return { error: 'Agrega celular o mail de la empresa referida ' + (index + 1) + '.' };
+    if (row.phone && !/^[0-9+()\s.-]{7,30}$/.test(row.phone)) return { error: 'Revisa el celular de la empresa referida ' + (index + 1) + '.' };
+    if (row.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(row.email)) return { error: 'Revisa el mail de la empresa referida ' + (index + 1) + '.' };
+    data.referrals.push(row);
+  }
+  const icl = typeof input.iclInterest === 'string' ? input.iclInterest : '';
+  if (icl && !['si', 'no'].includes(icl)) return { error: 'Indica si te gustaría formar parte de la Red ICL.' };
+  data.iclInterest = icl;
+  data.declaration = input.declaration === true;
+  if (strict) {
+    if (!data.satisfaction) return { error: 'Selecciona tu nivel de satisfacción con el proceso.' };
+    for (const [key, label] of textFields) {
+      if (!data[key]) return { error: 'Responde: ' + label + '.' };
+    }
+    if (!data.iclInterest) return { error: 'Indica si te gustaría formar parte de la Red de Liderazgo y Coaching de la ICL.' };
+    if (!data.declaration) return { error: 'Marca la declaración para firmar y enviar tu formato.' };
+  }
+  return { data };
+}
+
+function logrosValidateMeta(input) {
+  const organization = typeof input.organization === 'string' ? input.organization.trim() : '';
+  const teamName = typeof input.teamName === 'string' ? input.teamName.trim() : '';
+  const coachName = typeof input.coachName === 'string' ? input.coachName.trim() : '';
+  const leaderName = typeof input.leaderName === 'string' ? input.leaderName.trim() : '';
+  const sessionDate = typeof input.sessionDate === 'string' ? input.sessionDate.trim() : '';
+  if (!organization || organization.length > 120) return { error: 'Escribe la organización (hasta 120 caracteres).' };
+  if (!teamName || teamName.length > 100) return { error: 'Escribe el nombre del equipo (hasta 100 caracteres).' };
+  if (coachName.length > 100) return { error: 'El nombre del coach admite hasta 100 caracteres.' };
+  if (leaderName.length > 100) return { error: 'El nombre del líder de equipo admite hasta 100 caracteres.' };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(sessionDate) || !Number.isFinite(Date.parse(sessionDate)) ||
+      new Date(sessionDate).toISOString().slice(0, 10) !== sessionDate) {
+    return { error: 'Indica una fecha válida.' };
+  }
+  return { meta: { organization, teamName, coachName, leaderName, sessionDate } };
+}
+
+const logrosSampleAccess = () => ({
+  code: 'LOG-0000-0000-0000-0001',
+  organization: 'Organización de ejemplo S.A.S.',
+  teamName: 'Equipo de ejemplo',
+  coachName: 'Coach de ejemplo',
+  leaderName: 'Líder de ejemplo',
+  sessionDate: '2026-12-10',
+  open: true,
+  archived: false,
+});
+
+function logrosSampleObserverData(overrides = {}) {
+  return {
+    satisfaction: 'muy',
+    confianza: 'Sí. El proceso fue claro y constante; el coach mantuvo confidencialidad y acompañamiento en cada encuentro.',
+    preguntas: 'Sí. Las preguntas me invitaron a revisar mis propias respuestas y a encontrar alternativas sin sentir juicio.',
+    respeto: 'Sí. Mi punto de vista fue escuchado y respetado en todo momento, incluso cuando expresé desacuerdos.',
+    escucha: 'Sí. El coach parafraseaba lo que decía y profundizaba en lo importante antes de proponer acciones.',
+    otrasPreguntas: '¿Qué espacio necesitaría para sostener los cambios sin depender del acompañamiento?',
+    diferente: 'Comenzaría antes con las conversaciones de equipo para alinear expectativas.',
+    mejor: 'La claridad de los acuerdos y la confianza para hablar de temas difíciles.',
+    resultados: 'Mejoramos la coordinación del equipo y definimos compromisos concretos con responsables y fechas.',
+    recomendaciones: 'Mantener encuentros breves de seguimiento después del cierre del proceso.',
+    referrals: [],
+    iclInterest: 'si',
+    declaration: true,
+    ...overrides,
+  };
+}
+
+function logrosSampleDetail() {
+  const base = Date.parse('2026-12-10T13:00:00Z');
+  return {
+    id: '0'.repeat(32),
+    code: 'LOG-0000-0000-0000-0001',
+    organization: 'Organización de ejemplo S.A.S.',
+    teamName: 'Equipo de ejemplo',
+    coachName: 'Coach de ejemplo',
+    leaderName: 'Líder de ejemplo',
+    sessionDate: '2026-12-10',
+    enabled: true,
+    archived: false,
+    createdAt: base - 86400000,
+    updatedAt: base + 10800000,
+    closing: {
+      feedback: 'Reconozco el compromiso del equipo y la constancia de cada integrante para convertir los acuerdos en acciones concretas. Los avances individuales se reflejaron en la coordinación colectiva.',
+      gratitude: 'Agradezco la confianza del equipo, la apertura para conversar sobre lo difícil y la disposición para escuchar y aportar.',
+      commitment: 'El equipo se compromete a sostener la reunión semanal de seguimiento, revisar los indicadores compartidos y acompañar la incorporación de nuevos integrantes.',
+    },
+    notes: [
+      { id: '1'.repeat(32), kind: 'repaso', authorName: 'Coach', note: 'Se revisó la línea de tiempo del proceso, los objetivos iniciales y los momentos clave del acompañamiento.', createdAt: base + 600000, updatedAt: base + 600000 },
+      { id: '2'.repeat(32), kind: 'individual', authorName: 'Coach', note: 'Ana Ejemplo fortaleció su capacidad para delegar y Carlos Ejemplo mejoró el seguimiento de acuerdos con su equipo.', createdAt: base + 1200000, updatedAt: base + 1200000 },
+      { id: '3'.repeat(32), kind: 'colectivo', authorName: 'Coach', note: 'El equipo estableció una rutina semanal de coordinación y acordó indicadores compartidos para medir avances.', createdAt: base + 1800000, updatedAt: base + 1800000 },
+      { id: '4'.repeat(32), kind: 'vivencial', authorName: 'Coach', note: 'Dinámica «La línea de los logros»: cada integrante compartió un avance personal y reconoció el aporte de un compañero.', createdAt: base + 2400000, updatedAt: base + 2400000 },
+    ],
+    observations: [
+      {
+        id: 'a'.repeat(32), name: 'Ana Ejemplo', source: 'digital', savedAt: base + 5400000, submittedAt: base + 5400000,
+        data: logrosSampleObserverData({
+          referrals: [{ name: 'Empresa Aliada Ejemplo', phone: '3000000000', email: 'contacto@ejemplo.invalid' }],
+        }),
+      },
+      {
+        id: 'b'.repeat(32), name: 'Carlos Ejemplo', source: 'paper', savedAt: base + 7200000, submittedAt: base + 7200000,
+        data: logrosSampleObserverData({
+          satisfaction: 'satisfecho',
+          mejor: 'El acompañamiento cercano del coach y la constancia de las sesiones.',
+          iclInterest: 'si',
+        }),
+      },
+      {
+        id: 'c'.repeat(32), name: 'María Ejemplo', source: 'digital', savedAt: base + 9000000, submittedAt: base + 9000000,
+        data: logrosSampleObserverData({
+          satisfaction: 'satisfecho',
+          confianza: 'Sí. Desde el inicio hubo acuerdos claros sobre el proceso y la confidencialidad.',
+          referrals: [{ name: 'Empresa Referida Ejemplo', phone: '', email: 'gerencia@ejemplo.invalid' }],
+          iclInterest: 'no',
+        }),
+      },
+      {
+        id: 'd'.repeat(32), name: 'Laura Ejemplo', source: 'digital', savedAt: base + 10800000, submittedAt: null,
+        data: logrosSampleObserverData({
+          satisfaction: 'poco',
+          confianza: 'Respuesta en borrador de ejemplo: aún estoy ordenando mis ideas sobre este punto.',
+          preguntas: '', respeto: '', escucha: '',
+          otrasPreguntas: '', diferente: '', mejor: '', resultados: '', recomendaciones: '',
+          referrals: [], iclInterest: '', declaration: false,
+        }),
+      },
+    ],
+    summary: null,
+  };
+}
+
+function logrosRefreshSummary(detail) {
+  const summary = {
+    members: detail.observations.length,
+    submitted: 0,
+    satisfaction: { muy: 0, satisfecho: 0, poco: 0, nada: 0 },
+    icl: { si: 0, no: 0 },
+    referrals: 0,
+  };
+  for (const observation of detail.observations) {
+    if (!observation.submittedAt) continue;
+    summary.submitted++;
+    const data = observation.data || {};
+    if (logrosSatisfaction.some(([key]) => key === data.satisfaction)) summary.satisfaction[data.satisfaction]++;
+    if (['si', 'no'].includes(data.iclInterest)) summary.icl[data.iclInterest]++;
+    summary.referrals += (Array.isArray(data.referrals) ? data.referrals : [])
+      .filter(row => row && (row.name || row.phone || row.email)).length;
+  }
+  detail.summary = summary;
+  return summary;
+}
+
+function logrosApplySampleMutation(state, method, body) {
+  const detail = state.detail;
+  if (method === 'DELETE') throw new Error('En modo exploración no se elimina la sesión de muestra.');
+  const payload = body && typeof body === 'object' ? body : {};
+  const action = payload.action;
+  const now = Date.now();
+  if (action === 'enabled' || action === 'archive') {
+    if (typeof payload.value !== 'boolean') throw new Error('Indica el estado que quieres guardar.');
+    if (action === 'enabled') detail.enabled = payload.value;
+    else detail.archived = payload.value;
+  } else if (action === 'update') {
+    const checked = logrosValidateMeta(payload);
+    if (checked.error) throw new Error(checked.error);
+    Object.assign(detail, checked.meta);
+  } else if (action === 'closing') {
+    const closing = {};
+    for (const key of ['feedback', 'gratitude', 'commitment']) {
+      const value = payload[key] ?? '';
+      if (typeof value !== 'string' || value.length > logrosClosingLimit) {
+        throw new Error('Cada campo de cierre admite hasta ' + logrosClosingLimit + ' caracteres.');
+      }
+      closing[key] = value.replace(/\r\n?/g, '\n').trim();
+    }
+    detail.closing = closing;
+  } else if (action === 'note-add') {
+    if (!logrosNoteKinds.some(([key]) => key === payload.kind)) throw new Error('Elige el tipo de nota de avance.');
+    if (typeof payload.note !== 'string' || payload.note.length > logrosNoteLimit || !payload.note.trim()) {
+      throw new Error('Escribe la nota (hasta ' + logrosNoteLimit + ' caracteres).');
+    }
+    detail.notes.push({
+      id: String(++state.sampleSequence).padStart(32, '0'),
+      kind: payload.kind,
+      authorName: 'Coach',
+      note: payload.note.replace(/\r\n?/g, '\n').trim(),
+      createdAt: now + state.sampleSequence,
+      updatedAt: now + state.sampleSequence,
+    });
+  } else if (action === 'note-delete') {
+    const index = detail.notes.findIndex(note => note.id === payload.noteId);
+    if (index < 0) throw new Error('No encontramos esa nota.');
+    detail.notes.splice(index, 1);
+  } else if (action === 'paper-observation') {
+    const name = typeof payload.name === 'string' ? payload.name.trim().replace(/\s+/g, ' ') : '';
+    if (!name || name.length > 100) throw new Error('Escribe el nombre del integrante (hasta 100 caracteres).');
+    const checked = logrosValidateObserverData({ ...(payload.data || {}), declaration: true }, true);
+    if (checked.error) throw new Error(checked.error);
+    detail.observations.push({
+      id: 'p' + String(++state.sampleSequence).padStart(31, '0'),
+      name,
+      source: 'paper',
+      savedAt: now,
+      submittedAt: now,
+      data: checked.data,
+    });
+  } else {
+    throw new Error('Esta acción no está disponible para la sesión de logros.');
+  }
+  detail.updatedAt = now;
+  logrosRefreshSummary(detail);
+}
+
+function logrosExplorarParticipante(root) {
+  const access = logrosSampleAccess();
+  const state = {
+    own: {
+      name: 'Observador de ejemplo',
+      data: logrosSampleObserverData({
+        referrals: [{ name: 'Empresa Aliada Ejemplo', phone: '3000000000', email: 'contacto@ejemplo.invalid' }],
+      }),
+      submittedAt: null,
+    },
+    editing: true,
+  };
+  const noteHtml = '<section class="panel logros-intro"><p><strong>Modo exploración · Datos ficticios.</strong> ' +
+    'Edita el formato y usa «Guardar borrador» o «Enviar formato»: la validación, el resumen y el PDF funcionan en tu navegador; ' +
+    'nada se guarda ni se envía.</p></section>';
+  const renderForm = () => {
+    root.innerHTML = '<section class="logros logros-participant">' +
+      logrosParticipantIntroHtml(access) + noteHtml + logrosParticipantFormHtml(state.own) + '</section>';
+    const formElement = root.querySelector('#logros-participant-form');
+    const statusElement = formElement.querySelector('[data-logros-participant-status]');
+    const errorElement = formElement.querySelector('[data-logros-participant-error]');
+    const fail = message => {
+      errorElement.textContent = message;
+      errorElement.hidden = false;
+      logrosSetStatus(statusElement, '');
+    };
+    formElement.addEventListener('submit', event => {
+      event.preventDefault();
+      const intent = event.submitter?.dataset.logrosIntent === 'submit' ? 'submit' : 'save';
+      errorElement.hidden = true;
+      const name = formElement.elements['participant-name'].value.trim();
+      if (!name) {
+        fail('Escribe tu nombre antes de guardar.');
+        formElement.elements['participant-name'].focus();
+        return;
+      }
+      if (name.length > 100) {
+        fail('Escribe tu nombre (hasta 100 caracteres).');
+        formElement.elements['participant-name'].focus();
+        return;
+      }
+      const data = logrosReadObserverForm(formElement, 'participant');
+      const checked = logrosValidateObserverData(data, intent === 'submit');
+      if (checked.error) { fail(checked.error); return; }
+      state.own = {
+        name: name.replace(/\s+/g, ' '),
+        data: checked.data,
+        submittedAt: intent === 'submit' ? Date.now() : null,
+      };
+      if (intent === 'submit') {
+        state.editing = false;
+        renderSent();
+      } else {
+        logrosSetStatus(statusElement, 'Borrador guardado. Puedes continuar cuando quieras.');
+      }
+    });
+  };
+  const renderSent = () => {
+    root.innerHTML = '<section class="logros logros-participant">' +
+      logrosParticipantIntroHtml(access) + noteHtml + logrosParticipantSentHtml(state.own) + '</section>';
+    const errorElement = root.querySelector('[data-logros-participant-error]');
+    root.querySelector('[data-logros-action="download-own"]').addEventListener('click', async () => {
+      errorElement.hidden = true;
+      try {
+        await logrosDownloadObservador(access, state.own);
+      } catch (error) {
+        errorElement.textContent = error.message || 'No se pudo descargar el PDF.';
+        errorElement.hidden = false;
+      }
+    });
+    root.querySelector('[data-logros-action="edit-own"]').addEventListener('click', () => {
+      state.editing = true;
+      renderForm();
+    });
+  };
+  if (state.editing) renderForm();
+  else renderSent();
+}
+
+export function explorarLogros(root) {
+  root.innerHTML = '<section class="logros logros-explorer">' +
+    '<section class="panel logros-intro">' +
+    '<p class="logros-eyebrow">Sesión de logros · Explorador</p>' +
+    '<h2>Sesión de logros</h2>' +
+    '<p><strong>Modo exploración · Datos ficticios.</strong> Recorre el formato «El Cliente en el rol de Observador» y el panel del coach ' +
+    'sin diligenciar información real: nada se guarda, no se crea una sesión y no se envían respuestas.</p>' +
+    '</section>' +
+    '<div data-logros-explorer-content></div>' +
+    '</section>';
+  const content = root.querySelector('[data-logros-explorer-content]');
+  explorerStages(content, [
+    ['participante', 'Formato del participante'],
+    ['coach', 'Panel del coach'],
+  ], stage => {
+    const stageRoot = document.createElement('div');
+    content.replaceChildren(stageRoot);
+    if (stage === 'participante') logrosExplorarParticipante(stageRoot);
+    else void logrosCoachSession(stageRoot, '0'.repeat(32), { sample: true });
+  });
 }
