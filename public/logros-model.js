@@ -1,5 +1,5 @@
-// Modelo compartido de Logros v120 (marca, Saboteadores, 5 Poderes del Sabio,
-// Juego de los Cinco Superpoderes y cálculo de Rueda Comparativa Antes vs. Después).
+// Modelo compartido de Logros v124 (marca, Saboteadores, 5 Poderes del Sabio,
+// Juego de los Cinco Superpoderes, sincronización y cálculo de Rueda Comparativa Antes vs. Después).
 
 export const logrosBrandTitle = 'Paola Andrea Peña';
 export const logrosBrandSubtitle = 'COACHING & DESARROLLO HUMANO';
@@ -131,9 +131,22 @@ export function logrosEmptyBoard() {
     cards[power.id] = { cardIndex: 0, drawn: false, answer: '', slot: '', customQuestion: '', order: idx };
   });
   return {
+    strengthsGroupNote: '',
     saboteurSignal: '',
+    saboteurGroupNote: '',
     sageAntidotes: [],
+    sageGroupNote: '',
     superpowers: { theme: '', cards, continuityPlan: '' },
+    sync: {
+      revision: 0,
+      updatedAt: 0,
+      actor: '',
+      actionLabel: '',
+      eventId: '',
+      eventKind: '',
+      activeDeck: '',
+      timer: { seconds: 180, running: false, updatedAt: 0 },
+    },
   };
 }
 
@@ -152,11 +165,12 @@ export function logrosComputeWheelComparison(baseline = [], contributions = []) 
   const base = Array.isArray(baseline) && baseline.length
     ? baseline
     : logrosDefaultWheelFactors.map(name => ({ name, score: null }));
-  const voters = (contributions || []).filter(item => Array.isArray(item.wheelScores) && item.wheelScores.length > 0);
+  const voterEntries = (contributions || []).filter(item => Array.isArray(item.wheelScores) && item.wheelScores.length > 0);
+  const voters = voterEntries.map(item => String(item.name || '').trim()).filter(Boolean);
   const rows = base.map((factor, idx) => {
     const initial = typeof factor.score === 'number' && !Number.isNaN(factor.score) ? Number(factor.score) : null;
     const vals = [];
-    for (const entry of voters) {
+    for (const entry of voterEntries) {
       const found = entry.wheelScores.find(row => row && row.name === factor.name && typeof row.score === 'number')
         || (entry.wheelScores[idx] && typeof entry.wheelScores[idx].score === 'number' ? entry.wheelScores[idx] : null);
       if (found && found.score >= 1 && found.score <= 10) vals.push(Number(found.score));
@@ -171,7 +185,7 @@ export function logrosComputeWheelComparison(baseline = [], contributions = []) 
   const currentAverage = curRows.length ? Number((curRows.reduce((a, r) => a + r.current, 0) / curRows.length).toFixed(2)) : null;
   const deltaAverage = initialAverage !== null && currentAverage !== null ? Number((currentAverage - initialAverage).toFixed(2)) : null;
   const topGrowth = rows.filter(r => r.delta !== null).sort((a, b) => b.delta - a.delta)[0] || null;
-  return { rows, voterCount: voters.length, initialAverage, currentAverage, deltaAverage, topGrowth };
+  return { rows, voterCount: voterEntries.length, voters, initialAverage, currentAverage, deltaAverage, topGrowth };
 }
 
 export function logrosComputeStrengthsSummary(contributions = []) {
@@ -200,5 +214,31 @@ export function logrosComputeSaboteurSummary(contributions = []) {
     responded,
     ranking: [...rankingMap.values()].filter(i => i.count > 0).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'es')),
     criticAreas: [...criticMap.values()].sort((a, b) => b.count - a.count),
+    criticCounts: {
+      self: criticMap.get('self')?.count || 0,
+      others: criticMap.get('others')?.count || 0,
+      circumstances: criticMap.get('circumstances')?.count || 0,
+    },
+  };
+}
+
+export function logrosComputeSageSummary(contributions = []) {
+  const rankingMap = new Map(logrosSagePowers.map(p => [p.id, { ...p, count: 0 }]));
+  let responded = 0;
+  for (const item of contributions || []) {
+    const powers = Array.isArray(item.sage?.powers)
+      ? item.sage.powers
+      : Array.isArray(item.saboteurs?.sagePowers) ? item.saboteurs.sagePowers : [];
+    const note = typeof item.sage?.note === 'string'
+      ? item.sage.note
+      : typeof item.saboteurs?.sageNote === 'string' ? item.saboteurs.sageNote : '';
+    if (powers.length || note.trim()) responded++;
+    for (const id of powers) {
+      if (rankingMap.has(id)) rankingMap.get(id).count++;
+    }
+  }
+  return {
+    responded,
+    ranking: [...rankingMap.values()].filter(i => i.count > 0).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'es')),
   };
 }

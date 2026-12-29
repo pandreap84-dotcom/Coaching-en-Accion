@@ -1,4 +1,4 @@
-// Backend de la Sesión de logros (Coaching de Equipos, versión 120).
+// Backend de la Sesión de logros (Coaching de Equipos, versión 124).
 // Sin imports: se concatena en dist/server/index.js y también se importa desde api.js en Node.
 
 const lgrSatisfaction = ['muy', 'satisfecho', 'poco', 'nada'];
@@ -36,7 +36,12 @@ const lgrCriticAreaIds = new Set(['', 'self', 'others', 'circumstances']);
 const lgrSaboteurIds = new Set(['insistente', 'complaciente', 'hiperrealizador', 'victima', 'hiperracional', 'hipervigilante', 'inquieto', 'controlador', 'evasor']);
 const lgrSagePowerIds = new Set(['empatizar', 'explorar', 'innovar', 'navegar', 'activar']);
 const lgrSuperpowerIds = ['intuicion', 'emociones', 'accion', 'pensamientos', 'palabras'];
+const lgrSuperpowerSet = new Set(lgrSuperpowerIds);
 const lgrTimelineSlotIds = new Set(['', 'pasado', 'presente', 'futuro']);
+const lgrSyncEventKinds = new Set([
+  '', 'shuffle', 'shuffle-all', 'roulette', 'flip', 'flip-back',
+  'slot', 'reorder', 'reset', 'celebrate', 'timer', 'text', 'save', 'group-note', 'sage',
+]);
 
 const lgrReply = (data, status = 200) => Response.json(data, { status, headers: { 'Cache-Control': 'no-store' } });
 const lgrFailure = (message, status = 400) => lgrReply({ error: message }, status);
@@ -65,12 +70,27 @@ const lgrBlankData = () => ({
 });
 
 const lgrBlankBoard = () => ({
+  strengthsGroupNote: '',
   saboteurSignal: '',
+  saboteurGroupNote: '',
   sageAntidotes: [],
+  sageGroupNote: '',
   superpowers: {
     theme: '',
-    cards: Object.fromEntries(lgrSuperpowerIds.map(id => [id, { cardIndex: 0, drawn: false, answer: '', slot: '' }])),
+    cards: Object.fromEntries(lgrSuperpowerIds.map((id, idx) => [id, {
+      cardIndex: 0, drawn: false, answer: '', slot: '', customQuestion: '', order: idx,
+    }])),
     continuityPlan: '',
+  },
+  sync: {
+    revision: 0,
+    updatedAt: 0,
+    actor: '',
+    actionLabel: '',
+    eventId: '',
+    eventKind: '',
+    activeDeck: '',
+    timer: { seconds: 180, running: false, updatedAt: 0 },
   },
 });
 
@@ -78,7 +98,68 @@ const lgrBlankContribution = () => ({
   strengths: { used: [], note: '' },
   wheelScores: [],
   saboteurs: { criticArea: '', criticNote: '', accomplices: [], triggerNote: '' },
+  sage: { powers: [], note: '' },
 });
+
+function lgrReadBoard(raw) {
+  const blank = lgrBlankBoard();
+  const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  const cards = {};
+  lgrSuperpowerIds.forEach((id, defaultOrder) => {
+    const c = src.superpowers?.cards?.[id];
+    cards[id] = {
+      cardIndex: Number.isInteger(c?.cardIndex) && c.cardIndex >= 0 && c.cardIndex < 5 ? c.cardIndex : 0,
+      drawn: Boolean(c?.drawn),
+      answer: typeof c?.answer === 'string' ? c.answer : '',
+      slot: typeof c?.slot === 'string' && lgrTimelineSlotIds.has(c.slot) ? c.slot : '',
+      customQuestion: typeof c?.customQuestion === 'string' ? c.customQuestion : '',
+      order: Number.isInteger(c?.order) && c.order >= 0 && c.order <= 20 ? c.order : defaultOrder,
+    };
+  });
+  const srcSync = src.sync && typeof src.sync === 'object' ? src.sync : {};
+  const srcTimer = srcSync.timer && typeof srcSync.timer === 'object' ? srcSync.timer : {};
+  return {
+    strengthsGroupNote: typeof src.strengthsGroupNote === 'string' ? src.strengthsGroupNote : '',
+    saboteurSignal: typeof src.saboteurSignal === 'string' ? src.saboteurSignal : '',
+    saboteurGroupNote: typeof src.saboteurGroupNote === 'string' ? src.saboteurGroupNote : '',
+    sageAntidotes: Array.isArray(src.sageAntidotes) ? src.sageAntidotes : [],
+    sageGroupNote: typeof src.sageGroupNote === 'string' ? src.sageGroupNote : '',
+    superpowers: {
+      theme: typeof src.superpowers?.theme === 'string' ? src.superpowers.theme : '',
+      cards,
+      continuityPlan: typeof src.superpowers?.continuityPlan === 'string' ? src.superpowers.continuityPlan : '',
+    },
+    sync: {
+      revision: Number.isInteger(srcSync.revision) && srcSync.revision >= 0 ? srcSync.revision : 0,
+      updatedAt: Number.isFinite(Number(srcSync.updatedAt)) ? Number(srcSync.updatedAt) : 0,
+      actor: typeof srcSync.actor === 'string' ? srcSync.actor : '',
+      actionLabel: typeof srcSync.actionLabel === 'string' ? srcSync.actionLabel : '',
+      eventId: typeof srcSync.eventId === 'string' ? srcSync.eventId : '',
+      eventKind: typeof srcSync.eventKind === 'string' && lgrSyncEventKinds.has(srcSync.eventKind) ? srcSync.eventKind : '',
+      activeDeck: typeof srcSync.activeDeck === 'string' && (srcSync.activeDeck === '' || lgrSuperpowerSet.has(srcSync.activeDeck)) ? srcSync.activeDeck : '',
+      timer: {
+        seconds: Number.isInteger(srcTimer.seconds) && srcTimer.seconds >= 0 && srcTimer.seconds <= 3600 ? srcTimer.seconds : blank.sync.timer.seconds,
+        running: Boolean(srcTimer.running),
+        updatedAt: Number.isFinite(Number(srcTimer.updatedAt)) ? Number(srcTimer.updatedAt) : 0,
+      },
+    },
+  };
+}
+
+function lgrReadSaboteursAndSage(raw) {
+  const parsed = typeof raw === 'string' ? lgrParseJson(raw, {}) : (raw && typeof raw === 'object' ? raw : {});
+  const saboteurs = {
+    criticArea: typeof parsed.criticArea === 'string' && lgrCriticAreaIds.has(parsed.criticArea) ? parsed.criticArea : '',
+    criticNote: typeof parsed.criticNote === 'string' ? parsed.criticNote : '',
+    accomplices: Array.isArray(parsed.accomplices) ? parsed.accomplices.filter(id => lgrSaboteurIds.has(id)).slice(0, 2) : [],
+    triggerNote: typeof parsed.triggerNote === 'string' ? parsed.triggerNote : '',
+  };
+  const sage = {
+    powers: Array.isArray(parsed.sagePowers) ? [...new Set(parsed.sagePowers.filter(id => lgrSagePowerIds.has(id)))].slice(0, 3) : [],
+    note: typeof parsed.sageNote === 'string' ? parsed.sageNote : '',
+  };
+  return { saboteurs, sage };
+}
 
 function lgrReadData(input) {
   const source = input && typeof input === 'object' && !Array.isArray(input) ? input : {};
@@ -119,11 +200,23 @@ function lgrNormalizeData(input, strict = false) {
   return { data };
 }
 
-function lgrNormalizeBoard(input, existing = lgrBlankBoard()) {
+function lgrNormalizeBoard(input, existing = lgrBlankBoard(), { now = Date.now(), fallbackActor = '' } = {}) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return { error: 'Revisa el tablero compartido.' };
-  const base = existing && typeof existing === 'object' ? existing : lgrBlankBoard();
-  const signal = input.saboteurSignal !== undefined ? String(input.saboteurSignal ?? '').trim() : (base.saboteurSignal || '');
+  const base = lgrReadBoard(existing);
+  const strengthsGroupNote = input.strengthsGroupNote !== undefined
+    ? String(input.strengthsGroupNote ?? '').replace(/\r\n?/g, '\n').trim().slice(0, 1500)
+    : base.strengthsGroupNote;
+  const signal = input.saboteurSignal !== undefined
+    ? String(input.saboteurSignal ?? '').trim()
+    : base.saboteurSignal;
   if (signal.length > 260) return { error: 'La señal amable admite hasta 260 caracteres.' };
+  const saboteurGroupNote = input.saboteurGroupNote !== undefined
+    ? String(input.saboteurGroupNote ?? '').replace(/\r\n?/g, '\n').trim().slice(0, 1500)
+    : base.saboteurGroupNote;
+  const sageGroupNote = input.sageGroupNote !== undefined
+    ? String(input.sageGroupNote ?? '').replace(/\r\n?/g, '\n').trim().slice(0, 1500)
+    : base.sageGroupNote;
+
   let antidotes = Array.isArray(base.sageAntidotes) ? base.sageAntidotes : [];
   if (Array.isArray(input.sageAntidotes)) {
     antidotes = input.sageAntidotes
@@ -135,69 +228,155 @@ function lgrNormalizeBoard(input, existing = lgrBlankBoard()) {
         teamAction: String(item.teamAction ?? '').trim().slice(0, 450),
       }));
   }
-  const prevSp = base.superpowers || lgrBlankBoard().superpowers;
-  let sp = prevSp;
-  if (input.superpowers && typeof input.superpowers === 'object') {
-    const theme = input.superpowers.theme !== undefined ? String(input.superpowers.theme ?? '').trim().slice(0, 260) : (prevSp.theme || '');
-    const continuityPlan = input.superpowers.continuityPlan !== undefined
-      ? String(input.superpowers.continuityPlan ?? '').trim().slice(0, 1500)
-      : (prevSp.continuityPlan || '');
-    const cards = {};
-    lgrSuperpowerIds.forEach((id, defaultOrder) => {
-      const prevCard = prevSp.cards?.[id] || { cardIndex: 0, drawn: false, answer: '', slot: '', customQuestion: '', order: defaultOrder };
-      const inc = input.superpowers.cards?.[id];
-      if (!inc || typeof inc !== 'object') {
-        cards[id] = prevCard;
-      } else {
-        const cardIndex = Number.isInteger(inc.cardIndex) && inc.cardIndex >= 0 && inc.cardIndex < 5 ? inc.cardIndex : prevCard.cardIndex;
-        const slot = typeof inc.slot === 'string' && lgrTimelineSlotIds.has(inc.slot) ? inc.slot : prevCard.slot;
-        const customQuestion = inc.customQuestion !== undefined
-          ? String(inc.customQuestion ?? '').trim().slice(0, 300)
-          : String(prevCard.customQuestion ?? '').trim().slice(0, 300);
-        const order = Number.isInteger(inc.order) && inc.order >= 0 && inc.order <= 20
-          ? inc.order
-          : (Number.isInteger(prevCard.order) ? prevCard.order : defaultOrder);
-        cards[id] = {
-          cardIndex,
-          drawn: Boolean(inc.drawn),
-          answer: String(inc.answer ?? '').trim().slice(0, 800),
-          slot,
-          customQuestion,
-          order,
-        };
-      }
-    });
-    sp = { theme, cards, continuityPlan };
+
+  const prevSp = base.superpowers;
+  const incSp = input.superpowers && typeof input.superpowers === 'object' ? input.superpowers : null;
+  const incPatchCards = input.patchCards && typeof input.patchCards === 'object'
+    ? input.patchCards
+    : (incSp?.patchCards && typeof incSp.patchCards === 'object' ? incSp.patchCards : null);
+  const incCards = incPatchCards || (incSp?.cards && typeof incSp.cards === 'object' ? incSp.cards : null);
+
+  const theme = incSp && incSp.theme !== undefined
+    ? String(incSp.theme ?? '').trim().slice(0, 260)
+    : prevSp.theme;
+  const continuityPlan = incSp && incSp.continuityPlan !== undefined
+    ? String(incSp.continuityPlan ?? '').replace(/\r\n?/g, '\n').trim().slice(0, 1500)
+    : prevSp.continuityPlan;
+  const cards = {};
+  lgrSuperpowerIds.forEach((id, defaultOrder) => {
+    const prevCard = prevSp.cards[id] || { cardIndex: 0, drawn: false, answer: '', slot: '', customQuestion: '', order: defaultOrder };
+    const inc = incCards?.[id];
+    if (!inc || typeof inc !== 'object') {
+      cards[id] = prevCard;
+    } else {
+      const cardIndex = inc.cardIndex !== undefined && Number.isInteger(inc.cardIndex) && inc.cardIndex >= 0 && inc.cardIndex < 5
+        ? inc.cardIndex : prevCard.cardIndex;
+      const drawn = inc.drawn !== undefined ? Boolean(inc.drawn) : Boolean(prevCard.drawn);
+      const answer = inc.answer !== undefined
+        ? String(inc.answer ?? '').replace(/\r\n?/g, '\n').trim().slice(0, 800)
+        : prevCard.answer;
+      const slot = inc.slot !== undefined && typeof inc.slot === 'string' && lgrTimelineSlotIds.has(inc.slot)
+        ? inc.slot : prevCard.slot;
+      const customQuestion = inc.customQuestion !== undefined
+        ? String(inc.customQuestion ?? '').trim().slice(0, 300)
+        : prevCard.customQuestion;
+      const order = inc.order !== undefined && Number.isInteger(inc.order) && inc.order >= 0 && inc.order <= 20
+        ? inc.order
+        : (Number.isInteger(prevCard.order) ? prevCard.order : defaultOrder);
+      cards[id] = { cardIndex, drawn, answer, slot, customQuestion, order };
+    }
+  });
+  const sp = { theme, cards, continuityPlan };
+
+  const prevSync = base.sync;
+  const incSync = input.sync && typeof input.sync === 'object' ? input.sync : {};
+  const actor = String(incSync.actor ?? fallbackActor ?? prevSync.actor ?? '').trim().slice(0, 80);
+  const actionLabel = incSync.actionLabel !== undefined
+    ? String(incSync.actionLabel ?? '').trim().slice(0, 160)
+    : (actor ? actor + ' actualizó el tablero compartido' : 'Tablero actualizado');
+  const eventId = typeof incSync.eventId === 'string' && incSync.eventId.trim()
+    ? incSync.eventId.trim().slice(0, 64)
+    : lgrToken().slice(0, 16);
+  const eventKind = typeof incSync.eventKind === 'string' && lgrSyncEventKinds.has(incSync.eventKind)
+    ? incSync.eventKind : 'save';
+  const activeDeck = incSync.activeDeck !== undefined
+    ? (typeof incSync.activeDeck === 'string' && (incSync.activeDeck === '' || lgrSuperpowerSet.has(incSync.activeDeck)) ? incSync.activeDeck : prevSync.activeDeck)
+    : prevSync.activeDeck;
+  let timer = prevSync.timer;
+  if (incSync.timer && typeof incSync.timer === 'object') {
+    const secs = Number(incSync.timer.seconds);
+    timer = {
+      seconds: Number.isInteger(secs) && secs >= 0 && secs <= 3600 ? secs : prevSync.timer.seconds,
+      running: incSync.timer.running !== undefined ? Boolean(incSync.timer.running) : prevSync.timer.running,
+      updatedAt: now,
+    };
   }
-  return { board: { saboteurSignal: signal, sageAntidotes: antidotes, superpowers: sp } };
+  const sync = {
+    revision: prevSync.revision + 1,
+    updatedAt: now,
+    actor,
+    actionLabel,
+    eventId,
+    eventKind,
+    activeDeck,
+    timer,
+  };
+
+  return {
+    board: {
+      strengthsGroupNote,
+      saboteurSignal: signal,
+      saboteurGroupNote,
+      sageAntidotes: antidotes,
+      sageGroupNote,
+      superpowers: sp,
+      sync,
+    },
+  };
 }
 
-function lgrNormalizeContribution(input, baselineFactors = []) {
+function lgrNormalizeContribution(input, baselineFactors = [], existing = null) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return { error: 'Revisa los aportes enviados.' };
-  const strengthsUsed = Array.isArray(input.strengths?.used)
-    ? [...new Set(input.strengths.used.map(v => String(v ?? '').trim()).filter(Boolean))].slice(0, 8)
-    : [];
-  const strengthNote = String(input.strengths?.note ?? '').trim().slice(0, 700);
-  const expectedNames = new Set((baselineFactors || []).map(f => f.name));
-  const rawWheel = Array.isArray(input.wheelScores) ? input.wheelScores : [];
-  const wheelScores = rawWheel
-    .filter(item => item && typeof item === 'object')
-    .map(item => ({ name: String(item.name ?? '').trim().slice(0, 80), score: Number(item.score) }))
-    .filter(item => item.name && (!expectedNames.size || expectedNames.has(item.name)) && Number.isInteger(item.score) && item.score >= 1 && item.score <= 10)
-    .slice(0, 14);
-  const criticArea = typeof input.saboteurs?.criticArea === 'string' && lgrCriticAreaIds.has(input.saboteurs.criticArea)
-    ? input.saboteurs.criticArea : '';
-  const criticNote = String(input.saboteurs?.criticNote ?? '').trim().slice(0, 500);
-  const accomplices = Array.isArray(input.saboteurs?.accomplices)
-    ? [...new Set(input.saboteurs.accomplices.filter(id => lgrSaboteurIds.has(id)))].slice(0, 2)
-    : [];
-  const triggerNote = String(input.saboteurs?.triggerNote ?? '').trim().slice(0, 500);
+  const base = existing || lgrBlankContribution();
+
+  let strengths = base.strengths;
+  if (input.strengths !== undefined) {
+    const strengthsUsed = Array.isArray(input.strengths?.used)
+      ? [...new Set(input.strengths.used.map(v => String(v ?? '').trim()).filter(Boolean))].slice(0, 8)
+      : (base.strengths?.used || []);
+    const strengthNote = input.strengths?.note !== undefined
+      ? String(input.strengths.note ?? '').replace(/\r\n?/g, '\n').trim().slice(0, 700)
+      : (base.strengths?.note || '');
+    strengths = { used: strengthsUsed, note: strengthNote };
+  }
+
+  let wheelScores = base.wheelScores;
+  if (input.wheelScores !== undefined) {
+    const expectedNames = new Set((baselineFactors || []).map(f => f.name));
+    const rawWheel = Array.isArray(input.wheelScores) ? input.wheelScores : [];
+    wheelScores = rawWheel
+      .filter(item => item && typeof item === 'object')
+      .map(item => ({ name: String(item.name ?? '').trim().slice(0, 80), score: Number(item.score) }))
+      .filter(item => item.name && (!expectedNames.size || expectedNames.has(item.name)) && Number.isInteger(item.score) && item.score >= 1 && item.score <= 10)
+      .slice(0, 14);
+  }
+
+  let saboteurs = base.saboteurs;
+  if (input.saboteurs !== undefined && input.saboteurs && typeof input.saboteurs === 'object') {
+    const criticArea = input.saboteurs.criticArea !== undefined
+      ? (typeof input.saboteurs.criticArea === 'string' && lgrCriticAreaIds.has(input.saboteurs.criticArea) ? input.saboteurs.criticArea : '')
+      : base.saboteurs.criticArea;
+    const criticNote = input.saboteurs.criticNote !== undefined
+      ? String(input.saboteurs.criticNote ?? '').trim().slice(0, 500)
+      : base.saboteurs.criticNote;
+    const accomplices = input.saboteurs.accomplices !== undefined
+      ? (Array.isArray(input.saboteurs.accomplices)
+        ? [...new Set(input.saboteurs.accomplices.filter(id => lgrSaboteurIds.has(id)))].slice(0, 2)
+        : [])
+      : base.saboteurs.accomplices;
+    const triggerNote = input.saboteurs.triggerNote !== undefined
+      ? String(input.saboteurs.triggerNote ?? '').replace(/\r\n?/g, '\n').trim().slice(0, 500)
+      : base.saboteurs.triggerNote;
+    saboteurs = { criticArea, criticNote, accomplices, triggerNote };
+  }
+
+  let sage = base.sage || { powers: [], note: '' };
+  const hasSageInput = input.sage !== undefined || input.saboteurs?.sagePowers !== undefined || input.saboteurs?.sageNote !== undefined;
+  if (hasSageInput) {
+    const rawPowers = input.sage?.powers ?? input.saboteurs?.sagePowers;
+    const rawNote = input.sage?.note ?? input.saboteurs?.sageNote;
+    const powers = rawPowers !== undefined
+      ? (Array.isArray(rawPowers) ? [...new Set(rawPowers.filter(id => lgrSagePowerIds.has(id)))].slice(0, 3) : [])
+      : sage.powers;
+    const note = rawNote !== undefined
+      ? String(rawNote ?? '').replace(/\r\n?/g, '\n').trim().slice(0, 600)
+      : sage.note;
+    sage = { powers, note };
+  }
+
   return {
-    contribution: {
-      strengths: { used: strengthsUsed, note: strengthNote },
-      wheelScores,
-      saboteurs: { criticArea, criticNote, accomplices, triggerNote },
-    },
+    contribution: { strengths, wheelScores, saboteurs, sage },
+    saboteursDbPayload: { ...saboteurs, sagePowers: sage.powers, sageNote: sage.note },
   };
 }
 
@@ -205,18 +384,23 @@ function lgrComputeAggregates(baseline, contributionRows) {
   const base = Array.isArray(baseline) && baseline.length
     ? baseline
     : lgrDefaultWheel.map(name => ({ name, score: null }));
-  const parsed = contributionRows.map(row => ({
-    name: row.name,
-    strengths: lgrParseJson(row.strengths_json, { used: [], note: '' }),
-    wheelScores: lgrParseJson(row.wheel_scores_json, []),
-    saboteurs: lgrParseJson(row.saboteurs_json, { criticArea: '', criticNote: '', accomplices: [], triggerNote: '' }),
-    updatedAt: row.updated_at,
-  }));
-  const voters = parsed.filter(item => Array.isArray(item.wheelScores) && item.wheelScores.length > 0);
+  const parsed = contributionRows.map(row => {
+    const { saboteurs, sage } = lgrReadSaboteursAndSage(row.saboteurs_json);
+    return {
+      name: row.name,
+      strengths: lgrParseJson(row.strengths_json, { used: [], note: '' }),
+      wheelScores: lgrParseJson(row.wheel_scores_json, []),
+      saboteurs,
+      sage,
+      updatedAt: row.updated_at,
+    };
+  });
+  const voterRows = parsed.filter(item => Array.isArray(item.wheelScores) && item.wheelScores.length > 0);
+  const voters = voterRows.map(item => item.name).filter(Boolean);
   const wheelRows = base.map((factor, idx) => {
     const initial = typeof factor.score === 'number' && !Number.isNaN(factor.score) ? Number(factor.score) : null;
     const vals = [];
-    for (const item of voters) {
+    for (const item of voterRows) {
       const found = item.wheelScores.find(r => r && r.name === factor.name) || item.wheelScores[idx];
       if (found && typeof found.score === 'number' && found.score >= 1 && found.score <= 10) vals.push(Number(found.score));
     }
@@ -232,23 +416,32 @@ function lgrComputeAggregates(baseline, contributionRows) {
 
   const strengthCounts = new Map();
   const sabCounts = new Map();
+  const sageCounts = new Map();
   const criticCounts = { self: 0, others: 0, circumstances: 0 };
   let sabResponded = 0;
+  let sageResponded = 0;
   for (const item of parsed) {
     for (const s of item.strengths?.used || []) strengthCounts.set(s, (strengthCounts.get(s) || 0) + 1);
     const sab = item.saboteurs || {};
     if (sab.criticArea || sab.criticNote || (sab.accomplices && sab.accomplices.length)) sabResponded++;
     if (sab.criticArea && Object.hasOwn(criticCounts, sab.criticArea)) criticCounts[sab.criticArea]++;
     for (const id of sab.accomplices || []) sabCounts.set(id, (sabCounts.get(id) || 0) + 1);
+    const sg = item.sage || {};
+    if ((sg.powers && sg.powers.length) || sg.note) sageResponded++;
+    for (const id of sg.powers || []) sageCounts.set(id, (sageCounts.get(id) || 0) + 1);
   }
   return {
     parsed,
-    wheelComparison: { rows: wheelRows, voterCount: voters.length, initialAverage, currentAverage, deltaAverage },
+    wheelComparison: { rows: wheelRows, voterCount: voterRows.length, voters, initialAverage, currentAverage, deltaAverage },
     strengthsSummary: [...strengthCounts.entries()].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count),
     saboteurSummary: {
       responded: sabResponded,
       ranking: [...sabCounts.entries()].map(([id, count]) => ({ id, count })).sort((a, b) => b.count - a.count),
       criticCounts,
+    },
+    sageSummary: {
+      responded: sageResponded,
+      ranking: [...sageCounts.entries()].map(([id, count]) => ({ id, count })).sort((a, b) => b.count - a.count),
     },
   };
 }
@@ -313,7 +506,7 @@ async function lgrEnsureTeamContext(db, sessionId) {
       teamId: row.team_id || null,
       wheelBaseline,
       context: lgrParseJson(row.context_json, {}),
-      board: { ...lgrBlankBoard(), ...lgrParseJson(row.board_json, {}) },
+      board: lgrReadBoard(lgrParseJson(row.board_json, {})),
     };
   }
   return {
@@ -374,10 +567,12 @@ async function lgrDetail(db, id) {
     wheelComparison: agg.wheelComparison,
     strengthsSummary: agg.strengthsSummary,
     saboteurSummary: agg.saboteurSummary,
+    sageSummary: agg.sageSummary,
     contributions: agg.parsed.map(item => ({
       name: item.name,
       strengths: item.strengths,
       saboteurs: item.saboteurs,
+      sage: item.sage,
       hasWheel: item.wheelScores.length > 0,
       updatedAt: item.updatedAt,
     })),
@@ -426,16 +621,26 @@ async function lgrParticipantAccess(url, db) {
   return lgrReply({ saved: false, ...lgrAccessView(session) });
 }
 
-async function lgrParticipantActivityPayload(db, sessionId, memberKey) {
-  const [teamCtx, contribRows, ownContrib] = await Promise.all([
+async function lgrParticipantActivityPayload(db, session, memberKey) {
+  const sessionId = typeof session === 'string' ? session : session.id;
+  const [teamCtx, contribRows, ownContrib, noteRows, closingRow] = await Promise.all([
     lgrEnsureTeamContext(db, sessionId),
     lgrSafeQuery(() => db.all(`SELECT m.name, c.strengths_json, c.wheel_scores_json, c.saboteurs_json, c.updated_at
       FROM logros_member_contributions c JOIN logros_members m
         ON m.session_id = c.session_id AND m.member_key = c.member_key
-      WHERE c.session_id = ?`, sessionId), []),
+      WHERE c.session_id = ? ORDER BY c.updated_at ASC`, sessionId), []),
     lgrSafeQuery(() => db.first('SELECT strengths_json, wheel_scores_json, saboteurs_json, updated_at FROM logros_member_contributions WHERE session_id = ? AND member_key = ?', sessionId, memberKey), null),
+    lgrSafeQuery(() => db.all(`SELECT note_id, kind, author_name, note, created_at, updated_at
+      FROM logros_notes WHERE session_id = ? ORDER BY created_at, rowid`, sessionId), []),
+    typeof session === 'object' && session !== null && Object.hasOwn(session, 'closing')
+      ? Promise.resolve({ closing: session.closing })
+      : db.first('SELECT closing FROM logros_sessions WHERE id = ?', sessionId),
   ]);
   const agg = lgrComputeAggregates(teamCtx.wheelBaseline, contribRows);
+  const ownSabSage = ownContrib ? lgrReadSaboteursAndSage(ownContrib.saboteurs_json) : {
+    saboteurs: lgrBlankContribution().saboteurs,
+    sage: lgrBlankContribution().sage,
+  };
   return {
     wheelBaseline: teamCtx.wheelBaseline,
     context: {
@@ -448,10 +653,29 @@ async function lgrParticipantActivityPayload(db, sessionId, memberKey) {
     wheelComparison: agg.wheelComparison,
     strengthsSummary: agg.strengthsSummary,
     saboteurSummary: agg.saboteurSummary,
+    sageSummary: agg.sageSummary,
+    contributions: agg.parsed.map(item => ({
+      name: item.name,
+      strengths: item.strengths,
+      saboteurs: item.saboteurs,
+      sage: item.sage,
+      hasWheel: item.wheelScores.length > 0,
+      updatedAt: item.updatedAt,
+    })),
+    notes: noteRows.map(note => ({
+      id: note.note_id,
+      kind: note.kind,
+      authorName: note.author_name,
+      note: note.note,
+      createdAt: note.created_at,
+      updatedAt: note.updated_at,
+    })),
+    closing: lgrParseClosing(closingRow?.closing),
     ownContribution: ownContrib ? {
       strengths: lgrParseJson(ownContrib.strengths_json, { used: [], note: '' }),
       wheelScores: lgrParseJson(ownContrib.wheel_scores_json, []),
-      saboteurs: lgrParseJson(ownContrib.saboteurs_json, { criticArea: '', criticNote: '', accomplices: [], triggerNote: '' }),
+      saboteurs: ownSabSage.saboteurs,
+      sage: ownSabSage.sage,
       updatedAt: ownContrib.updated_at,
     } : lgrBlankContribution(),
   };
@@ -465,9 +689,19 @@ async function lgrParticipantForm(request, url, method, db) {
     if (!session) return lgrFailure('No encontramos una sesión de logros con ese código.', 404);
     if (!lgrKeyPattern.test(key)) return lgrFailure('Actualiza la página para abrir tu formato.', 403);
     if (!session.enabled || session.archived) return lgrFailure('La sesión de logros está cerrada. Contacta a tu coach.', 410);
+    const syncOnly = url.searchParams.get('sync') === '1';
+    if (syncOnly) {
+      const activity = await lgrParticipantActivityPayload(db, session, key);
+      return lgrReply({
+        saved: false,
+        revision: activity.board?.sync?.revision || 0,
+        session: lgrAccessView(session),
+        activity,
+      });
+    }
     const [member, activity] = await Promise.all([
       db.first('SELECT name FROM logros_members WHERE session_id = ? AND member_key = ?', session.id, key),
-      lgrParticipantActivityPayload(db, session.id, key),
+      lgrParticipantActivityPayload(db, session, key),
     ]);
     const observation = member
       ? await db.first('SELECT data, submitted_at, updated_at FROM logros_observations WHERE session_id = ? AND member_key = ?', session.id, key)
@@ -478,6 +712,7 @@ async function lgrParticipantForm(request, url, method, db) {
     }
     return lgrReply({
       saved: false,
+      revision: activity.board?.sync?.revision || 0,
       session: lgrAccessView(session),
       own: member ? {
         name: member.name,
@@ -497,8 +732,12 @@ async function lgrParticipantForm(request, url, method, db) {
   const now = Date.now();
 
   if (payload.action === 'board') {
-    const teamCtx = await lgrEnsureTeamContext(db, session.id);
-    const normalized = lgrNormalizeBoard(payload.board, teamCtx.board);
+    const [teamCtx, memberRow] = await Promise.all([
+      lgrEnsureTeamContext(db, session.id),
+      db.first('SELECT name FROM logros_members WHERE session_id = ? AND member_key = ?', session.id, key),
+    ]);
+    const fallbackActor = String(payload.actor || memberRow?.name || 'Integrante').trim().slice(0, 80);
+    const normalized = lgrNormalizeBoard(payload.board, teamCtx.board, { now, fallbackActor });
     if (normalized.error) return lgrFailure(normalized.error);
     await db.batch([
       [`INSERT INTO logros_team_context (session_id, team_id, wheel_baseline_json, context_json, board_json, updated_at)
@@ -507,14 +746,28 @@ async function lgrParticipantForm(request, url, method, db) {
         session.id, teamCtx.teamId, JSON.stringify(teamCtx.wheelBaseline), JSON.stringify(teamCtx.context), JSON.stringify(normalized.board), now],
       ['UPDATE logros_sessions SET updated_at = ? WHERE id = ?', now, session.id],
     ]);
-    return lgrReply({ saved: true, activity: await lgrParticipantActivityPayload(db, session.id, key) });
+    const activity = await lgrParticipantActivityPayload(db, session, key);
+    return lgrReply({ saved: true, revision: normalized.board.sync.revision, board: normalized.board, activity });
   }
 
   if (payload.action === 'activity') {
     const name = typeof payload.name === 'string' ? payload.name.trim().replace(/\s+/g, ' ') : '';
     if (!name || name.length > 100) return lgrFailure('Escribe tu nombre (hasta 100 caracteres).');
-    const teamCtx = await lgrEnsureTeamContext(db, session.id);
-    const checked = lgrNormalizeContribution(payload.contribution, teamCtx.wheelBaseline);
+    const [teamCtx, existingRow] = await Promise.all([
+      lgrEnsureTeamContext(db, session.id),
+      lgrSafeQuery(() => db.first('SELECT strengths_json, wheel_scores_json, saboteurs_json FROM logros_member_contributions WHERE session_id = ? AND member_key = ?', session.id, key), null),
+    ]);
+    const existingSabSage = existingRow ? lgrReadSaboteursAndSage(existingRow.saboteurs_json) : {
+      saboteurs: lgrBlankContribution().saboteurs,
+      sage: lgrBlankContribution().sage,
+    };
+    const existingContrib = existingRow ? {
+      strengths: lgrParseJson(existingRow.strengths_json, { used: [], note: '' }),
+      wheelScores: lgrParseJson(existingRow.wheel_scores_json, []),
+      saboteurs: existingSabSage.saboteurs,
+      sage: existingSabSage.sage,
+    } : lgrBlankContribution();
+    const checked = lgrNormalizeContribution(payload.contribution, teamCtx.wheelBaseline, existingContrib);
     if (checked.error) return lgrFailure(checked.error);
     const c = checked.contribution;
     await db.batch([
@@ -528,10 +781,10 @@ async function lgrParticipantForm(request, url, method, db) {
           wheel_scores_json = excluded.wheel_scores_json,
           saboteurs_json = excluded.saboteurs_json,
           updated_at = excluded.updated_at`,
-        session.id, key, JSON.stringify(c.strengths), JSON.stringify(c.wheelScores), JSON.stringify(c.saboteurs), now],
+        session.id, key, JSON.stringify(c.strengths), JSON.stringify(c.wheelScores), JSON.stringify(checked.saboteursDbPayload), now],
       ['UPDATE logros_sessions SET updated_at = ? WHERE id = ?', now, session.id],
     ]);
-    return lgrReply({ saved: true, updatedAt: now, activity: await lgrParticipantActivityPayload(db, session.id, key) });
+    return lgrReply({ saved: true, updatedAt: now, activity: await lgrParticipantActivityPayload(db, session, key) });
   }
 
   const action = payload.action === 'submit' ? 'submit' : payload.action === 'save' ? 'save' : '';
@@ -635,7 +888,8 @@ async function lgrCoachUpdate(request, db, id, teamHelpers) {
   }
   if (action === 'board') {
     const teamCtx = await lgrEnsureTeamContext(db, id);
-    const normalized = lgrNormalizeBoard(payload.board, teamCtx.board);
+    const fallbackActor = String(payload.actor || session.coach_name || 'Coach').trim().slice(0, 80);
+    const normalized = lgrNormalizeBoard(payload.board, teamCtx.board, { now, fallbackActor });
     if (normalized.error) return lgrFailure(normalized.error);
     await db.batch([
       [`INSERT INTO logros_team_context (session_id, team_id, wheel_baseline_json, context_json, board_json, updated_at)
@@ -644,7 +898,7 @@ async function lgrCoachUpdate(request, db, id, teamHelpers) {
         id, teamCtx.teamId, JSON.stringify(teamCtx.wheelBaseline), JSON.stringify(teamCtx.context), JSON.stringify(normalized.board), now],
       ['UPDATE logros_sessions SET updated_at = ? WHERE id = ?', now, id],
     ]);
-    return lgrReply({ saved: true, board: normalized.board });
+    return lgrReply({ saved: true, revision: normalized.board.sync.revision, board: normalized.board });
   }
   if (action === 'team-link') {
     const teamId = typeof payload.teamId === 'string' ? payload.teamId.trim() : '';
