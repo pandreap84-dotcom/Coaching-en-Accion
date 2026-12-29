@@ -68,12 +68,13 @@ const toolTitle = tool => ({
 }[tool] || tool);
 
 export async function setupCoachTeams(root, { notify } = {}) {
-  const state = { teams: [], unlinked: [], editingId: '' };
+  const state = { teams: [], unlinked: [], archives: [], editingId: '' };
 
   async function reload(activeTab = 'equipos-lista') {
     const data = await teamsReq('/api/coach-teams');
     state.teams = data.teams || [];
     state.unlinked = data.unlinked || [];
+    state.archives = data.archives || [];
     render(activeTab);
   }
 
@@ -95,10 +96,13 @@ export async function setupCoachTeams(root, { notify } = {}) {
     const wheelAvg = wheelFactors.length && wheelFactors.every(f => typeof f.score === 'number')
       ? logrosFormatScore(wheelFactors.reduce((acc, f) => acc + f.score, 0) / wheelFactors.length)
       : '';
+    const archiveDocs = Array.isArray(baseline.archive?.documents) ? baseline.archive.documents : [];
+    const archiveBaseUrl = baseline.archive?.url || '/coach?herramienta=discamus-recuperacion';
 
     return '<details class="team-result"' + (state.editingId === team.id || state.teams.length === 1 ? ' open' : '') + '>' +
       '<summary><strong>' + esc(team.name) + '</strong>' + (team.organization ? ' · ' + esc(team.organization) : '') +
-      ' — ' + (team.members?.length || 0) + ' integrantes · ' + linked.length + ' sesiones conectadas</summary>' +
+      ' — ' + (team.members?.length || 0) + ' integrantes · ' + linked.length + ' sesiones conectadas' +
+      (archiveDocs.length ? ' · ' + archiveDocs.length + ' doc. recuperados' : '') + '</summary>' +
       '<div class="team-round">' +
       (team.leaderName ? '<p class="small"><strong>Líder de equipo:</strong> ' + esc(team.leaderName) + '</p>' : '') +
       (team.notes ? '<p class="small muted">' + esc(team.notes) + '</p>' : '') +
@@ -118,7 +122,16 @@ export async function setupCoachTeams(root, { notify } = {}) {
           (baseline.retos?.focus ? '<p class="small" style="margin:.25rem 0 0"><strong>Retos:</strong> ' + esc(baseline.retos.focus) + (baseline.retos.smartGoal ? ' · ' + esc(baseline.retos.smartGoal) : '') + '</p>' : '') +
           (baseline.reinvencion?.bridgeToLogros ? '<p class="small muted" style="margin:.25rem 0 0"><strong>Puente de Reinvención:</strong> ' + esc(baseline.reinvencion.bridgeToLogros) + '</p>' : '') +
           '</div>' : '') +
-      '<p class="small muted"><strong>Sesiones conectadas:</strong> Rueda (' + ruedaCount + ') · Retos (' + retosCount + ') · Reinvención (' + reinvCount + ') · ADN (' + adnCount + ') · Diagnóstico (' + diagCount + ') · Logros (' + logrosCount + ')</p>' +
+      (archiveDocs.length
+        ? '<div style="background:#f2f7f5;border:1px solid #cfe0d9;border-radius:12px;padding:.75rem .95rem;margin-bottom:.85rem">' +
+          '<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.5rem">' +
+          '<strong>Sesiones recuperadas integradas (' + archiveDocs.length + ' documentos privados)</strong>' +
+          '<a class="small" href="' + esc(archiveBaseUrl) + '">Abrir archivo completo →</a></div>' +
+          '<ul class="session-list" style="margin-top:.45rem">' +
+          archiveDocs.map(doc => '<li><a href="' + esc(archiveBaseUrl + '&documento=' + encodeURIComponent(doc.docKey || doc.id)) + '"><strong>' +
+            esc(doc.title) + '</strong>' + (doc.fidelity ? '<span>' + esc(doc.fidelity) + '</span>' : '') + '</a></li>').join('') +
+          '</ul></div>' : '') +
+      '<p class="small muted"><strong>Sesiones activas en plataforma:</strong> Rueda (' + ruedaCount + ') · Retos (' + retosCount + ') · Reinvención (' + reinvCount + ') · ADN (' + adnCount + ') · Diagnóstico (' + diagCount + ') · Logros (' + logrosCount + ')</p>' +
       (linked.length ? '<ul class="session-list">' + linked.map(s => '<li><a href="' + esc(s.coachUrl) + '"><strong>' + esc(toolTitle(s.tool)) + '</strong><span>' +
         esc(s.name) + ' · ' + s.responses + (s.responses === 1 ? ' respuesta' : ' respuestas') + '</span></a>' +
         (s.retosUrl ? '<a href="' + esc(s.retosUrl) + '">Retos</a>' : '') +
@@ -145,12 +158,29 @@ export async function setupCoachTeams(root, { notify } = {}) {
       '</div></details>';
   }
 
+  function renderPendingArchives() {
+    const pending = (state.archives || []).filter(arc => !arc.linkedTeamId);
+    if (!pending.length) return '';
+    return pending.map(arc =>
+      '<div style="background:#f2f7f5;border:1px solid #b8d4c9;border-radius:14px;padding:1rem 1.15rem;margin-bottom:1rem">' +
+      '<h3 style="margin:0 0 .35rem">Integrar equipo desde tu archivo privado: ' + esc(arc.label) + '</h3>' +
+      '<p class="small muted" style="margin:0 0 .65rem">Encontramos <strong>' + arc.documentCount +
+      ' documentos recuperados</strong> en tu base privada D1. Puedes crear la ficha unificada del equipo (con su Rueda base, integrantes, Retos, Reinvención y sesiones recuperadas) en un clic para pasar a la Sesión de logros.</p>' +
+      '<div class="actions">' +
+      '<button class="button primary" type="button" data-import-archive="' + esc(arc.collection) + '" data-import-open-logros="1">Integrar ' + esc(arc.label) + ' y crear Sesión de logros</button>' +
+      '<button class="button" type="button" data-import-archive="' + esc(arc.collection) + '">Solo integrar ficha de ' + esc(arc.label) + '</button>' +
+      '</div></div>'
+    ).join('');
+  }
+
   function render(initialTab = 'equipos-lista') {
+    const pendingArchives = renderPendingArchives();
     root.innerHTML = '<h2>Equipos de trabajo</h2>' +
       '<p class="muted">Organiza y conecta por equipo todas las sesiones de Rueda de Equipos, Retos, Reinvención, ADN, Diagnóstico individual y Sesión de logros. Los datos que registres aquí se guardan únicamente en tu base privada.</p>' +
       coachTabs('Opciones de Equipos de trabajo', [['equipos-lista', 'Equipos (' + state.teams.length + ')'], ['equipos-crear', 'Agregar equipo']]) +
       '<section class="panel stacked" id="equipos-lista">' +
-      (state.teams.length ? state.teams.map(renderTeam).join('') : '<p class="muted">Todavía no has registrado equipos. Usa la pestaña «Agregar equipo» para crear el primero.</p>') +
+      pendingArchives +
+      (state.teams.length ? state.teams.map(renderTeam).join('') : (!pendingArchives ? '<p class="muted">Todavía no has registrado equipos. Usa la pestaña «Agregar equipo» para crear el primero.</p>' : '')) +
       '</section>' +
       '<section class="panel stacked" id="equipos-crear" hidden><h3>Agregar nuevo equipo de trabajo</h3>' +
       '<form id="create-team-form">' +
@@ -263,6 +293,27 @@ export async function setupCoachTeams(root, { notify } = {}) {
           notify?.('Sesión desvinculada.');
           await reload('equipos-lista');
         } catch (error) { notify?.(error.message, true); }
+      });
+    });
+
+    root.querySelectorAll('[data-import-archive]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        btn.disabled = true;
+        try {
+          const imported = await teamsReq('/api/coach-teams/import-archive', 'POST', {
+            collection: btn.dataset.importArchive || '',
+          });
+          if (btn.dataset.importOpenLogros === '1') {
+            const created = await teamsReq('/api/coach-logros', 'POST', { teamId: imported.id });
+            location.assign('/coach?herramienta=logros&id=' + encodeURIComponent(created.id));
+            return;
+          }
+          notify?.('Equipo ' + imported.name + ' integrado desde tu archivo privado.');
+          await reload('equipos-lista');
+        } catch (error) {
+          btn.disabled = false;
+          notify?.(error.message, true);
+        }
       });
     });
 

@@ -300,6 +300,9 @@ export async function setupCoachArchive(target) {
   const heroMeta = node('div', 'archive-hero-meta');
   heroMeta.append(node('span', 'archive-badge archive-badge-private', 'Privado · solo coach'));
   heroMeta.append(node('span', 'archive-badge', documents.length + (documents.length === 1 ? ' documento' : ' documentos')));
+  const teamsLink = node('a', 'button primary', 'Integrar en Equipos de trabajo →');
+  teamsLink.href = '/coach?herramienta=equipos';
+  heroMeta.append(teamsLink);
   hero.append(heroKicker, heroTitle, heroText, heroMeta);
   shell.append(hero);
 
