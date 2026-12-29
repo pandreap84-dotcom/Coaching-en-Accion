@@ -1,3 +1,5 @@
+import { coachingShowConfirmToast, coachingShowDeleteModal, coachingPdfLibrary, coachingCreatePdfWriter } from './coaching-ui.js';
+
 // Módulo reconstruido de la Matriz de metas personales (vida-metas.js).
 // No se recuperó el original; el contrato CRUD se documenta en el informe de recuperación.
 const lgStatuses = ['No iniciada', 'En curso', 'Lograda', 'Pausada'];
@@ -83,8 +85,8 @@ function lgProcessView(process, { editing = null, sample = false } = {}) {
   const counts = Object.fromEntries(lgStatuses.map(status => [status, process.goals.filter(goal => goal.status === status).length]));
   const disabled = sample ? ' disabled' : '';
   const actions = sample ?
-    '<span class="button" aria-disabled="true">Volver a las matrices</span>' :
-    '<button type="button" class="button" data-lg-back>Volver a las matrices</button>';
+    '<span class="button" aria-disabled="true">Volver a las matrices</span><button type="button" class="button primary" data-lg-pdf>Descargar Matriz en PDF</button>' :
+    '<button type="button" class="button" data-lg-back>Volver a las matrices</button><button type="button" class="button primary" data-lg-pdf>Descargar Matriz en PDF</button>';
   const summary = process.goals.length ?
     '<div class="lg-summary">' +
       '<span><strong>' + process.goals.length + '</strong> ' + (process.goals.length === 1 ? 'meta' : 'metas') + '</span>' +
@@ -121,7 +123,8 @@ function lgListCard(process) {
     '<p class="small muted">' + process.goals.length + (process.goals.length === 1 ? ' meta' : ' metas') +
     ' · ' + progress + ' en curso · ' + done + (done === 1 ? ' lograda' : ' logradas') +
     ' · Actualizada ' + lgHtml(lgFormatDate(process.updatedAt)) + '</p></div>' +
-    '<div class="actions"><button type="button" class="button primary" data-lg-open="' + lgHtml(process.id) + '">Abrir matriz</button></div>' +
+    '<div class="actions"><button type="button" class="button primary" data-lg-open="' + lgHtml(process.id) + '">Abrir matriz</button>' +
+    '<button type="button" class="button danger" data-lg-delete-process="' + lgHtml(process.id) + '" data-lg-delete-name="' + lgHtml(process.name) + '">Eliminar</button></div>' +
     '<details class="lg-rename"><summary>Renombrar matriz</summary>' +
     '<form class="lg-rename-form" data-lg-rename="' + lgHtml(process.id) + '">' +
     '<label class="field">Nombre de la matriz<input name="name" required maxlength="100" value="' + lgHtml(process.name) + '"></label>' +
@@ -160,6 +163,55 @@ function lgSampleProcess() {
         indicator: 'Cuatro llamadas al mes', deadline: '', actions: '', status: 'Lograda' },
     ],
   };
+}
+
+async function lgDownloadPdf(process) {
+  const Pdf = await coachingPdfLibrary();
+  const w = coachingCreatePdfWriter(Pdf, 'Coaching · Matriz de Metas Personales');
+  const goals = Array.isArray(process.goals) ? process.goals : [];
+  const done = goals.filter(g => g.status === 'Lograda').length;
+  const inProg = goals.filter(g => g.status === 'En curso').length;
+  w.coverHeader({
+    title: 'Matriz de Metas Personales',
+    subtitle: 'Plan de acción estructurado por áreas de vida, indicadores, plazos y seguimiento.',
+    metaPairs: [
+      ['Matriz / Proceso', process.name || '—'],
+      ['Última actualización', lgFormatDate(process.updatedAt)],
+      ['Total de metas', String(goals.length)],
+      ['Fecha de descarga', new Intl.DateTimeFormat('es-CO', { dateStyle: 'medium' }).format(new Date())],
+    ],
+    kpis: [
+      { label: 'Total metas', value: String(goals.length), note: 'Registradas', accent: w.colors.green },
+      { label: 'En curso', value: String(inProg), note: 'Activas', accent: w.colors.goldDark },
+      { label: 'Logradas', value: String(done), note: 'Completadas', accent: w.colors.greenMid },
+    ],
+  });
+  w.sectionHeader('1', 'Tabla Ejecutiva de Metas', 'Resumen consolidado de objetivos, indicadores y fechas límite.');
+  if (goals.length) {
+    w.drawTable(
+      ['Área', 'Meta observable', 'Indicador', 'Plazo', 'Estado'],
+      goals.map(g => [g.area || '—', g.goal || '—', g.indicator || '—', g.deadline || '—', g.status || '—']),
+      [28, 62, 42, 24, w.contentWidth - 156],
+      ['left', 'left', 'left', 'center', 'center']
+    );
+    const withActions = goals.filter(g => (g.actions || '').trim());
+    if (withActions.length) {
+      w.sectionHeader('2', 'Acciones Previstas por Meta', 'Hábitos y pasos concretos definidos para cada objetivo.');
+      for (const g of withActions) {
+        w.drawCard({
+          title: (g.area || 'Meta') + ' · ' + (g.goal || '').slice(0, 72),
+          badge: g.status || 'En curso',
+          accent: g.status === 'Lograda' ? w.colors.green : w.colors.gold,
+          fill: w.colors.paper,
+          body: g.actions,
+        });
+      }
+    }
+  } else {
+    w.paragraph('Esta matriz aún no tiene metas registradas.', { muted: true });
+  }
+  const slug = (process.name || 'matriz-metas').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  w.finish('Paola Andrea Peña · Matriz de Metas').save((slug || 'matriz-metas') + '-matriz-metas.pdf');
 }
 
 export async function gestionarMetas(container) {
@@ -212,6 +264,7 @@ export async function gestionarMetas(container) {
         editingGoalId = null;
         syncUrl();
         await refresh('Matriz creada. Agrega sus metas.');
+        coachingShowConfirmToast({ title: 'Guardado con éxito', message: 'Matriz de metas creada correctamente.' });
       } catch (error) {
         button.disabled = false;
         lgSetStatus(container, error.message, true);
@@ -231,6 +284,7 @@ export async function gestionarMetas(container) {
         else await lgRequest('/api/life-goals', 'POST', { kind: 'goal', processId, ...values });
         editingGoalId = null;
         await refresh(goalId ? 'Meta actualizada.' : 'Meta guardada.');
+        coachingShowConfirmToast({ title: 'Guardado con éxito', message: goalId ? 'Meta actualizada correctamente.' : 'Nueva meta agregada a la matriz.' });
       } catch (error) {
         button.disabled = false;
         lgSetStatus(container, error.message, true);
@@ -246,6 +300,7 @@ export async function gestionarMetas(container) {
       try {
         await lgRequest('/api/life-goals', 'PUT', { kind: 'process', id, name });
         await refresh('Nombre de la matriz actualizado.');
+        coachingShowConfirmToast({ title: 'Guardado con éxito', message: 'Nombre de la matriz actualizado.' });
       } catch (error) {
         button.disabled = false;
         lgSetStatus(container, error.message, true);
@@ -298,21 +353,32 @@ export async function gestionarMetas(container) {
       }
       return;
     }
+    if (target.hasAttribute('data-lg-pdf')) {
+      const current = processes.find(item => item.id === processId);
+      if (!current) return;
+      target.disabled = true;
+      try { await lgDownloadPdf(current); }
+      finally { target.disabled = false; }
+      return;
+    }
     const removeProcess = target.dataset.lgDeleteProcess;
     if (removeProcess) {
-      if (!window.confirm('¿Eliminar la matriz y todas sus metas? Esta acción no se puede deshacer.')) return;
-      target.disabled = true;
-      lgSetStatus(container, 'Eliminando matriz…');
-      try {
-        await lgRequest('/api/life-goals?proceso=' + encodeURIComponent(removeProcess), 'DELETE');
-        processId = null;
-        editingGoalId = null;
-        syncUrl();
-        await refresh('Matriz eliminada.');
-      } catch (error) {
-        target.disabled = false;
-        lgSetStatus(container, error.message, true);
-      }
+      const name = target.dataset.lgDeleteName || processes.find(p => p.id === removeProcess)?.name || 'Matriz de metas';
+      await coachingShowDeleteModal({
+        title: 'Eliminar matriz de metas',
+        entityLabel: name,
+        warning: 'Se eliminarán la matriz y todas sus metas de forma definitiva.',
+        expectedText: 'ELIMINAR',
+        confirmLabel: 'Eliminar matriz',
+        onConfirm: async () => {
+          await lgRequest('/api/life-goals?proceso=' + encodeURIComponent(removeProcess), 'DELETE');
+          if (processId === removeProcess) processId = null;
+          editingGoalId = null;
+          syncUrl();
+          await refresh('Matriz eliminada.');
+          coachingShowConfirmToast({ title: 'Sesión eliminada con éxito', message: 'Se eliminó la matriz «' + name + '».' });
+        },
+      });
     }
   };
 
@@ -327,5 +393,13 @@ export async function gestionarMetas(container) {
 }
 
 export function explorarMetas(target) {
-  target.innerHTML = lgProcessView(lgSampleProcess(), { sample: true });
+  const sample = lgSampleProcess();
+  target.innerHTML = lgProcessView(sample, { sample: true });
+  target.onclick = async event => {
+    const btn = event.target.closest('[data-lg-pdf]');
+    if (!btn) return;
+    btn.disabled = true;
+    try { await lgDownloadPdf(sample); }
+    finally { btn.disabled = false; }
+  };
 }

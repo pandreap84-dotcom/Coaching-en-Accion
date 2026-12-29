@@ -150,6 +150,9 @@ export async function lifeGoalsApi(request, db, { coach = false } = {}) {
         ['DELETE FROM life_goals WHERE process_id = ?', processId],
         ['DELETE FROM life_goal_processes WHERE id = ?', processId],
       ]);
+      await Promise.resolve()
+        .then(() => db.run('DELETE FROM process_session_links WHERE tool_key = ? AND session_id = ?', 'metas-vida', processId))
+        .catch(err => (/no such table/i.test(String(err?.message || err || '')) ? null : Promise.reject(err)));
       return lifeGoalJson({ deleted: true });
     }
     return lifeGoalFailure('Indica la matriz o la meta que quieres eliminar.');

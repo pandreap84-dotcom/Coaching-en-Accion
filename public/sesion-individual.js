@@ -1,4 +1,5 @@
 import { codePattern, normalizeCode, lifeToolRequest, setupCoachLifePanel } from './vida-panel.js';
+import { coachingShowConfirmToast } from './coaching-ui.js';
 
 export const executiveSessions = {
   'comunicacion-ejecutiva': {
@@ -114,6 +115,7 @@ export async function openIndividualSession(id, { access, activity, sync, finalB
       finalSnapshot = null;
       holdActivity(false);
       open(completed, 'session');
+      coachingShowConfirmToast({ title: 'Se envió con éxito', message: 'Tu resultado de «' + tool.title + '» fue enviado al coach.', variant: 'sent' });
     } catch (error) {
       if (error.status && error.status < 500) finalSnapshot = null;
       if (!finalSnapshot) holdActivity(false);

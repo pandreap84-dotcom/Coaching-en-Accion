@@ -1,4 +1,5 @@
 import { codePattern, normalizeCode, formatCode, lifeToolRequest, setupCoachLifePanel } from './vida-panel.js';
+import { coachingShowConfirmToast, coachingPdfLibrary, coachingCreatePdfWriter } from './coaching-ui.js';
 
 const title = 'DAFO de vida';
 const endpoint = '/api/life-dafo';
@@ -40,6 +41,58 @@ const displayDate = value => {
   return Number.isFinite(parsed.getTime()) ? dateFormat.format(parsed) : '';
 };
 const errorBox = '<p class="inline-error" role="alert" hidden></p>';
+
+async function downloadLifeDafoPdf({ name = '', label = 'DAFO de vida', payload }) {
+  const Pdf = await coachingPdfLibrary();
+  const w = coachingCreatePdfWriter(Pdf, 'Coaching de Vida · DAFO Personal');
+  const cards = Array.isArray(payload?.cards) ? payload.cards : [];
+  const picked = selection(payload || empty()).filter(Boolean);
+  w.coverHeader({
+    title: 'Informe de DAFO Personal',
+    subtitle: 'Síntesis de los cuatro cuadrantes, cruce estratégico y acuerdo de sesión.',
+    metaPairs: [
+      ['Participante', name || '—'],
+      ['Sesión', label || 'DAFO de vida'],
+      ['Tema trabajado', payload?.topic || '—'],
+      ['Fecha de descarga', new Intl.DateTimeFormat('es-CO', { dateStyle: 'medium' }).format(new Date())],
+    ],
+    kpis: [
+      { label: 'Total tarjetas', value: String(cards.length), note: '4 cuadrantes DAFO', accent: w.colors.green },
+      { label: 'Cruce elegido', value: picked.map(c => c.kind).join(' + ') || '—', note: 'Interno + Externo', accent: w.colors.goldDark },
+    ],
+  });
+  w.sectionHeader('1', 'Matriz DAFO (4 Cuadrantes)', 'Factores internos y externos identificados en la sesión.');
+  const tones = { F: w.colors.green, O: w.colors.greenMid, D: w.colors.goldDark, A: [143, 29, 29] };
+  for (const [kind, [qLabel]] of Object.entries(quadrants)) {
+    const items = cards.filter(c => c.kind === kind).map(c => ({ value: '- ' + c.text }));
+    w.drawCard({
+      title: qLabel,
+      badge: kind,
+      accent: tones[kind] || w.colors.green,
+      fill: w.colors.paper,
+      lines: items.length ? items : [{ value: 'Sin tarjetas registradas en este cuadrante.' }],
+    });
+  }
+  w.sectionHeader('2', 'Cruce Estratégico y Acuerdo', 'Combinación seleccionada y compromiso concreto.');
+  w.drawCard({
+    title: 'Cruce elegido',
+    badge: picked.map(c => c.kind).join('+') || 'Cruce',
+    accent: w.colors.gold,
+    fill: w.colors.sand,
+    lines: [
+      ...picked.map(c => ({ label: quadrants[c.kind][0], value: c.text })),
+      { label: 'Pregunta de reflexión', value: crossQuestion(payload || empty()) || '—' },
+    ],
+  });
+  w.drawTable(
+    ['Elemento del acuerdo', 'Compromiso'],
+    Object.entries(planLabels).map(([k, lbl]) => [lbl, (k === 'date' ? displayDate(payload?.plan?.[k]) : payload?.plan?.[k]) || '—']),
+    [52, w.contentWidth - 52],
+    ['left', 'left']
+  );
+  const slug = (name || label || 'dafo-vida').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  w.finish('Paola Andrea Peña · DAFO de Vida').save((slug || 'dafo-vida') + '-dafo-vida.pdf');
+}
 
 function planRows(payload, html) {
   return Object.entries(planLabels).map(([key, label]) => {
@@ -187,7 +240,9 @@ export function setupLifeDafo(root, { html, practice = false }) {
   function closing() {
     return '<section class="dafo-result"><h2 tabindex="-1">Resultado del DAFO</h2>' +
       (completed ? '<p class="muted">Tu resultado está disponible para el coach.</p>' : '') +
-      resultMarkup(payload, html) + '<div class="actions"><button type="button" class="button" data-dafo-print>Imprimir resumen</button></div></section>';
+      resultMarkup(payload, html) + '<div class="actions">' +
+      '<button type="button" class="button primary" data-dafo-pdf>Descargar PDF</button>' +
+      '<button type="button" class="button" data-dafo-print>Imprimir resumen</button></div></section>';
   }
 
   function render(focus = true) {
@@ -306,8 +361,10 @@ export function setupLifeDafo(root, { html, practice = false }) {
         active = 'closing';
         render(false);
         feedback('Resultado enviado al coach.');
+        coachingShowConfirmToast({ title: 'Se envió con éxito', message: 'Tu DAFO personal ya está disponible para tu coach.', variant: 'sent' });
       } else {
         feedback('Borrador guardado. Puedes retomarlo desde tu enlace en este navegador.');
+        coachingShowConfirmToast({ title: 'Guardado con éxito', message: 'Borrador del DAFO guardado correctamente.' });
       }
     });
   }
@@ -348,6 +405,10 @@ export function setupLifeDafo(root, { html, practice = false }) {
     }
     if (button.hasAttribute('data-dafo-draft')) save(false, button);
     if (button.hasAttribute('data-dafo-send')) save(true, button);
+    if (button.hasAttribute('data-dafo-pdf')) {
+      button.disabled = true;
+      downloadLifeDafoPdf({ name, payload }).finally(() => { button.disabled = false; });
+    }
     if (button.hasAttribute('data-dafo-print')) window.print();
   });
 
@@ -442,17 +503,25 @@ export function setupLifeDafo(root, { html, practice = false }) {
 }
 
 export function setupCoachLifeDafo(root, { html }) {
+  let latestResult = null;
   root.classList.add('life-dafo');
-  root.addEventListener('click', event => {
+  root.addEventListener('click', async event => {
     if (event.target.closest('[data-dafo-print]')) window.print();
+    const pdfBtn = event.target.closest('[data-dafo-coach-pdf]');
+    if (pdfBtn && latestResult) {
+      pdfBtn.disabled = true;
+      try { await downloadLifeDafoPdf({ name: latestResult.name, label: latestResult.label, payload: latestResult.payload }); }
+      finally { pdfBtn.disabled = false; }
+    }
   });
   return setupCoachLifePanel(root, {
     html, call, title, participantPath, coachPath,
     resultView(result, back) {
+      latestResult = result;
       return '<div class="panel dafo-result"><h2>' + html(result.label) + '</h2>' +
         (result.submittedAt && result.payload ? '<p class="muted">Resultado de ' + html(result.name) + '</p>' +
           resultMarkup(result.payload, html) +
-          '<div class="actions"><button type="button" class="button" data-dafo-print>Imprimir resumen</button></div>' :
+          '<div class="actions"><button type="button" class="button primary" data-dafo-coach-pdf>Descargar PDF</button><button type="button" class="button" data-dafo-print>Imprimir resumen</button></div>' :
           '<p>El resultado estará disponible cuando el participante lo envíe.</p>') + back + '</div>';
     },
   });

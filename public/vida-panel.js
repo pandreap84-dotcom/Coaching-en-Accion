@@ -1,3 +1,5 @@
+import { coachingShowConfirmToast, coachingShowDeleteModal } from './coaching-ui.js';
+
 export const codePattern = /^[a-f0-9]{24}$/;
 export const normalizeCode = code => code.replace(/[-\s]/g, '').toLowerCase();
 export const formatCode = code => code.match(/.{1,4}/g).join('-').toUpperCase();
@@ -46,7 +48,7 @@ export async function setupCoachLifePanel(root, { html, call, title, participant
       '<ul class="session-list">' + sessions.map(session => {
         const link = participantPath + '?codigo=' + encodeURIComponent(session.code);
         const url = new URL(link, location.origin);
-        return '<li><div><strong>' + html(session.label) + '</strong><p class="muted">' +
+        return '<li style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:.75rem;"><div style="flex:1 1 240px;"><strong>' + html(session.label) + '</strong><p class="muted">' +
           (session.submittedAt ? 'Resultado recibido' : session.updatedAt ? 'En curso' : 'Pendiente') + '</p>' +
           (session.submittedAt || (showProgress && session.updatedAt) ?
             '<p><a href="' + html(resultHref ? resultHref(session.id) :
@@ -56,7 +58,8 @@ export async function setupCoachLifePanel(root, { html, call, title, participant
             '<details' + (session.id === new URLSearchParams(location.search).get('creada') ? ' open' : '') + '><summary>Compartir invitación</summary>' +
             field('Código', '<input readonly value="' + html(formatCode(session.code)) + '">') +
             field('Enlace', '<input readonly data-life-invite value="' + html(url.href) + '">') +
-            '<button type="button" class="button" data-life-copy>Copiar enlace</button><span role="status"></span></details>') + '</div></li>';
+            '<button type="button" class="button" data-life-copy>Copiar enlace</button><span role="status"></span></details>') + '</div>' +
+          '<button type="button" class="button danger" data-life-delete="' + html(session.id) + '" data-life-delete-label="' + html(session.label) + '">Eliminar</button></li>';
       }).join('') + '</ul>' : '<p>Aún no hay sesiones.</p>') + '</section>';
 
   const form = root.querySelector('[data-life-create]');
@@ -76,7 +79,25 @@ export async function setupCoachLifePanel(root, { html, call, title, participant
     }
     finally { control.disabled = false; }
   });
-  root.addEventListener('click', async event => {
+  root.onclick = async event => {
+    const delBtn = event.target.closest('[data-life-delete]');
+    if (delBtn) {
+      const id = delBtn.dataset.lifeDelete;
+      const label = delBtn.dataset.lifeDeleteLabel || 'Sesión';
+      await coachingShowDeleteModal({
+        title: 'Eliminar sesión definitivamente',
+        entityLabel: label,
+        warning: 'Esta acción elimina la sesión y todas sus respuestas de forma permanente.',
+        expectedText: 'ELIMINAR',
+        confirmLabel: 'Eliminar sesión',
+        onConfirm: async () => {
+          await call('?sesion=' + encodeURIComponent(id), 'DELETE', { id, confirm: 'ELIMINAR' });
+          coachingShowConfirmToast({ title: 'Sesión eliminada con éxito', message: 'Se eliminó «' + label + '».' });
+          await setupCoachLifePanel(root, { html, call, title, participantPath, coachPath, resultView, afterResult, resultHref, showProgress });
+        },
+      });
+      return;
+    }
     const control = event.target.closest('[data-life-copy]');
     if (!control) return;
     const details = control.closest('details');
@@ -89,5 +110,5 @@ export async function setupCoachLifePanel(root, { html, call, title, participant
       invite.select();
       details.querySelector('[role="status"]').textContent = ' Enlace seleccionado. Cópialo con tu teclado.';
     }
-  });
+  };
 }

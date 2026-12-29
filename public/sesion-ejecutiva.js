@@ -1,4 +1,5 @@
 import { openIndividualSession } from './sesion-individual.js';
+import { coachingPdfLibrary, coachingCreatePdfWriter } from './coaching-ui.js';
 
 const get = id => document.getElementById(id);
 const form = get('session-form');
@@ -70,8 +71,65 @@ function renderSummary() {
   const empty = !items.length;
   get('empty-summary').hidden = !empty;
   get('print-report').hidden = empty;
+  get('pdf-button').hidden = empty;
   get('print-button').hidden = empty;
   get('print-help').hidden = empty;
+}
+
+async function downloadExecutivePdf() {
+  const items = readFields();
+  if (!items.length) return;
+  const Pdf = await coachingPdfLibrary();
+  const w = coachingCreatePdfWriter(Pdf, 'Coaching Ejecutivo · Conversaciones de Liderazgo');
+  const map = Object.fromEntries(items.map(i => [i.name, i.type === 'date' ? dateFormatter.format(new Date(i.value + 'T00:00:00Z')) : i.value]));
+  w.coverHeader({
+    title: 'Conversaciones de Liderazgo',
+    subtitle: 'Síntesis de conversación real, ensayo de respuesta y plan de práctica a 45 días.',
+    metaPairs: [
+      ['Participante', map.person || '—'],
+      ['Fecha de la sesión', map.sessionDate || '—'],
+      ['Revisión intermedia', map.checkIn || '—'],
+      ['Revisión final', map.reviewDate || '—'],
+    ],
+  });
+  w.sectionHeader('1', 'Conversación y Ensayo', 'Análisis de la situación real y nueva respuesta ensayada.');
+  w.drawCard({
+    title: 'Conversación trabajada',
+    badge: 'Paso 1',
+    accent: w.colors.green,
+    fill: w.colors.paper,
+    lines: [
+      { label: 'Situación elegida', value: map.situation || '—' },
+      { label: 'Qué dije o hice', value: map.behavior || '—' },
+      { label: 'Respuesta observada', value: map.response || '—' },
+    ],
+  });
+  w.drawCard({
+    title: 'Ensayo de nueva respuesta',
+    badge: 'Paso 2',
+    accent: w.colors.gold,
+    fill: w.colors.sand,
+    lines: [
+      { label: 'Resultado deseado', value: map.goal || '—' },
+      { label: 'Frase o acción ensayada', value: map.rehearsal || '—' },
+      { label: 'Ajuste posterior', value: map.adjustment || '—' },
+    ],
+  });
+  w.sectionHeader('2', 'Plan de Práctica a 45 Días', 'Conducta observable, metas y evidencia de seguimiento.');
+  w.drawTable(
+    ['Elemento del plan', 'Acuerdo'],
+    [
+      ['Conducta a practicar', map.practice || '—'],
+      ['Punto de partida', map.baseline || '—'],
+      ['Meta a 45 días', map.target || '—'],
+      ['Evidencia de seguimiento', map.evidence || '—'],
+      ['Resultado y próximo ajuste', map.outcome || '—'],
+    ],
+    [54, w.contentWidth - 54],
+    ['left', 'left']
+  );
+  const slug = (map.person || 'sesion-ejecutiva').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  w.finish('Paola Andrea Peña · Conversaciones de Liderazgo').save((slug || 'sesion-ejecutiva') + '-conversaciones-liderazgo.pdf');
 }
 
 function showStage(index, moveFocus = true) {
@@ -131,6 +189,12 @@ get('previous-step').addEventListener('click', () => showStage(current - 1));
 get('next-step').addEventListener('click', () => showStage(current + 1));
 form.addEventListener('submit', event => event.preventDefault());
 get('print-button').addEventListener('click', () => window.print());
+get('pdf-button').addEventListener('click', async event => {
+  const btn = event.currentTarget;
+  btn.disabled = true;
+  try { await downloadExecutivePdf(); }
+  finally { btn.disabled = false; }
+});
 
 saveDraft = await openIndividualSession('sesion-ejecutiva', {
   access: get('session-access'), activity: get('session-activity'), sync: get('session-sync'),

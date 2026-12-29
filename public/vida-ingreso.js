@@ -5,6 +5,7 @@ import {
 } from './vida-ingreso-model.js';
 import { construirPdfIngreso } from './vida-ingreso-pdf.js';
 import { lifeToolRequest } from './vida-panel.js';
+import { coachingShowConfirmToast, coachingShowDeleteModal } from './coaching-ui.js';
 
 const endpoint = '/api/life-intake';
 const participantPath = '/ingreso-coaching-vida';
@@ -286,6 +287,7 @@ export function abrirFormularioIngreso(root, kind, options = {}) {
         if (practice) await samplePdf();
         else saveFile(downloadPath(record.id, kind, coach));
         notice('Documento finalizado. La descarga está disponible.');
+        coachingShowConfirmToast({ title: 'Se envió con éxito', message: 'Tu documento fue finalizado y ya está disponible.', variant: 'sent' });
         return;
       }
       if (key === 'regresar' && complete) { onBack(record); return; }
@@ -294,7 +296,10 @@ export function abrirFormularioIngreso(root, kind, options = {}) {
       if (next !== step) accepted = false;
       step = next;
       render(key !== 'guardar');
-      if (key === 'guardar') notice('Avance guardado.');
+      if (key === 'guardar') {
+        notice('Avance guardado.');
+        coachingShowConfirmToast({ title: 'Guardado con éxito', message: 'Tu avance quedó guardado correctamente.' });
+      }
     } catch (error) { notice(error.message || 'No pudimos guardar los cambios.', true); }
     finally { working = false; control.disabled = false; }
   };
@@ -395,9 +400,28 @@ export async function abrirCoachIngreso(root, kind, processId) {
       (kind === 'acuerdo' ? formularioCoach() :
         box('<p>El prediagnóstico se vincula al expediente que creaste en Inscripción y acuerdo.</p>' + link(coachPath + kinds.acuerdo, 'Ir a Inscripción y acuerdo'))) +
       box('<h2 class="ingreso-subtitle">Expedientes</h2>' + (procesos.length ? '<ul class="session-list">' + procesos.map(item =>
-        '<li><div><a href="' + currentPath + '&proceso=' + item.id + '"><strong>' + html(item.nombre) + '</strong></a><p class="muted">' +
+        '<li style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.75rem;"><div><a href="' + currentPath + '&proceso=' + item.id + '"><strong>' + html(item.nombre) + '</strong></a><p class="muted">' +
         html(formatCode(item.codigo)) + ' · ' + date(item.creado) + ' · ' + (item.archivado ? 'Archivado' : state(item, kind)) +
-        '</p></div></li>').join('') + '</ul>' : '<p>Todavía no hay expedientes.</p>'));
+        '</p></div><button type="button" class="button danger" data-ingreso-delete="' + html(item.id) + '" data-ingreso-delete-name="' + html(item.nombre) + '">Eliminar</button></li>').join('') + '</ul>' : '<p>Todavía no hay expedientes.</p>'));
+    root.onclick = async event => {
+      const del = event.target.closest('[data-ingreso-delete]');
+      if (!del) return;
+      const id = del.dataset.ingresoDelete;
+      const name = del.dataset.ingresoDeleteName || 'Expediente';
+      await coachingShowDeleteModal({
+        title: 'Eliminar expediente definitivamente',
+        entityLabel: name,
+        warning: 'Se eliminarán el expediente, el prediagnóstico, el historial de agenda y sus documentos PDF de forma permanente.',
+        hint: 'Si prefieres conservar el historial sin borrarlo, abre el expediente y usa «Archivar expediente».',
+        expectedText: 'ELIMINAR',
+        confirmLabel: 'Eliminar expediente',
+        onConfirm: async confirm => {
+          await call('/coach', { vista: 'coach', id }, 'POST', { id, accion: 'eliminar', confirm });
+          coachingShowConfirmToast({ title: 'Sesión eliminada con éxito', message: 'Se eliminó el expediente de «' + name + '».' });
+          await abrirCoachIngreso(root, kind, null);
+        },
+      });
+    };
     root.onsubmit = async event => {
       event.preventDefault();
       const button = event.submitter;
@@ -445,8 +469,9 @@ export async function abrirCoachIngreso(root, kind, processId) {
         (record[kind + 'Fecha'] ? link(downloadPath(record.id, kind, true), 'Descargar PDF', true) : '') + '</div>' +
         approval + history + '<details><summary>Consultar ' + (record[kind + 'Fecha'] ? 'documento' : 'respuestas en curso') +
         '</summary>' + review(kind, record.acuerdo, record.pre) + '</details>') +
-      (!record.archivado ? '<div class="ingreso-actions">' + action('actualizar', 'Actualizar el avance') +
-        action('archivar', 'Archivar expediente') + '</div>' : '') + '<p class="ingreso-status" role="status"></p>';
+      '<div class="ingreso-actions">' + (!record.archivado ? action('actualizar', 'Actualizar el avance') +
+        action('archivar', 'Archivar expediente') : '') +
+        '<button type="button" class="button danger" data-ingreso="eliminar">Eliminar expediente</button></div><p class="ingreso-status" role="status"></p>';
     for (const details of root.querySelectorAll('details')) {
       details.open = expanded.includes(details.querySelector('summary')?.textContent);
     }
@@ -479,6 +504,23 @@ export async function abrirCoachIngreso(root, kind, processId) {
       if (key === 'editar') {
         root.dataset.ingresoPolling = '';
         abrirFormularioIngreso(root, kind, { record, coach: true, onBack: () => open().catch(() => location.reload()) });
+        return;
+      }
+      if (key === 'eliminar') {
+        await coachingShowDeleteModal({
+          title: 'Eliminar expediente definitivamente',
+          entityLabel: record.acuerdo?.nombre || 'Expediente',
+          warning: 'Se eliminarán el expediente, el prediagnóstico, el historial de agenda y sus documentos PDF de forma permanente.',
+          hint: 'Si prefieres conservarlo sin borrarlo, usa «Archivar expediente».',
+          expectedText: 'ELIMINAR',
+          confirmLabel: 'Eliminar expediente',
+          onConfirm: async confirm => {
+            root.dataset.ingresoPolling = '';
+            await call('/coach', params, 'POST', { id: processId, accion: 'eliminar', confirm });
+            coachingShowConfirmToast({ title: 'Sesión eliminada con éxito', message: 'Expediente eliminado.' });
+            location.assign(currentPath);
+          },
+        });
         return;
       }
       control.disabled = true;

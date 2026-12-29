@@ -195,6 +195,18 @@ export async function ingresoApi(request, db, settings, authorizedCoach) {
       WHERE process_id = ? ORDER BY revision DESC`, id)).map(item => ({ ...item, agenda: JSON.parse(item.agenda) }));
     return ingresoResponse(view);
   }
+  if (action === '/coach' && coach && ((method === 'POST' && data.accion === 'eliminar') || method === 'DELETE')) {
+    if (data.confirm !== 'ELIMINAR') return ingresoError('Escribe ELIMINAR para confirmar el borrado definitivo.');
+    await db.batch([
+      ['DELETE FROM life_intake_documents WHERE process_id = ?', id],
+      ['DELETE FROM life_intake_agenda_history WHERE process_id = ?', id],
+      ['DELETE FROM life_intake_processes WHERE id = ?', id],
+    ]);
+    await Promise.resolve()
+      .then(() => db.run("DELETE FROM process_session_links WHERE tool_key IN ('inscripcion-vida', 'prediagnostico-vida') AND session_id = ?", id))
+      .catch(err => (/no such table/i.test(String(err?.message || err || '')) ? null : Promise.reject(err)));
+    return ingresoResponse({ deleted: true, eliminado: true });
+  }
   if (row.archived_at) return ingresoError('El expediente está archivado.', 409);
   if (action === '/coach' && coach && method === 'POST') {
     if (data.accion === 'archivar') {

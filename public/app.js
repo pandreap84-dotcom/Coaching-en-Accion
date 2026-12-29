@@ -1892,10 +1892,24 @@ function loadTeamsCoachModule() {
   return import(module);
 }
 
+function loadProcesosModule() {
+  const module = new URL('./procesos-coach.js', import.meta.url);
+  module.search = new URL(import.meta.url).search;
+  if (!document.querySelector('[data-procesos-style]')) {
+    const style = document.createElement('link');
+    style.href = '/procesos.css' + module.search;
+    style.rel = 'stylesheet';
+    style.dataset.procesosStyle = '';
+    document.head.append(style);
+  }
+  return import(module);
+}
+
 const coachCategories = {
   vida: { title: 'Coaching de Vida', tools: [...Object.entries(lifeIntakeTools).map(([key, [title]]) =>
     [title, '/coach?herramienta=' + key, key]), ['Rueda de la Vida', coachLifeWheelPath, 'rueda-vida'], ['DAFO de vida', coachLifeDafoPath, 'dafo-vida'], ['Árbol de la Vida', '/coach?herramienta=arbol', 'arbol'], ['Test DISC', '/coach?herramienta=disc', 'disc'],
-    ['Matriz de metas personales', '/coach?herramienta=metas-vida', 'metas-vida']] },
+    ['Matriz de metas personales', '/coach?herramienta=metas-vida', 'metas-vida'],
+    ['Dossier e Informe Final (Procesos)', '/coach?herramienta=procesos', 'procesos']] },
   equipos: { title: 'Coaching de Equipos', tools: [
     ['Equipos de trabajo', '/coach?herramienta=equipos', 'equipos'],
     ['Rueda de Equipos', coachWheelPath, 'rueda'], ['Retos del equipo', coachRetosPath, 'retos'], ['ADN del equipo', '/coach?adn=', 'adn'],
@@ -1913,9 +1927,9 @@ const coachCategories = {
 };
 
 const practiceTools = new Map(Object.entries(coachCategories).flatMap(([category, { tools }]) =>
-  tools.filter(([, , id]) => id !== 'equipos').map(([name, path, id]) => [id, { name, path, category }])));
+  tools.filter(([, , id]) => id !== 'equipos' && id !== 'procesos').map(([name, path, id]) => [id, { name, path, category }])));
 const exploreLink = (id, name = '') => {
-  if (id === 'equipos') return '';
+  if (id === 'equipos' || id === 'procesos') return '';
   const label = { 'inscripcion-vida': 'Explorar inscripción y acuerdo', 'prediagnostico-vida': 'Explorar prediagnóstico' }[id] ||
     'Explorar herramienta';
   return '<a class="button" href="/coach?explorar=' + id + '"' +
@@ -1996,9 +2010,11 @@ function coachNavigation(category, toolPath, toolName) {
   const section = coachCategories[category];
   const tool = section?.tools.find(([, path]) => path === toolPath);
   const explore = tool ? exploreLink(tool[2]) : '';
-  const tabs = Object.entries(coachCategories).map(([id, { title }]) =>
-    '<a class="tab' + (category === id ? ' active" aria-current="page' : '') + '" href="/coach?tipo=' + id + '">' +
-    title + '</a>').join('') +
+  const tabs =
+    '<a class="tab' + (category === 'procesos' ? ' active" aria-current="page' : '') + '" href="/coach?herramienta=procesos">Procesos</a>' +
+    Object.entries(coachCategories).map(([id, { title }]) =>
+      '<a class="tab' + (category === id ? ' active" aria-current="page' : '') + '" href="/coach?tipo=' + id + '">' +
+      title + '</a>').join('') +
     '<a class="tab' + (category === 'archive' ? ' active" aria-current="page' : '') + '" href="' + coachArchivePath +
     '">Discamus · recuperación</a>';
   return '<div class="coach-back"><nav class="tabs" aria-label="Secciones del panel">' + tabs + '</nav>' +
@@ -2022,7 +2038,7 @@ function coachHome(stagesByCategory) {
       (entries.length ? '<ul class="session-list tool-index">' + entries.map(([name, path, toolId]) =>
         '<li class="coach-tool-entry"><a href="' + path + '"><strong>' + name + '</strong></a>' +
         exploreLink(toolId, name) + '</li>').join('') + '</ul>' :
-        '<p class="muted">Aún no hay herramientas en esta etapa.</p>') + '</section>';
+        '<div class="coach-tool-entry"><div><strong>Etapa lista · Gestiona este paso desde el folio en Procesos</strong><p class="muted" style="margin:.2rem 0 0;">Registra notas, hitos y seguimiento de esta etapa dentro del folio del proceso.</p></div><a class="button" href="/coach?herramienta=procesos">Abrir Procesos</a></div>') + '</section>';
   });
   return coachNavigation(category) + '<div class="coach-stage-directory"><h2>' + title + '</h2>' + sections.join('') + '</div>';
 }
@@ -2359,6 +2375,10 @@ async function init() {
               target.textContent = error.message;
             }
           }
+        } else if (coachTool === 'procesos') {
+          const { setupCoachProcesos } = await loadProcesosModule();
+          app.innerHTML = coachNavigation('procesos') + '<div id="coach-procesos"></div>';
+          await setupCoachProcesos(app.querySelector('#coach-procesos'), { html });
         } else if (coachTool === 'logros') {
           const { setupCoachLogros } = await loadLogrosModule();
           app.innerHTML = coachNavigation('equipos', coachLogrosPath, 'Sesión de logros') + '<div id="coach-logros"></div>';
