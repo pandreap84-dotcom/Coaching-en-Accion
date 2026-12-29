@@ -1,16 +1,17 @@
-# Instrucciones para continuar el trabajo (rama `recuperacion-v115`)
+# Instrucciones para continuar el trabajo (`feat/procesos-6-etapas-v126` · v126)
 
-Guía para retomar el desarrollo —tú o cualquier IA— desde GitHub, con el estado real de la recuperación.
+Guía para retomar el desarrollo —tú o cualquier IA— desde GitHub, con el estado real del proyecto y su historial de recuperación.
 
 ## 1. Enlaces
 
 | Concepto | Enlace |
 |---|---|
 | Repositorio | https://github.com/pandreap84-dotcom/Coaching-en-Accion |
-| Rama de trabajo | https://github.com/pandreap84-dotcom/Coaching-en-Accion/tree/recuperacion-v115 |
-| Comparación con `main` | https://github.com/pandreap84-dotcom/Coaching-en-Accion/compare/main...recuperacion-v115 |
+| Rama activa (Fase 1 Procesos · v126) | `feat/procesos-6-etapas-v126` (pendiente de revisión/fusión por PR en borrador hacia `main`) |
+| Rama histórica de recuperación | https://github.com/pandreap84-dotcom/Coaching-en-Accion/tree/recuperacion-v115 |
 | **Aplicación publicada** | https://coaching-en-accion.p-andrea-p84.workers.dev |
 | Panel del coach | https://coaching-en-accion.p-andrea-p84.workers.dev/coach |
+| Procesos / Folios en 6 etapas (v126, pendiente de despliegue) | `/coach?herramienta=procesos` (detalle `&folio=<id>&etapa=<stageKey>`) |
 | Sección privada de Discamus | https://coaching-en-accion.p-andrea-p84.workers.dev/coach?herramienta=discamus-recuperacion |
 | Sesión de logros (panel del coach) | https://coaching-en-accion.p-andrea-p84.workers.dev/coach?herramienta=logros |
 | Sesión de logros (explorador) | https://coaching-en-accion.p-andrea-p84.workers.dev/coach?explorar=logros |
@@ -24,7 +25,15 @@ El despliegue, los secretos y la verificación están documentados en [`DESPLIEG
 
 ## 2. Estado actual (no perder de vista)
 
-- **Versión de la aplicación:** **119** (`siteVersion: 119`), con pie visible «Versión 119» en portada y panel del coach. Es una versión nueva de esta rama (Sesión de logros sin referidos ni ICL y explorador sobrio con resultados en vivo); **no** significa haber recuperado los frontends históricos originales v116, v117, v118 ni v162 de ChatGPT Sites. Las versiones históricas originales v116 y v162 siguen sin recuperarse.
+- **Versión en desarrollo (Fase 1 Procesos):** **126** (`siteVersion: 126`, pie visible «Versión 126») en la rama **`feat/procesos-6-etapas-v126`** (pendiente de revisión/fusión mediante PR en borrador hacia `main`; **todavía NO publicada en Cloudflare ni aplicada en D1 remoto**).
+- **Pestaña «Procesos», folios y arquitectura de 6 etapas (v126):**
+  - Ruta del coach `/coach?herramienta=procesos` (detalle `&folio=<id>&etapa=<stageKey>`) y API `/api/coach-processes*` protegida con `hasCoachSession` (`procesos-api.js`).
+  - Convención de folios: Vida y Ejecutivo por número de identificación del coachee (o folio interno `VID/EJE-YYYY-XXXX`, etiqueta `Nombre · ID <id>`); Equipos por `NIT-EQ-CODIGO[-CICLO]` con validación módulo 11 DIAN (etiqueta `Nombre del Equipo · NIT ...`), más importación no destructiva en 1 clic de equipos existentes (como Discamus) sin duplicar ni borrar sesiones.
+  - 6 etapas automáticas por folio (`1. Acercamiento`, `2. Diagnóstico`, `3. Retos`, `4. Reinvención`, `5. Logros`, `6. Informe final`), explorador navegable con menú lateral, migas de pan, semáforo de completitud, línea de tiempo, explorador rápido de práctica (`/coach?explorar=<tool>`), archivo/papelera/borrado reforzado por clave exacta de folio (preservando las sesiones reales) y Dossier Ejecutivo PDF en Etapa 6.
+  - Estandarización compartida (`public/coaching-ui.js`): confirmaciones flotantes «Guardado con éxito» / «Se envió con éxito», borrado inline seguro con confirmación `ELIMINAR` y PDFs ejecutivos limpios en herramientas de Vida y Ejecutivo, respetando la Sesión de Logros v125 y preservando intactas todas las sesiones existentes y el archivo privado de Discamus.
+- **Migración aditiva `drizzle/0034_procesos_folios.sql` (pendiente en D1 remoto):** es **100% aditiva** — solo crea **2 tablas nuevas** (`coaching_processes` y `process_session_links`) y sus índices, sin modificar ni borrar tablas existentes ni datos de sesiones/Discamus. **Aún NO está aplicada en D1 remoto**; antes de aplicarla en producción (`wrangler d1 migrations apply coaching-en-accion --remote`), **se requiere respaldo previo de D1 y autorización expresa**.
+- **Verificación local v126:** `node --check` sobre los 20 archivos JS nuevos/modificados, `node scripts/build.js` + `node --check dist/server/index.js` (bundle con «Versión 126», `/coaching-ui.js`, `/procesos-coach.js`, `/procesos.css` y `/coach/`), y suite E2E + generación real de PDF con `jsPDF` (`test_procesos_v126.mjs`, 0 violaciones WinAnsi, inspección visual página por página verificada) aprobada al 100%.
+- **Base histórica (v115–v125):** la base mantiene el historial completo de recuperación (`recuperacion-v115`, Discamus v116, Sesión de Logros v117–v125 con migraciones `0031`–`0033`). **No** significa haber recuperado los frontends históricos originales v116 ni v162 de ChatGPT Sites.
 - **Frontend base:** original exacto v115 recuperado (16 activos en `public/` y `public/*.webp`, `favicon.ico`), más el módulo de la sección privada de Discamus, el módulo de la Sesión de logros (`public/logros.js` y `public/logros.css`, con el explorador de las v118 y v119) y los parches ya documentados. El original v115 exacto está en el paquete externo `recuperado/sitios_v115/`.
 - **Backend:** base AI Studio v90 + módulos **reconstruidos y etiquetados**: Selección DISC, Matriz de metas personales, backend de Reinvención, directorio de etapas del coach, archivo documental privado del coach y Sesión de logros (`logros-api.js`). **No** es el backend original de ChatGPT Sites v115 (no recuperado; producción en 404).
 - **Sección privada «Discamus · recuperación»:** disponible en `/coach?herramienta=discamus-recuperacion` solo con sesión de coach. Los documentos reconstruidos/recuperados de Discamus (S-09, ronda `4884a3681412465bb3519eef37315e99`) se sirven desde D1 mediante `GET /api/coach-archive`, `GET /api/coach-archive/:id` (o `docKey`) y `GET /api/coach-archive/file/:fileId`, todas protegidas por `hasCoachSession`. El contenido real vive solo en D1 y en la carpeta privada de respaldo; **no** está en el repositorio ni se muestra a participantes. Contenido: 8 documentos, 19 archivos (incluidos originales recuperados sin modificar), 51 fragmentos y 1.821.163 bytes. El PDF original del Diagnóstico y las ruedas individuales completas no se recuperaron; las reconstrucciones están etiquetadas.
@@ -44,7 +53,7 @@ Detalle completo de la recuperación: [`INFORME_RECUPERACION.md`](INFORME_RECUPE
 1. Trabaja en `recuperacion-v115` o crea una rama nueva a partir de ella. **No** hagas push a `main` ni `force push` sin autorización expresa.
 2. No inventes datos ni presentes reconstrucciones como originales. Conserva las etiquetas «Módulo reconstruido» / «Backend reconstruido» y las notas de módulo reconstruido.
 3. No declares recuperadas las versiones históricas originales v116 ni v162 sin evidencia nueva. La versión 119 de la aplicación es la versión nueva de esta rama (Sesión de logros sin referidos ni ICL y explorador sobrio con resultados en vivo), no el frontend original recuperado; la 118 añadió el explorador, la 117 la Sesión de logros y la 116 la sección privada de Discamus.
-4. Mantén `siteVersion` y el pie «Versión» en **119** mientras no se trate de una versión nueva. Cuando crees una versión nueva, sigue `AGENTS.md`: actualiza `siteVersion` y el pie «Versión N» en portada y panel del coach, y pruébalo en la compilación.
+4. Mantén `siteVersion` y el pie «Versión» en **126** mientras se completa y revisa la Fase 1 de Procesos en `feat/procesos-6-etapas-v126`. Cuando crees una versión nueva, sigue `AGENTS.md`: actualiza `siteVersion` y el pie «Versión N» en portada y panel del coach, y pruébalo en la compilación.
 5. No subas al repositorio contraseñas, códigos de configuración, tokens, bases de datos, `data/`, `node_modules/`, `dist/`, informes descargados, respaldos, documentos de Discamus, vistas previas ni respuestas de sesiones reales (incluidas las de Sesión de logros). El `.gitignore` ya cubre lo habitual. El contenido del archivo privado solo se sirve desde D1.
 6. Cualquier cambio en el archivo privado, en la Sesión de logros o en D1 requiere autorización, respaldo previo, operación puntual por IDs/códigos y verificación posterior; nunca limpiezas SQL masivas ni borrado de tablas. No cambies la privacidad: la sección de Discamus es solo para la coach y las respuestas y notas de logros solo las ve el coach. Desde la v119 el formato vigente no incluye «Empresas referidas» ni «Red de Liderazgo y Coaching ICL»; al leer respuestas guardadas de versiones anteriores se descartan esas claves sin modificar D1.
 7. Antes de cambiar código, revisa `AGENTS.md` (flujo de herramientas y exploradores). Mantén los exploradores en modo sin datos reales y las pruebas con fixtures sintéticos.
@@ -80,7 +89,7 @@ npm run build
 node --check dist/server/index.js
 ```
 
-Comprueba además, en la build, que la portada y el panel del coach muestren el pie «Versión 119» (o el número nuevo si estás creando versión) y que las rutas principales respondan: `/`, `/herramientas`, `/coach?herramienta=discamus-recuperacion`, `/coach?herramienta=logros`, `/coach?explorar=logros`, `/logros-del-equipo`, `/logros-del-equipo?codigo=LOG-...`, `/coaching-de-vida`, `/coaching-de-equipos`, `/test-disc`, `/seleccion-disc`, etc.
+Comprueba además, en la build, que la portada y el panel del coach muestren el pie «Versión 126» (o el número nuevo si estás creando versión) y que las rutas principales respondan: `/`, `/herramientas`, `/coach?herramienta=procesos`, `/coach?herramienta=discamus-recuperacion`, `/coach?herramienta=logros`, `/coach?explorar=logros`, `/logros-del-equipo`, `/logros-del-equipo?codigo=LOG-...`, `/coaching-de-vida`, `/coaching-de-equipos`, `/test-disc`, `/seleccion-disc`, etc.
 
 Las suites de integración y sus salidas están en el paquete externo de recuperación y en los scripts de prueba usados durante la recuperación. Las suites v119 están en copias externas adaptadas a `repo_publish`/puerto 4322 (Worker y Node) y usan exclusivamente fixtures sintéticos; no se copian al repositorio. Estado actual: Worker 298/0, Node 540/0, E2E de interfaz local del explorador 55/0, E2E de interfaz local del flujo real 58/0; en producción API 145/0 y E2E de interfaz 80/0 (sobre la v119). Verificación remota de integridad de D1 v116: 314/0. Si añades pruebas al repositorio, ejecútalas antes del push.
 

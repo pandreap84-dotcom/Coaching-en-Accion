@@ -1,6 +1,8 @@
 # Despliegue en Cloudflare Workers + D1
 
-Estado verificado el **2026-12-28** sobre la rama `recuperacion-v115`, versión de aplicación **119**.
+Estado de desarrollo en la rama `feat/procesos-6-etapas-v126`: **versión 126** (`siteVersion: 126`, pie «Versión 126», Fase 1 de Procesos en 6 etapas). **Esta versión 126 aún NO está fusionada en `main`, NO está publicada en Cloudflare Workers y la migración `0034_procesos_folios.sql` aún NO está aplicada en D1 remoto** (pendiente de revisión/PR en borrador, respaldo previo de D1 y autorización expresa).
+
+> El historial de despliegues previos verificados en Cloudflare (hasta v119 y migraciones previas) se conserva intacto en las secciones inferiores de este documento.
 
 ## URL pública
 
@@ -9,6 +11,7 @@ Estado verificado el **2026-12-28** sobre la rama `recuperacion-v115`, versión 
 | Aplicación | https://coaching-en-accion.p-andrea-p84.workers.dev |
 | Herramientas | https://coaching-en-accion.p-andrea-p84.workers.dev/herramientas |
 | Panel del coach | https://coaching-en-accion.p-andrea-p84.workers.dev/coach |
+| Procesos / Folios en 6 etapas (v126, pendiente de despliegue) | `/coach?herramienta=procesos` (detalle `&folio=<id>&etapa=<stageKey>`) |
 | Sección privada del coach | https://coaching-en-accion.p-andrea-p84.workers.dev/coach?herramienta=discamus-recuperacion |
 | Sesión de logros (panel del coach) | https://coaching-en-accion.p-andrea-p84.workers.dev/coach?herramienta=logros |
 | Sesión de logros (explorador) | https://coaching-en-accion.p-andrea-p84.workers.dev/coach?explorar=logros |
@@ -30,7 +33,7 @@ El Worker `coaching-en-accion` ya existía en la cuenta de Cloudflare; se reempl
 | `compatibility_date` | `2026-12-17` |
 | `compatibility_flags` | `["nodejs_compat"]` (el bundle usa `Buffer`/`process`) |
 | Entrada | `dist/server/index.js` (generado por `node scripts/build.js`) |
-| Migraciones | `drizzle/0000_initial.sql` … `drizzle/0032_logros.sql` |
+| Migraciones | `drizzle/0000_initial.sql` … `drizzle/0033_teams_and_logros_v120.sql` + **`drizzle/0034_procesos_folios.sql` (pendiente en D1 remoto)** |
 
 La configuración está en `wrangler.toml`. El plan de Cloudflare utilizado es el **gratuito**; no se activó ningún plan de pago.
 
@@ -43,6 +46,30 @@ wrangler d1 migrations apply coaching-en-accion --remote
 ```
 
 Todas figuran como aplicadas en la tabla `d1_migrations`, incluidas `0017_retos_access_and_audio.sql` (trigger con `BEGIN . END`), `0031_coach_archive.sql` (tres tablas y un índice para el archivo privado del coach) y `0032_logros.sql` (cuatro tablas y un índice para la Sesión de logros, aplicada el 2026-12-28). No edites migraciones ya aplicadas: si necesitas cambiar el esquema, crea una migración nueva.
+
+## Fase 1 de Procesos en 6 Etapas (Versión 126 · rama `feat/procesos-6-etapas-v126`, pendiente de despliegue)
+
+La versión **126** introduce el módulo centralizado **«Procesos»** (folios en 6 etapas) y estandariza confirmaciones, borrado seguro y PDFs ejecutivos en el panel del coach, **respetando la Sesión de Logros v125 y preservando intactas todas las sesiones existentes y el archivo privado de Discamus**:
+
+- **Rutas y API (solo coach con `hasCoachSession`):**
+  - Interfaz del coach: `/coach?herramienta=procesos` (listado de folios) y `/coach?herramienta=procesos&folio=<id>&etapa=<stageKey>` (explorador navegable de 6 etapas).
+  - API: `GET`/`POST /api/coach-processes` y `GET`/`PUT`/`DELETE /api/coach-processes/:id` (`procesos-api.js`, empaquetado sin `import` en `dist/server/index.js`).
+  - Activos estáticos adicionales registrados en `server.js` y `scripts/build.js`: `/coaching-ui.js`, `/procesos-coach.js` y `/procesos.css` (más ruta `/coach/`).
+- **Convención de folios e importación segura:**
+  - **Coaching de Vida y Coaching Ejecutivo:** por número de identificación del coachee (o folio automático `VID/EJE-YYYY-XXXX`), etiqueta `Nombre · ID <id>`.
+  - **Coaching de Equipos:** `NIT-EQ-CODIGO[-CICLO]` con validación de dígito de verificación módulo 11 DIAN (etiqueta `Nombre del Equipo · NIT ...`).
+  - **Importación en 1 clic:** los equipos existentes sin folio en `coaching_teams` (como Discamus) se pueden importar a un folio de 6 etapas vinculando automáticamente sus sesiones existentes sin duplicar ni borrar nada.
+- **Arquitectura de 6 etapas y Explorador Navegable:**
+  - Etapas estándar: `1. Acercamiento`, `2. Diagnóstico`, `3. Retos`, `4. Reinvención`, `5. Logros`, `6. Informe final`.
+  - Menú lateral con semáforo de completitud, migas de pan clickeables, línea de tiempo del folio, explorador rápido de práctica (`/coach?explorar=<tool>`), archivo/papelera/borrado reforzado por clave exacta de folio (preservando las sesiones reales) y **Dossier Ejecutivo PDF** en Etapa 6 con vista previa estructurada en pantalla.
+- **Estandarización compartida (`public/coaching-ui.js`):**
+  - Notificaciones flotantes **«Guardado con éxito»** y **«Se envió con éxito»**, modal accesible de borrado inline con confirmación `ELIMINAR` (en `vida-panel.js`, `vida-ingreso.js`, `vida-metas.js` y dentro de cada etapa de `procesos-coach.js`) y motor PDF ejecutivo limpio (`coachingCreatePdfWriter` con sanitización WinAnsi) para Dossier, Rueda de la Vida, DAFO, Matriz de Metas, DISC y Conversaciones de Liderazgo.
+
+### Migración aditiva `drizzle/0034_procesos_folios.sql` (NO aplicada todavía en D1 remoto)
+
+- **Alcance 100% aditivo:** únicamente crea **2 tablas nuevas** (`coaching_processes` y `process_session_links`) y sus 2 índices (`coaching_processes_mod_status_idx` y `process_session_links_proc_idx`). No altera ni elimina ninguna tabla existente, ni toca sesiones reales ni el archivo privado `coach_archive_*` de Discamus.
+- **Estado actual:** **NO aplicada en D1 remoto** y **versión 126 NO publicada en Cloudflare** (pendiente de revisión por PR en borrador hacia `main`).
+- **Requisito obligatorio antes de aplicar en producción:** tomar respaldo SQL completo de D1 (`wrangler d1 export coaching-en-accion --remote --output <archivo_fuera_del_repo.sql>`) + bookmark de Time Travel y contar con **autorización expresa** antes de ejecutar `wrangler d1 migrations apply coaching-en-accion --remote` y desplegar el Worker.
 
 ## Sección privada «Discamus · recuperación»
 
