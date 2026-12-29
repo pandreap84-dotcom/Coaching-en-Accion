@@ -3,6 +3,7 @@ import { virtues } from './strengths.js';
 import { treeParts as parts, treeOrder as order, treeLimits, emptyTreePayload } from './arbol-model.js';
 import { drawTree } from './arbol-ilustracion.js';
 import { downloadTreePdf } from './arbol-pdf.js';
+import { coachingShowConfirmToast } from './coaching-ui.js';
 
 const el = id => document.getElementById(id);
 const session = {
@@ -474,6 +475,7 @@ el("finish-tree").addEventListener("click", async () => {
     finalAttempt = null;
     status.textContent = "El resultado ya está disponible en el panel del coach.";
     showCompleted();
+    coachingShowConfirmToast({ title: 'Se envió con éxito', message: 'Tu Árbol de la Vida fue enviado correctamente al coach.', variant: 'sent' });
   } catch (error) {
     if (error.status && error.status < 500) finalAttempt = null;
     status.textContent = error.status ? error.message : "No pudimos confirmar el envío. Pulsa Finalizar para comprobarlo nuevamente.";

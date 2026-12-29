@@ -1,5 +1,6 @@
 import { explorerStages } from './explorador.js';
 import { codePattern, normalizeCode, formatCode, lifeToolRequest, setupCoachLifePanel } from './vida-panel.js';
+import { coachingShowConfirmToast, coachingPdfLibrary, coachingCreatePdfWriter } from './coaching-ui.js';
 
 const areas = [
   ['Salud y bienestar', 'Cómo te sientes con tu cuidado físico, tu descanso y tu energía.'],
@@ -22,8 +23,54 @@ const startPayload = () => ({
 });
 const labelField = (label, control) => '<label class="field">' + label + control + '</label>';
 const submitButton = label => '<button class="button primary" type="submit">' + label + '</button>';
-const backButton = '<button type="button" class="button" data-life-back>Anterior</button>';
+const backButton = '<button type="button" class="button" data-life-back>← Anterior</button>';
 const errorBox = '<p class="inline-error" role="alert" hidden></p>';
+
+async function downloadLifeWheelPdf({ name = '', label = 'Rueda de la Vida', payload }) {
+  const Pdf = await coachingPdfLibrary();
+  const w = coachingCreatePdfWriter(Pdf, 'Coaching de Vida · Rueda de la Vida');
+  const scores = Array.isArray(payload?.scores) ? payload.scores.map(v => Number(v || 0)) : [];
+  const valid = scores.filter(v => v >= 1 && v <= 10);
+  const avg = valid.length ? (valid.reduce((a, b) => a + b, 0) / valid.length).toFixed(1) : '—';
+  const focusName = payload?.focus != null ? areaNames[payload.focus] || '—' : 'Por definir';
+  w.coverHeader({
+    title: 'Informe de Rueda de la Vida',
+    subtitle: 'Evaluación personal de satisfacción por áreas de vida y compromiso de acción.',
+    metaPairs: [
+      ['Participante', name || '—'],
+      ['Sesión', label || 'Rueda de la Vida'],
+      ['Área prioritaria', focusName],
+      ['Fecha de descarga', new Intl.DateTimeFormat('es-CO', { dateStyle: 'medium' }).format(new Date())],
+    ],
+    kpis: [
+      { label: 'Promedio general', value: avg + ' / 10', note: valid.length + ' de 8 áreas', accent: w.colors.green },
+      { label: 'Área elegida', value: focusName.slice(0, 16), note: 'Foco de acción', accent: w.colors.goldDark },
+    ],
+  });
+  w.sectionHeader('1', 'Gráfico de la Rueda de la Vida', 'Vista radial de tus calificaciones actuales del 1 al 10.');
+  w.drawRadarWheel(areaNames, scores, { maxScore: 10, caption: 'Escala de satisfacción actual (1 = muy baja, 10 = muy alta)' });
+  w.sectionHeader('2', 'Calificación por Área de Vida', 'Detalle de cada dimensión evaluada.');
+  w.drawTable(
+    ['Área de vida', 'Descripción', 'Puntaje'],
+    areas.map(([areaName, desc], i) => [areaName, desc, scores[i] ? String(scores[i]) + ' / 10' : '—']),
+    [46, w.contentWidth - 68, 22],
+    ['left', 'left', 'center']
+  );
+  w.sectionHeader('3', 'Área Prioritaria y Plan de Acción', 'Enfoque concreto para los próximos días.');
+  w.drawCard({
+    title: 'Compromiso personal · ' + focusName,
+    badge: 'Plan',
+    accent: w.colors.green,
+    fill: w.colors.paper,
+    lines: [
+      { label: 'Por qué importa', value: payload?.reason || '—' },
+      { label: 'Primer paso concreto', value: payload?.step || '—' },
+      { label: 'Cómo y cuándo lo revisaré', value: payload?.review || '—' },
+    ],
+  });
+  const slug = (name || label || 'rueda-vida').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  w.finish('Paola Andrea Peña · Rueda de la Vida').save((slug || 'rueda-vida') + '-rueda-vida.pdf');
+}
 
 function scoreTable(payload, html, editing = false) {
   return '<div class="score-wrap"><table class="rating-table life-wheel-scale"><thead><tr>' +
@@ -58,6 +105,18 @@ export function setupLifeWheel(root, { practice = false, html, chart, chartPanel
   let inFlight = false;
   let explore;
 
+  function draftStorageKey() {
+    return code ? 'vida-rueda-draft-' + code : '';
+  }
+  function saveLocalDraft() {
+    if (practice || !code) return;
+    try { localStorage.setItem(draftStorageKey(), JSON.stringify({ name: state.name, payload: state.payload })); } catch {}
+  }
+  function clearLocalDraft() {
+    if (!code) return;
+    try { localStorage.removeItem(draftStorageKey()); } catch {}
+  }
+
   function display(content, showChart = false, focus = true) {
     root.innerHTML = '<div class="' + (showChart ? 'layout' : '') + '"><section class="panel">' +
       content + '</section>' + (showChart ? chartPanel : '') + '</div>';
@@ -83,7 +142,7 @@ export function setupLifeWheel(root, { practice = false, html, chart, chartPanel
         '<form data-life-rating>' + labelField('Tu nombre',
           '<input name="name" maxlength="80" value="' + html(name) + '"' + (practice ? '' : ' required') + '>') +
         scoreTable(payload, html, true) + errorBox +
-        '<div class="actions">' + submitButton('Ver mi rueda') + '</div></form>', true, focus);
+        '<div class="actions">' + submitButton('Siguiente: Ver mi rueda y foco →') + '</div></form>', true, focus);
       return;
     }
     if (stage === 'focus') {
@@ -106,8 +165,9 @@ export function setupLifeWheel(root, { practice = false, html, chart, chartPanel
     display('<h2 tabindex="-1">Mi Rueda de la Vida</h2>' +
       '<p class="callout">' + (practice ? 'Aquí puedes revisar la rueda y el plan de acción.' : 'Resultado enviado al coach.') + '</p>' +
       summary(payload, html) + '<div class="actions">' +
+      '<button type="button" class="button primary" data-life-pdf>Descargar PDF</button>' +
       '<button type="button" class="button" data-life-print>Imprimir rueda</button>' + (practice ?
-        '<button type="button" class="button primary" data-life-restart>Empezar otra exploración</button>' :
+        '<button type="button" class="button" data-life-restart>Empezar otra exploración</button>' :
         '<a class="button" href="/coaching-de-vida">Volver a Coaching de Vida</a>') + '</div>', true, focus);
   }
 
@@ -126,6 +186,13 @@ export function setupLifeWheel(root, { practice = false, html, chart, chartPanel
       const receipt = await call(final ? '-submit' : '-progress', final ? 'POST' : 'PUT',
         { code, key, name, payload, revision, stage });
       state.revision = receipt.revision;
+      if (final) {
+        clearLocalDraft();
+        coachingShowConfirmToast({ title: 'Se envió con éxito', message: 'Tu Rueda de la Vida ya está disponible para tu coach.', variant: 'sent' });
+      } else {
+        saveLocalDraft();
+        coachingShowConfirmToast({ title: 'Guardado con éxito', message: 'Tu avance quedó guardado.' });
+      }
     }
     state.stage = stage;
     render();
@@ -156,10 +223,18 @@ export function setupLifeWheel(root, { practice = false, html, chart, chartPanel
   root.addEventListener('input', event => {
     const { name, valueAsNumber } = event.target;
     event.target.setCustomValidity('');
-    if (name.startsWith('score-')) {
+    if (name === 'name') {
+      state.name = event.target.value;
+      saveLocalDraft();
+    } else if (name.startsWith('score-')) {
       const value = Number.isInteger(valueAsNumber) && valueAsNumber >= 1 && valueAsNumber <= 10 ? valueAsNumber : null;
       state.payload.scores[Number(name.slice(6))] = value;
       chart(root, areaNames, state.payload.scores);
+      saveLocalDraft();
+    } else if (['reason', 'step', 'review', 'focus'].includes(name)) {
+      if (name === 'focus') state.payload.focus = event.target.value === '' ? null : Number(event.target.value);
+      else state.payload[name] = event.target.value;
+      saveLocalDraft();
     }
   });
 
@@ -192,6 +267,18 @@ export function setupLifeWheel(root, { practice = false, html, chart, chartPanel
         }
         const restored = await call('-access', 'POST', { code, key });
         state = { ...restored, payload: restored.payload || startPayload() };
+        if (!restored.submittedAt) {
+          try {
+            const localRaw = localStorage.getItem(draftStorageKey());
+            if (localRaw) {
+              const localDraft = JSON.parse(localRaw);
+              if (localDraft?.name && !state.name) state.name = localDraft.name;
+              if (Array.isArray(localDraft?.payload?.scores) && state.payload.scores.every(v => v === null)) {
+                state.payload = { ...state.payload, ...localDraft.payload };
+              }
+            }
+          } catch {}
+        }
         if (restored.submittedAt) state.stage = 'closing';
         history.replaceState(null, '', wheelPath + '?codigo=' + encodeURIComponent(code));
         render();
@@ -219,12 +306,17 @@ export function setupLifeWheel(root, { practice = false, html, chart, chartPanel
     }
   });
 
-  root.addEventListener('click', event => {
+  root.addEventListener('click', async event => {
     const control = event.target.closest('button');
     if (control?.hasAttribute('data-life-back')) {
       if (practice) { explore('rating'); return; }
       readFocus(control.form);
       run(control.form, control, () => move('rating'));
+    }
+    if (control?.hasAttribute('data-life-pdf')) {
+      control.disabled = true;
+      try { await downloadLifeWheelPdf({ name: state.name, payload: state.payload }); }
+      finally { control.disabled = false; }
     }
     if (control?.hasAttribute('data-life-print')) window.print();
     if (control?.hasAttribute('data-life-restart')) {
@@ -252,11 +344,21 @@ export function setupLifeWheel(root, { practice = false, html, chart, chartPanel
 }
 
 export function setupCoachLifeWheel(root, { html, chart, chartPanel }) {
+  let latestResult = null;
+  root.addEventListener('click', async event => {
+    const btn = event.target.closest('[data-life-coach-pdf]');
+    if (!btn || !latestResult) return;
+    btn.disabled = true;
+    try { await downloadLifeWheelPdf({ name: latestResult.name, label: latestResult.label, payload: latestResult.payload }); }
+    finally { btn.disabled = false; }
+  });
   return setupCoachLifePanel(root, {
     html, call, title: 'Rueda de la Vida', participantPath: wheelPath, coachPath,
     resultView(result, back) {
+      latestResult = result;
       return '<div class="layout"><section class="panel"><h2>' + html(result.label) + '</h2>' +
-        (result.submittedAt && result.payload ? '<p class="callout">Resultado de ' + html(result.name) + '</p>' + summary(result.payload, html) :
+        (result.submittedAt && result.payload ? '<p class="callout">Resultado de ' + html(result.name) + '</p>' + summary(result.payload, html) +
+          '<div class="actions"><button type="button" class="button primary" data-life-coach-pdf>Descargar PDF</button></div>' :
           '<p>El resultado estará disponible cuando el participante lo envíe.</p>') +
         back + '</section>' + (result.submittedAt && result.payload ? chartPanel : '') + '</div>';
     },

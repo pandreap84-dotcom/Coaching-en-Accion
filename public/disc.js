@@ -1,5 +1,6 @@
 import { explorerStages } from './explorador.js';
 import { coachTabs, setupCoachTabs } from './coach-tabs.js';
+import { coachingShowConfirmToast, coachingPdfLibrary, coachingCreatePdfWriter } from './coaching-ui.js';
 
 const modelUrl = new URL('/disc-model.js', location.origin);
 modelUrl.search = new URL(import.meta.url).search;
@@ -19,7 +20,7 @@ function scoreCards(styles, showCounts = true) {
   return '<ul class="disc-bird-grid" aria-label="Puntuaciones DISC">' + cards + '</ul>';
 }
 
-function showReport(counts) {
+function showReport(counts, { includePdfButton = true } = {}) {
   const { styles, leaders, runners, patterns } = discInterpretation(counts);
   const birds = group => listNames.format(group.map(style => style.bird));
   const allTied = leaders.length === styles.length;
@@ -35,6 +36,7 @@ function showReport(counts) {
     '</li><li><strong>Qué probar.</strong> ' + style.practice + '</li></ul></details>').join('');
 
   return scoreCards(styles) +
+    (includePdfButton ? '<div class="actions spaced"><button type="button" class="button primary" data-disc-pdf>Descargar PDF</button></div>' : '') +
     '<h3 class="spaced">' + headline + '</h3>' +
     (leaders.length === 1 && runners.length ? '<p>Segundo puntaje: ' + birds(runners) +
       (runners.length > 1 ? ' (en empate).' : '.') + '</p>' : '') +
@@ -42,6 +44,65 @@ function showReport(counts) {
       '</h3><p>Esta lectura usa los puntajes relativos de tus respuestas como guía de reflexión.</p><div class="disc-patterns">' +
       patternCards + '</div>' : '<p>Explora los cuatro estilos y piensa cuál reconoces en cada situación.</p>') +
     '<h3 class="spaced">Comunicación y fortalezas con Alza el Vuelo</h3><div class="disc-guidance">' + guidance + '</div>';
+}
+
+async function downloadDiscPdf({ name = '', counts }) {
+  if (!counts) return;
+  const Pdf = await coachingPdfLibrary();
+  const { styles, leaders, runners, patterns } = discInterpretation(counts);
+  const w = coachingCreatePdfWriter(Pdf, 'Evaluación DISC · Alza el Vuelo');
+  const leaderNames = leaders.map(s => s.bird + ' (' + s.code + ')').join(' / ') || '—';
+  w.coverHeader({
+    title: 'Informe de Perfil DISC',
+    subtitle: 'Lectura estructurada de tendencias de comportamiento, patrones y orientaciones de comunicación.',
+    metaPairs: [
+      ['Participante', name || '—'],
+      ['Estilo predominante', leaderNames],
+      ['Edición', discEdition],
+      ['Fecha de descarga', new Intl.DateTimeFormat('es-CO', { dateStyle: 'medium' }).format(new Date())],
+    ],
+    kpis: styles.map(st => ({
+      label: st.bird + ' (' + st.code + ')',
+      value: String(st.count),
+      note: st.name,
+      accent: leaders.some(l => l.code === st.code) ? w.colors.green : w.colors.goldDark,
+    })),
+  });
+  w.sectionHeader('1', 'Puntuaciones por Estilo DISC', 'Distribución de marcas obtenidas en el cuestionario.');
+  w.drawBars(styles.map(st => ({ label: st.bird + ' · ' + st.name + ' (' + st.code + ')', value: st.count, display: st.count + ' marcas' })), w.colors.green);
+  if (patterns.length) {
+    w.sectionHeader('2', 'Patrones de Referencia', 'Lectura de combinación predominante.');
+    for (const p of patterns) {
+      w.drawCard({
+        title: p.codes.join(' + ') + ' · ' + p.name,
+        badge: p.codes.join('+'),
+        accent: w.colors.gold,
+        fill: w.colors.paper,
+        lines: [
+          { label: 'Competencias del patrón', value: p.competencies },
+          { label: 'En la vida cotidiana', value: p.example },
+        ],
+      });
+    }
+  }
+  w.sectionHeader(patterns.length ? '3' : '2', 'Comunicación y Fortalezas', 'Orientaciones prácticas según tu perfil.');
+  const interpreted = leaders.length === 1 ? [...leaders, ...runners] : leaders;
+  for (const st of interpreted) {
+    w.drawCard({
+      title: st.bird + ' · ' + st.name + ' (' + st.code + ')',
+      badge: st.code,
+      accent: w.colors.green,
+      fill: w.colors.paper,
+      lines: [
+        { label: 'Tendencia', value: st.tendency },
+        { label: 'Fortaleza posible', value: st.strength },
+        { label: 'Cuando se usa en exceso', value: st.excess },
+        { label: 'Qué probar', value: st.practice },
+      ],
+    });
+  }
+  const slug = (name || 'perfil-disc').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  w.finish('Paola Andrea Peña · Informe DISC').save((slug || 'perfil-disc') + '-disc.pdf');
 }
 
 function showAnswers(answers) {
@@ -142,8 +203,15 @@ export function setupDisc(root, { practice = false } = {}) {
   }
 
   function renderResult(counts) {
-    root.querySelector('#disc-report').innerHTML = counts ? showReport(counts) :
+    const reportBox = root.querySelector('#disc-report');
+    reportBox.innerHTML = counts ? showReport(counts) :
       scoreCards(discInterpretation([]).styles, false);
+    reportBox.querySelector('[data-disc-pdf]')?.addEventListener('click', async event => {
+      const btn = event.currentTarget;
+      btn.disabled = true;
+      try { await downloadDiscPdf({ name: sendForm.elements.namedItem('name')?.value?.trim() || '', counts }); }
+      finally { btn.disabled = false; }
+    });
     root.querySelector('#disc-review').innerHTML = practice && !counts ?
       '<p class="muted">Aquí aparecen las respuestas y la lectura del perfil al completar el cuestionario.</p>' : showAnswers(answers);
     assessment.hidden = true;
@@ -220,6 +288,7 @@ export function setupDisc(root, { practice = false } = {}) {
       sendStatus.focus();
       sendForm.hidden = true;
       edit.hidden = true;
+      coachingShowConfirmToast({ title: 'Se envió con éxito', message: 'Tu evaluación DISC ya está disponible para tu coach.', variant: 'sent' });
     } catch (error) {
       sendStatus.textContent = error.status ? error.message : 'No pudimos confirmar el envío. Intenta de nuevo.';
       name.disabled = sendButton.disabled = edit.disabled = false;
@@ -241,9 +310,10 @@ export async function coachDisc(id, receiptTime, formatDate) {
     return null;
   }) : null;
   const report = record ? '<div class="room-title"><h2 id="disc-record-name">' + escapeHtml(record.name) +
-    '</h2><div class="disc-record-actions"><button class="button disc-delete" id="disc-delete" type="button" data-record-id="' +
+    '</h2><div class="disc-record-actions"><button class="button primary" type="button" id="disc-coach-pdf" data-disc-counts="' +
+    escapeHtml(JSON.stringify(record.counts)) + '">Descargar PDF</button><button class="button disc-delete" id="disc-delete" type="button" data-record-id="' +
     escapeHtml(record.id) + '">Eliminar resultado</button></div></div><p class="muted">' +
-    receiptTime(record.submittedAt) + '</p>' + showReport(record.counts) :
+    receiptTime(record.submittedAt) + '</p>' + showReport(record.counts, { includePdfButton: false }) :
     '<p>Elige una evaluación en Resultados por equipo para abrir su informe.</p>';
   const answers = record ? '<p>' + escapeHtml(record.name) + '</p>' + showAnswers(record.answers) :
     '<p>Elige una evaluación en Resultados por equipo para ver sus respuestas.</p>';
@@ -299,6 +369,17 @@ export function setupCoachDisc(root, receiptTime, formatDate) {
     location.assign(destination);
   });
   const remove = root.querySelector('#disc-delete');
+  const pdfBtn = root.querySelector('#disc-coach-pdf');
+  if (pdfBtn) {
+    pdfBtn.addEventListener('click', async () => {
+      pdfBtn.disabled = true;
+      try {
+        const name = root.querySelector('#disc-record-name')?.textContent || '';
+        const counts = JSON.parse(pdfBtn.dataset.discCounts || 'null');
+        await downloadDiscPdf({ name, counts });
+      } finally { pdfBtn.disabled = false; }
+    });
+  }
   const initial = location.hash.slice(1) || (remove ? 'informe' :
     new URLSearchParams(location.search).has('respuesta') ? 'resultados' : 'crear');
   setupCoachTabs(root, initial);

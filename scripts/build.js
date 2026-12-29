@@ -16,9 +16,10 @@ for (const [path, file, type] of [
   ['/arbol.css', 'arbol.css', 'text/css; charset=utf-8'],
   ['/reinvencion.css', 'reinvencion.css', 'text/css; charset=utf-8'],
   ['/logros.css', 'logros.css', 'text/css; charset=utf-8'],
+  ['/procesos.css', 'procesos.css', 'text/css; charset=utf-8'],
   ['/seleccion.css', 'seleccion.css', 'text/css; charset=utf-8'],
   ['/vida-metas.css', 'vida-metas.css', 'text/css; charset=utf-8'],
-  ...['reinvencion', 'reinvencion-contenido', 'logros', 'logros-model', 'equipos-coach', 'seleccion', 'vida-metas', 'seleccion-candidato'].map(
+  ...['coaching-ui', 'procesos-coach', 'reinvencion', 'reinvencion-contenido', 'logros', 'logros-model', 'equipos-coach', 'seleccion', 'vida-metas', 'seleccion-candidato'].map(
     name => ['/' + name + '.js', name + '.js', 'text/javascript; charset=utf-8']),
   ['/seleccion-disc', 'seleccion-disc.html', 'text/html; charset=utf-8'],
   ...['arbol', 'arbol-model', 'arbol-ilustracion', 'arbol-pdf', 'arbol-coach'].map(
@@ -84,6 +85,7 @@ const intakeApi = withoutImports(await readFile('vida-ingreso-api.js', 'utf8'));
 const reinvencionApi = withoutImports(await readFile('reinvencion-api.js', 'utf8'));
 const teamsApiSrc = withoutImports(await readFile('teams-api.js', 'utf8'));
 const logrosApi = withoutImports(await readFile('logros-api.js', 'utf8'));
+const procesosApiSrc = withoutImports(await readFile('procesos-api.js', 'utf8'));
 const seleccionApi = withoutImports(await readFile('seleccion-api.js', 'utf8'));
 const lifeGoalsApi = withoutImports(await readFile('vida-metas-api.js', 'utf8'));
 const intakePdf = withoutImports(assets['/vida-ingreso-pdf.js'].body);
@@ -99,8 +101,9 @@ const api = (await readFile('api.js', 'utf8'))
   .replace("import { lifeGoalsApi } from './vida-metas-api.js';", '')
   .replace("import { reinvencionHandler } from './reinvencion-api.js';", '')
   .replace("import { teamsApi, teamsLinkSession, teamsLogrosSnapshot } from './teams-api.js';", '')
-  .replace("import { logrosApi } from './logros-api.js';", '');
-await writeFile('dist/server/index.js', auth + '\n' + disc + '\n' + assets['/strengths.js'].body + '\n' + assets['/arbol-model.js'].body + '\n' + pdfEngine + intakeModel + '\n' + intakePdf + '\n' + intakeApi + '\n' + reinvencionApi + '\n' + teamsApiSrc + '\n' + logrosApi + '\n' + seleccionApi + '\n' + lifeGoalsApi + '\n' + api + '\nconst assets = ' + JSON.stringify(assets) + ';\n' + `
+  .replace("import { logrosApi } from './logros-api.js';", '')
+  .replace("import { procesosApi } from './procesos-api.js';", '');
+await writeFile('dist/server/index.js', auth + '\n' + disc + '\n' + assets['/strengths.js'].body + '\n' + assets['/arbol-model.js'].body + '\n' + pdfEngine + intakeModel + '\n' + intakePdf + '\n' + intakeApi + '\n' + reinvencionApi + '\n' + teamsApiSrc + '\n' + logrosApi + '\n' + procesosApiSrc + '\n' + seleccionApi + '\n' + lifeGoalsApi + '\n' + api + '\nconst assets = ' + JSON.stringify(assets) + ';\n' + `
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -128,7 +131,7 @@ export default {
       if (url.searchParams.has('codigo')) destination.searchParams.set('codigo', url.searchParams.get('codigo'));
       return new Response(null, { status: 302, headers: { Location: destination.pathname + destination.search, 'Referrer-Policy': 'no-referrer' } });
     }
-    const pageRoutes = ['/rueda-de-la-vida', '/rueda-de-la-vida/', '/dafo-de-la-vida', '/dafo-de-la-vida/', '/test-disc', '/test-disc/', '/coach', '/rueda-de-equipos', '/rueda-de-equipos/', '/retos-del-equipo', '/retos-del-equipo/', '/reinvencion-del-equipo', '/reinvencion-del-equipo/', '/logros-del-equipo', '/logros-del-equipo/', '/diagnostico-individual', '/diagnostico-individual/'];
+    const pageRoutes = ['/rueda-de-la-vida', '/rueda-de-la-vida/', '/dafo-de-la-vida', '/dafo-de-la-vida/', '/test-disc', '/test-disc/', '/coach', '/coach/', '/rueda-de-equipos', '/rueda-de-equipos/', '/retos-del-equipo', '/retos-del-equipo/', '/reinvencion-del-equipo', '/reinvencion-del-equipo/', '/logros-del-equipo', '/logros-del-equipo/', '/diagnostico-individual', '/diagnostico-individual/'];
     const slashRoutes = ['/ingreso-coaching-vida/', '/herramientas/', '/acceso-a-sesiones/', '/arbol-de-la-vida/', '/sesion-ejecutiva/', '/comunicacion-ejecutiva/', '/seleccion-disc/', ...${JSON.stringify(catalogPaths.map(path => path + '/'))}];
     const assetPath = slashRoutes.includes(path) ? path.slice(0, -1) : path;
     const teamsActivity = assetPath === '/coaching-de-equipos' && url.searchParams.has('adn') && !url.searchParams.get('sesion');
