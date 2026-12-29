@@ -1,7 +1,7 @@
-// Sesión de logros · Coaching de Equipos (versión 124).
+// Sesión de logros · Coaching de Equipos (versión 125).
 // Panel del coach, experiencia del participante (Fortalezas, Rueda Final Consolidada,
 // Saboteadores, 5 Poderes del Sabio, Juego grupal sincronizado de los 5 Superpoderes,
-// Observador privado y PDF completo del equipo), Explorador en memoria y PDFs con marca Paola Andrea Peña.
+// Observador privado y PDF ejecutivo completo), Explorador en memoria y PDFs con marca Paola Andrea Peña.
 import { explorerStages } from './explorador.js';
 import { strengths as allStrengths } from './strengths.js';
 import {
@@ -440,6 +440,74 @@ function logrosShowSaveConfirm({ title = 'Guardado con éxito', message = 'Tus c
   logrosSaveToastState.escHandler = onEsc;
   document.addEventListener('keydown', onEsc);
   scheduleAutoClose();
+}
+
+function logrosShowDeleteSessionModal({ teamName = '', onConfirm }) {
+  document.querySelector('[data-logros-delete-modal]')?.remove();
+  const backdrop = document.createElement('div');
+  backdrop.className = 'logros-modal-backdrop';
+  backdrop.setAttribute('data-logros-delete-modal', '1');
+  backdrop.innerHTML =
+    '<div class="logros-modal" role="dialog" aria-modal="true" aria-labelledby="logros-del-title" aria-describedby="logros-del-desc">' +
+      '<div class="logros-modal-head">' +
+        '<h3 class="logros-modal-title" id="logros-del-title">Eliminar sesión de logros</h3>' +
+        '<button type="button" class="logros-save-toast-close" data-del-cancel aria-label="Cerrar ventana">×</button>' +
+      '</div>' +
+      '<p class="logros-modal-warn" id="logros-del-desc">Vas a eliminar definitivamente la sesión de <strong>' + logrosEsc(teamName || 'este equipo') +
+        '</strong>. Esta acción borra la sesión, los aportes, los formatos de Observador y las notas de avance, y <strong>no se puede deshacer</strong>.</p>' +
+      '<form data-del-form novalidate>' +
+        '<label class="field">Escribe <strong>ELIMINAR</strong> para confirmar' +
+          '<input name="confirm" maxlength="10" autocomplete="off" required placeholder="ELIMINAR">' +
+        '</label>' +
+        '<p class="inline-error" role="alert" data-del-error hidden></p>' +
+        '<div class="logros-modal-actions">' +
+          '<button type="button" class="button" data-del-cancel>Cancelar</button>' +
+          '<button type="submit" class="button danger" data-del-submit>Eliminar definitivamente</button>' +
+        '</div>' +
+      '</form>' +
+    '</div>';
+
+  const close = () => {
+    document.removeEventListener('keydown', onKey);
+    backdrop.remove();
+  };
+  const onKey = event => {
+    if (event.key === 'Escape') close();
+  };
+  backdrop.addEventListener('click', event => {
+    if (event.target === backdrop) close();
+  });
+  backdrop.querySelectorAll('[data-del-cancel]').forEach(btn => btn.addEventListener('click', close));
+  document.addEventListener('keydown', onKey);
+
+  const form = backdrop.querySelector('[data-del-form]');
+  const errorBox = backdrop.querySelector('[data-del-error]');
+  const submitBtn = backdrop.querySelector('[data-del-submit]');
+  const input = form.elements.confirm;
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    errorBox.hidden = true;
+    if (String(input.value || '').trim() !== 'ELIMINAR') {
+      errorBox.textContent = 'Escribe exactamente ELIMINAR para confirmar el borrado.';
+      errorBox.hidden = false;
+      input.focus();
+      return;
+    }
+    submitBtn.disabled = true;
+    backdrop.querySelectorAll('[data-del-cancel]').forEach(b => { b.disabled = true; });
+    try {
+      await onConfirm();
+      close();
+    } catch (error) {
+      errorBox.textContent = error?.message || 'No se pudo eliminar la sesión.';
+      errorBox.hidden = false;
+      submitBtn.disabled = false;
+      backdrop.querySelectorAll('[data-del-cancel]').forEach(b => { b.disabled = false; });
+    }
+  });
+
+  document.body.append(backdrop);
+  input.focus();
 }
 
 const logrosSpUiState = {
@@ -1511,8 +1579,26 @@ function readBoardDraftFromContainer(container, currentBoard) {
 }
 
 // ---------------------------------------------------------------------------
-// Generación de PDFs con membrete oficial Paola Andrea Peña + Rueda comparativa
+// Generación de PDFs ejecutivos con membrete oficial Paola Andrea Peña (v125)
 // ---------------------------------------------------------------------------
+export function logrosPdfSafeText(value) {
+  if (value === undefined || value === null) return '';
+  let text = String(value)
+    .replace(/\r\n?/g, '\n')
+    .replace(/→/g, '->')
+    .replace(/←/g, '<-')
+    .replace(/↑/g, '^')
+    .replace(/↓/g, 'v')
+    .replace(/[−–—]/g, '-')
+    .replace(/[•✦★☆✓✔◆◇◎●○]/g, '-')
+    .replace(/…/g, '...')
+    .replace(/[“”]/g, '"')
+    .replace(/[‘’]/g, "'")
+    .replace(/\u00a0/g, ' ');
+  text = text.replace(/[^\t\n\x20-\x7E\xA1-\xFF]/g, '');
+  return text.replace(/[ \t]{2,}/g, ' ').trim();
+}
+
 async function logrosPdfLibrary() {
   if (window.jspdf?.jsPDF) return window.jspdf.jsPDF;
   await new Promise((resolve, reject) => {
@@ -1529,74 +1615,372 @@ async function logrosPdfLibrary() {
 function logrosPdfWriter(pdf, runningSubtitle) {
   const pageWidth = pdf.internal.pageSize.getWidth();
   const pageHeight = pdf.internal.pageSize.getHeight();
-  const margin = 18;
+  const margin = 16;
   const width = pageWidth - margin * 2;
+  const bottomLimit = pageHeight - 18;
   const green = '#103e35';
-  const dark = '#19352e';
-  const muted = '#455951';
+  const greenSoft = '#edf5f1';
+  const dark = '#1b2f29';
+  const muted = '#52655d';
   const gold = '#ae8541';
-  let y = 34;
+  const goldSoft = '#faf5ea';
+  const sand = '#f6f3ec';
+  const border = '#dfd7c8';
+  const altRow = '#faf8f4';
+  const danger = '#9c3a2b';
+  const positive = '#15624a';
+  const safe = v => logrosPdfSafeText(v);
+  const subTitleClean = safe(runningSubtitle);
+  let y = 31;
 
   const mark = () => {
-    const xy = (px, py) => [margin + px * 0.23, 8.5 + py * 0.23];
+    const xy = (px, py) => [margin + px * 0.22, 8 + py * 0.22];
     for (const { color, line, paths } of logrosBrandLogo) {
       const curve = pts => ({ op: 'c', c: [...xy(...pts.slice(2, 4)), ...xy(...pts.slice(4, 6)), ...xy(...pts.slice(6, 8))] });
       const start = pts => ({ op: 'm', c: xy(...pts.slice(0, 2)) });
-      pdf.setDrawColor(color).setFillColor(color).setLineWidth(0.55);
+      pdf.setDrawColor(color).setFillColor(color).setLineWidth(0.5);
       if (line) pdf.path(paths.flatMap(pts => [start(pts), curve(pts)])).stroke();
       else pdf.path([start(paths[0]), ...paths.map(curve), { op: 'h' }]).fill();
     }
-    pdf.setFont('helvetica', 'bold').setFontSize(12.5).setTextColor(dark);
-    pdf.text(logrosBrandTitle, margin + 14.5, 14.5);
+    pdf.setFont('helvetica', 'bold').setFontSize(12).setTextColor(dark);
+    pdf.text(safe(logrosBrandTitle), margin + 13.8, 13.8);
     pdf.setFont('helvetica', 'normal').setFontSize(7.2).setTextColor(muted);
-    pdf.text(logrosBrandSubtitle.split('').join(' '), margin + 14.5, 19.3);
-    pdf.setFont('helvetica', 'normal').setFontSize(8).setTextColor(gold);
-    pdf.text(runningSubtitle, pageWidth - margin, 19.3, { align: 'right' });
-    pdf.setDrawColor(gold).setLineWidth(0.3).line(margin, 23.5, pageWidth - margin, 23.5);
-    y = 33;
+    pdf.text(safe(logrosBrandSubtitle), margin + 13.8, 18.3, { charSpace: 0.45 });
+    pdf.setFont('helvetica', 'bold').setFontSize(7.8).setTextColor(gold);
+    pdf.text(subTitleClean, pageWidth - margin, 18.2, { align: 'right' });
+    pdf.setDrawColor(gold).setLineWidth(0.32).line(margin, 22.2, pageWidth - margin, 22.2);
+    y = 30.5;
   };
+
   const ensure = space => {
-    if (y + space > pageHeight - 17) {
+    if (y + space > bottomLimit) {
       pdf.addPage();
       mark();
+      return true;
     }
+    return false;
   };
-  const write = (value, { size = 10, bold = false, italic = false, color = dark, indent = 0, gap = 2 } = {}) => {
+
+  const write = (value, { size = 9.4, bold = false, italic = false, color = dark, indent = 0, gap = 2 } = {}) => {
+    const clean = safe(value);
+    if (!clean) return;
     const style = bold ? 'bold' : italic ? 'italic' : 'normal';
-    const lines = pdf.splitTextToSize(String(value ?? ''), width - indent);
-    const height = size * 0.46;
+    pdf.setFont('helvetica', style).setFontSize(size);
+    const lines = pdf.splitTextToSize(clean, Math.max(20, width - indent));
+    const lineH = size * 0.44;
     for (const line of lines) {
-      ensure(height + 1);
+      ensure(lineH + 1);
       pdf.setFont('helvetica', style).setFontSize(size).setTextColor(color);
       pdf.text(line, margin + indent, y);
-      y += height;
+      y += lineH;
     }
     y += gap;
   };
-  const heading = value => {
-    ensure(14);
+
+  const coverHeader = ({ title, subtitle = '', metaPairs = [], kpis = [] } = {}) => {
+    // Title band
+    pdf.setFillColor(green).rect(margin, y - 3.5, 22, 1.3, 'F');
+    y += 5.5;
+    pdf.setFont('helvetica', 'bold').setFontSize(17.5).setTextColor(green);
+    const titleLines = pdf.splitTextToSize(safe(title), width);
+    for (const line of titleLines) {
+      pdf.text(line, margin, y);
+      y += 7.2;
+    }
+    if (subtitle) {
+      pdf.setFont('helvetica', 'normal').setFontSize(9.4).setTextColor(muted);
+      const subLines = pdf.splitTextToSize(safe(subtitle), width);
+      for (const line of subLines) {
+        pdf.text(line, margin, y);
+        y += 4.2;
+      }
+    }
+    y += 2.5;
+
+    // 2-column Metadata card
+    const validMeta = metaPairs.filter(([, val]) => safe(val));
+    if (validMeta.length) {
+      const colW = (width - 12) / 2;
+      const rows = [];
+      for (let i = 0; i < validMeta.length; i += 2) {
+        const left = validMeta[i];
+        const right = validMeta[i + 1] || null;
+        pdf.setFont('helvetica', 'normal').setFontSize(8.7);
+        const lLines = pdf.splitTextToSize(safe(left[1]), colW - 2);
+        const rLines = right ? pdf.splitTextToSize(safe(right[1]), colW - 2) : [];
+        const rowH = Math.max(lLines.length, rLines.length, 1) * 3.8 + 4.8;
+        rows.push({ left, right, lLines, rLines, rowH });
+      }
+      const boxH = rows.reduce((sum, r) => sum + r.rowH, 0) + 5;
+      ensure(boxH + 4);
+      pdf.setFillColor(sand).setDrawColor(border).setLineWidth(0.3);
+      pdf.roundedRect(margin, y, width, boxH, 2.2, 2.2, 'FD');
+      pdf.setFillColor(gold).roundedRect(margin, y, 2.2, boxH, 1, 1, 'F');
+      let cy = y + 5.2;
+      for (const row of rows) {
+        pdf.setFont('helvetica', 'bold').setFontSize(7.4).setTextColor(muted);
+        pdf.text(safe(row.left[0]).toUpperCase(), margin + 5.5, cy);
+        pdf.setFont('helvetica', 'normal').setFontSize(8.8).setTextColor(dark);
+        row.lLines.forEach((ln, idx) => pdf.text(ln, margin + 5.5, cy + 3.8 + idx * 3.8));
+        if (row.right) {
+          const rx = margin + 8 + colW;
+          pdf.setFont('helvetica', 'bold').setFontSize(7.4).setTextColor(muted);
+          pdf.text(safe(row.right[0]).toUpperCase(), rx, cy);
+          pdf.setFont('helvetica', 'normal').setFontSize(8.8).setTextColor(dark);
+          row.rLines.forEach((ln, idx) => pdf.text(ln, rx, cy + 3.8 + idx * 3.8));
+        }
+        cy += row.rowH;
+      }
+      y += boxH + 4.5;
+    }
+
+    // 4-KPI horizontal card row
+    if (kpis.length) {
+      const gapX = 3.2;
+      const count = kpis.length;
+      const cardW = (width - gapX * (count - 1)) / count;
+      const cardH = 20.5;
+      ensure(cardH + 4);
+      kpis.forEach((kpi, idx) => {
+        const x = margin + idx * (cardW + gapX);
+        const acc = kpi.accent || green;
+        pdf.setFillColor('#ffffff').setDrawColor(border).setLineWidth(0.3);
+        pdf.roundedRect(x, y, cardW, cardH, 2, 2, 'FD');
+        pdf.setFillColor(acc).rect(x + 0.3, y + 0.2, cardW - 0.6, 1.5, 'F');
+        pdf.setFont('helvetica', 'bold').setFontSize(6.8).setTextColor(muted);
+        pdf.text(safe(kpi.label).toUpperCase(), x + 3, y + 6.2);
+        pdf.setFont('helvetica', 'bold').setFontSize(12.5).setTextColor(kpi.valueColor || acc);
+        pdf.text(safe(kpi.value), x + 3, y + 13.2);
+        if (kpi.note) {
+          pdf.setFont('helvetica', 'normal').setFontSize(7.1).setTextColor(muted);
+          const noteTxt = pdf.splitTextToSize(safe(kpi.note), cardW - 6)[0] || '';
+          pdf.text(noteTxt, x + 3, y + 18);
+        }
+      });
+      y += cardH + 5.5;
+    }
+  };
+
+  const sectionHeader = (num, title, subtitle = '') => {
+    ensure(30);
+    y += 2.5;
+    const bandH = subtitle ? 14.5 : 10.2;
+    pdf.setFillColor('#f2efe7').setDrawColor('#e2dacb').setLineWidth(0.25);
+    pdf.roundedRect(margin, y, width, bandH, 2, 2, 'FD');
+    // Number badge
+    const numStr = safe(num);
+    pdf.setFillColor(green).roundedRect(margin + 2.6, y + 2, 8.2, 6.4, 1.4, 1.4, 'F');
+    pdf.setFont('helvetica', 'bold').setFontSize(9.2).setTextColor('#ffffff');
+    pdf.text(numStr, margin + 6.7, y + 6.4, { align: 'center' });
+    // Title
+    pdf.setFont('helvetica', 'bold').setFontSize(11).setTextColor(green);
+    pdf.text(safe(title), margin + 13.2, y + 6.5);
+    if (subtitle) {
+      pdf.setFont('helvetica', 'normal').setFontSize(8.1).setTextColor(muted);
+      pdf.text(safe(subtitle), margin + 13.2, y + 11.8);
+    }
+    y += bandH + 4;
+  };
+
+  const subHeading = (title, tag = '', tagKind = 'group') => {
+    ensure(38);
+    y += 1;
+    let x = margin;
+    if (tag) {
+      const cleanTag = safe(tag).toUpperCase();
+      pdf.setFont('helvetica', 'bold').setFontSize(6.8);
+      const tagW = pdf.getTextWidth(cleanTag) + 4.8;
+      const bg = tagKind === 'individual' ? '#f5ead5' : '#e3f2eb';
+      const fg = tagKind === 'individual' ? '#7a541a' : green;
+      pdf.setFillColor(bg).roundedRect(x, y - 3.6, tagW, 4.9, 1.2, 1.2, 'F');
+      pdf.setTextColor(fg).text(cleanTag, x + 2.4, y - 0.3);
+      x += tagW + 2.8;
+    }
+    pdf.setFont('helvetica', 'bold').setFontSize(9.8).setTextColor(dark);
+    pdf.text(safe(title), x, y);
+    pdf.setDrawColor('#e5ded0').setLineWidth(0.22).line(margin, y + 1.8, margin + width, y + 1.8);
+    y += 5.5;
+  };
+
+  const drawCard = ({ title = '', badge = '', accent = green, fill = '#ffffff', meta = '', lines = [], body = '' } = {}) => {
+    const cleanTitle = safe(title);
+    const cleanBadge = safe(badge);
+    const cleanMeta = safe(meta);
+    const cleanLines = (lines || []).map(l => safe(l)).filter(Boolean);
+    const cleanBody = safe(body);
+    const innerX = margin + 5.8;
+    const innerW = width - 9.8;
+
+    let badgeW = 0;
+    if (cleanBadge) {
+      pdf.setFont('helvetica', 'bold').setFontSize(7.2);
+      badgeW = pdf.getTextWidth(cleanBadge) + 5.2;
+    }
+    pdf.setFont('helvetica', 'bold').setFontSize(9.4);
+    const titleLines = cleanTitle ? pdf.splitTextToSize(cleanTitle, Math.max(40, innerW - (badgeW ? badgeW + 4 : 0))) : [];
+    pdf.setFont('helvetica', 'italic').setFontSize(8.4);
+    const metaLines = cleanMeta ? pdf.splitTextToSize(cleanMeta, innerW) : [];
+    pdf.setFont('helvetica', 'normal').setFontSize(8.7);
+    const wrappedBulletLines = cleanLines.flatMap(item => pdf.splitTextToSize(item, innerW));
+    const bodyLines = cleanBody ? pdf.splitTextToSize(cleanBody, innerW) : [];
+
+    let cardH = 5.6; // top + bottom padding
+    if (titleLines.length) cardH += titleLines.length * 4.2 + 1.2;
+    if (metaLines.length) cardH += metaLines.length * 3.8 + 1.2;
+    if (wrappedBulletLines.length) cardH += wrappedBulletLines.length * 4 + 1;
+    if (bodyLines.length) cardH += bodyLines.length * 4 + 0.8;
+    if (cardH < 12) cardH = 12;
+
+    if (cardH <= 165) {
+      ensure(cardH + 3);
+      pdf.setFillColor(fill).setDrawColor(border).setLineWidth(0.28);
+      pdf.roundedRect(margin, y, width, cardH, 2, 2, 'FD');
+      pdf.setFillColor(accent).roundedRect(margin, y, 2.3, cardH, 1, 1, 'F');
+
+      let cy = y + 4.8;
+      if (cleanBadge) {
+        const bx = margin + width - 3.6 - badgeW;
+        pdf.setFillColor(accent).roundedRect(bx, y + 2.2, badgeW, 5, 1.2, 1.2, 'F');
+        pdf.setFont('helvetica', 'bold').setFontSize(7).setTextColor('#ffffff');
+        pdf.text(cleanBadge, bx + badgeW / 2, y + 5.5, { align: 'center' });
+      }
+      if (titleLines.length) {
+        pdf.setFont('helvetica', 'bold').setFontSize(9.4).setTextColor(accent);
+        titleLines.forEach(ln => { pdf.text(ln, innerX, cy); cy += 4.2; });
+        cy += 1.2;
+      }
+      if (metaLines.length) {
+        pdf.setFont('helvetica', 'italic').setFontSize(8.4).setTextColor(dark);
+        metaLines.forEach(ln => { pdf.text(ln, innerX, cy); cy += 3.8; });
+        cy += 1.2;
+      }
+      if (wrappedBulletLines.length) {
+        pdf.setFont('helvetica', 'normal').setFontSize(8.7).setTextColor(dark);
+        wrappedBulletLines.forEach(ln => { pdf.text(ln, innerX, cy); cy += 4; });
+        cy += 1;
+      }
+      if (bodyLines.length) {
+        pdf.setFont('helvetica', 'normal').setFontSize(8.7).setTextColor(muted);
+        bodyLines.forEach(ln => { pdf.text(ln, innerX, cy); cy += 4; });
+      }
+      y += cardH + 3.2;
+    } else {
+      // Very long text fallback: paginated clean block with left accent bar
+      ensure(18);
+      if (cleanTitle) write(cleanTitle + (cleanBadge ? ' [' + cleanBadge + ']' : ''), { size: 9.6, bold: true, color: accent, indent: 3, gap: 1 });
+      if (cleanMeta) write(cleanMeta, { size: 8.5, italic: true, color: dark, indent: 3, gap: 1 });
+      for (const ln of cleanLines) write(ln, { size: 8.7, color: dark, indent: 3, gap: 1 });
+      if (cleanBody) write(cleanBody, { size: 8.7, color: muted, indent: 3, gap: 3 });
+    }
+  };
+
+  const drawStatRow = items => {
+    if (!items?.length) return;
+    const gapX = 3.2;
+    const cardW = (width - gapX * (items.length - 1)) / items.length;
+    const cardH = 15.5;
+    ensure(cardH + 3);
+    items.forEach((item, idx) => {
+      const x = margin + idx * (cardW + gapX);
+      pdf.setFillColor(sand).setDrawColor(border).setLineWidth(0.25);
+      pdf.roundedRect(x, y, cardW, cardH, 1.8, 1.8, 'FD');
+      pdf.setFont('helvetica', 'normal').setFontSize(7.8).setTextColor(muted);
+      pdf.text(safe(item.label), x + 3.2, y + 6.2);
+      pdf.setFont('helvetica', 'bold').setFontSize(12).setTextColor(item.color || green);
+      pdf.text(safe(item.value), x + 3.2, y + 12.6);
+    });
+    y += cardH + 4;
+  };
+
+  const drawTable = (headers, rows, colWidths, aligns = []) => {
+    if (!headers?.length || !rows?.length) return;
+    const headH = 7.4;
+    const drawHead = () => {
+      pdf.setFillColor(green).roundedRect(margin, y, width, headH, 1.2, 1.2, 'F');
+      pdf.setFont('helvetica', 'bold').setFontSize(8.1).setTextColor('#ffffff');
+      let cx = margin;
+      headers.forEach((h, idx) => {
+        const w = colWidths[idx];
+        const align = aligns[idx] || 'left';
+        const tx = align === 'right' ? cx + w - 2.4 : align === 'center' ? cx + w / 2 : cx + 2.4;
+        pdf.text(safe(h), tx, y + 5, { align });
+        cx += w;
+      });
+      y += headH;
+    };
+
+    ensure(headH + 10);
+    drawHead();
+
+    rows.forEach((row, rIdx) => {
+      const wrapped = row.map((cell, cIdx) => {
+        const rawText = cell && typeof cell === 'object' ? cell.text : cell;
+        const isBold = Boolean(cell && typeof cell === 'object' && cell.bold);
+        pdf.setFont('helvetica', isBold ? 'bold' : 'normal').setFontSize(8.2);
+        return pdf.splitTextToSize(safe(rawText || '-'), Math.max(10, colWidths[cIdx] - 4.8));
+      });
+      const maxLines = Math.max(1, ...wrapped.map(lines => lines.length));
+      const rowH = maxLines * 3.7 + 3.8;
+      if (ensure(rowH + 1.5)) drawHead();
+
+      pdf.setFillColor(rIdx % 2 === 0 ? '#ffffff' : altRow).rect(margin, y, width, rowH, 'F');
+      pdf.setDrawColor('#e5ded0').setLineWidth(0.2).line(margin, y + rowH, margin + width, y + rowH);
+      let cx = margin;
+      wrapped.forEach((lines, cIdx) => {
+        const cell = row[cIdx];
+        const w = colWidths[cIdx];
+        const align = aligns[cIdx] || 'left';
+        const isBold = Boolean(cell && typeof cell === 'object' && cell.bold);
+        const color = (cell && typeof cell === 'object' && cell.color) || (cIdx === 0 ? dark : muted);
+        const tx = align === 'right' ? cx + w - 2.4 : align === 'center' ? cx + w / 2 : cx + 2.4;
+        pdf.setFont('helvetica', isBold ? 'bold' : 'normal').setFontSize(8.2).setTextColor(color);
+        lines.forEach((ln, lIdx) => {
+          pdf.text(ln, tx, y + 4.4 + lIdx * 3.7, { align });
+        });
+        cx += w;
+      });
+      y += rowH;
+    });
+    pdf.setDrawColor(border).setLineWidth(0.25).line(margin, y, margin + width, y);
+    y += 4.5;
+  };
+
+  const drawBars = (items, barColor = green) => {
+    if (!items?.length) return;
+    const maxVal = Math.max(1, ...items.map(i => Number(i.count) || 0));
+    const labelW = 58;
+    const valW = 18;
+    const trackW = width - labelW - valW - 6;
+    for (const item of items) {
+      ensure(7.5);
+      const count = Number(item.count) || 0;
+      const pct = Math.max(0.04, count / maxVal);
+      const label = safe(item.label);
+      const shortLbl = label.length > 32 ? label.slice(0, 30) + '...' : label;
+      pdf.setFont('helvetica', 'normal').setFontSize(8.4).setTextColor(dark);
+      pdf.text(shortLbl, margin, y + 3.4);
+      const tx = margin + labelW + 2;
+      pdf.setFillColor('#ede8dd').roundedRect(tx, y + 0.6, trackW, 3.8, 1.8, 1.8, 'F');
+      pdf.setFillColor(barColor).roundedRect(tx, y + 0.6, Math.max(3, trackW * pct), 3.8, 1.8, 1.8, 'F');
+      pdf.setFont('helvetica', 'bold').setFontSize(8.3).setTextColor(dark);
+      pdf.text(safe(item.detail || String(count)), margin + width, y + 3.4, { align: 'right' });
+      y += 6.6;
+    }
     y += 2;
-    pdf.setFillColor('#f7f4ee').roundedRect(margin, y - 4.4, width, 7.8, 1.4, 1.4, 'F');
-    pdf.setFont('helvetica', 'bold').setFontSize(11.5).setTextColor(green);
-    pdf.text(value, margin + 3, y + 0.8);
-    y += 7.2;
   };
-  const labelValue = (label, value) => {
-    write(label, { size: 9.4, bold: true, color: green, gap: 0.4 });
-    write(value === undefined || value === null || value === '' ? '-' : String(value), { size: 9.8, color: muted, gap: 2.3 });
-  };
-  const divider = () => {
-    ensure(7);
-    pdf.setDrawColor('#e7e0d5').setLineWidth(0.25).line(margin, y, margin + width, y);
-    y += 4;
-  };
+
   const drawWheel = comparison => {
     const rows = comparison?.rows || [];
     if (!rows.length) return;
-    ensure(92);
+    const boxH = 88;
+    ensure(boxH + 4);
+    const boxTop = y;
+    pdf.setFillColor('#fbf9f5').setDrawColor(border).setLineWidth(0.3);
+    pdf.roundedRect(margin, boxTop, width, boxH, 2.5, 2.5, 'FD');
+
     const cx = pageWidth / 2;
-    const cy = y + 38;
-    const radius = 27;
+    const cy = boxTop + 39.5;
+    const radius = 24.5;
     const total = rows.length;
     const pointAt = (i, v) => {
       const a = -Math.PI / 2 + (i * Math.PI * 2) / total;
@@ -1611,21 +1995,26 @@ function logrosPdfWriter(pdf, runningSubtitle) {
         pdf.line(pts[i][0], pts[i][1], next[0], next[1]);
       }
     }
-    pdf.setFont('helvetica', 'normal').setFontSize(7).setTextColor(dark);
+    pdf.setFont('helvetica', 'normal').setFontSize(6.9).setTextColor(dark);
     for (let i = 0; i < total; i++) {
       const outer = pointAt(i, 10);
       pdf.setDrawColor('#d8ccb9').setLineWidth(0.2).line(cx, cy, outer[0], outer[1]);
       const a = -Math.PI / 2 + (i * Math.PI * 2) / total;
-      const lx = cx + Math.cos(a) * (radius + 6);
-      const ly = cy + Math.sin(a) * (radius + 5);
-      const align = Math.cos(a) > 0.2 ? 'left' : Math.cos(a) < -0.2 ? 'right' : 'center';
-      const label = rows[i].name.length > 26 ? rows[i].name.slice(0, 25) + '…' : rows[i].name;
-      pdf.text(label, lx, ly + 1, { align });
+      const cosA = Math.cos(a);
+      const sinA = Math.sin(a);
+      const lx = cx + cosA * (radius + 6.2);
+      const ly = cy + sinA * (radius + 5.2);
+      const align = cosA > 0.2 ? 'left' : cosA < -0.2 ? 'right' : 'center';
+      const labelLines = pdf.splitTextToSize(safe(rows[i].name), 36).slice(0, 2);
+      const baseOffset = sinA < -0.7 ? -(labelLines.length - 1) * 2.5 : 0.8;
+      labelLines.forEach((ln, lIdx) => {
+        pdf.text(ln, lx, ly + baseOffset + lIdx * 3.0, { align });
+      });
     }
     const initPts = rows.map((r, i) => (typeof r.initial === 'number' ? pointAt(i, r.initial) : null));
     if (initPts.every(Boolean)) {
-      pdf.setDrawColor(gold).setLineWidth(0.75);
-      if (typeof pdf.setLineDashPattern === 'function') pdf.setLineDashPattern([1.5, 1.2], 0);
+      pdf.setDrawColor(gold).setLineWidth(0.8);
+      if (typeof pdf.setLineDashPattern === 'function') pdf.setLineDashPattern([1.6, 1.2], 0);
       for (let i = 0; i < initPts.length; i++) {
         const next = initPts[(i + 1) % initPts.length];
         pdf.line(initPts[i][0], initPts[i][1], next[0], next[1]);
@@ -1636,7 +2025,7 @@ function logrosPdfWriter(pdf, runningSubtitle) {
     }
     const curPts = rows.map((r, i) => (typeof r.current === 'number' ? pointAt(i, r.current) : null));
     if (curPts.every(Boolean)) {
-      pdf.setDrawColor(green).setLineWidth(0.9);
+      pdf.setDrawColor(green).setLineWidth(1);
       for (let i = 0; i < curPts.length; i++) {
         const next = curPts[(i + 1) % curPts.length];
         pdf.line(curPts[i][0], curPts[i][1], next[0], next[1]);
@@ -1644,71 +2033,105 @@ function logrosPdfWriter(pdf, runningSubtitle) {
       pdf.setFillColor(green);
       for (const [px, py] of curPts) pdf.circle(px, py, 1.05, 'F');
     }
-    pdf.setFillColor('#ffffff').setDrawColor(green).setLineWidth(0.3).circle(cx, cy, 7.2, 'FD');
+    pdf.setFillColor('#ffffff').setDrawColor(green).setLineWidth(0.35).circle(cx, cy, 7.0, 'FD');
     pdf.setFont('helvetica', 'bold').setFontSize(8.2).setTextColor(green);
     const val = comparison.currentAverage !== null ? logrosFormatScore(comparison.currentAverage) : logrosFormatScore(comparison.initialAverage);
-    pdf.text(val, cx, cy + 1, { align: 'center' });
-    pdf.setFont('helvetica', 'normal').setFontSize(5.4).setTextColor(muted);
-    pdf.text(comparison.currentAverage !== null ? 'CIERRE' : 'INICIAL', cx, cy + 3.8, { align: 'center' });
-    y = cy + radius + 13;
+    pdf.text(safe(val), cx, cy + 0.9, { align: 'center' });
+    pdf.setFont('helvetica', 'normal').setFontSize(5.2).setTextColor(muted);
+    pdf.text(comparison.currentAverage !== null ? 'CIERRE' : 'INICIAL', cx, cy + 3.6, { align: 'center' });
+
+    // Legend bar cleanly aligned inside frame bottom
+    const legY = boxTop + boxH - 5.2;
+    pdf.setDrawColor('#e5ded0').setLineWidth(0.2).line(margin + 5, legY - 4.4, margin + width - 5, legY - 4.4);
     pdf.setFont('helvetica', 'normal').setFontSize(8).setTextColor(muted);
-    pdf.setFillColor(gold).rect(margin, y - 2.3, 4, 2, 'F');
-    pdf.text('Rueda inicial (' + logrosFormatScore(comparison.initialAverage) + ')', margin + 6, y);
-    pdf.setFillColor(green).rect(margin + 58, y - 2.3, 4, 2, 'F');
-    pdf.text('Cierre (' + logrosFormatScore(comparison.currentAverage) + ' · ' + (comparison.voterCount || 0) + ' votos)', margin + 64, y);
+    pdf.setFillColor(gold).rect(margin + 6, legY - 2.2, 4.5, 2, 'F');
+    pdf.text(safe('Rueda inicial (' + logrosFormatScore(comparison.initialAverage) + ')'), margin + 12.2, legY);
+    pdf.setFillColor(green).rect(margin + 66, legY - 2.2, 4.5, 2, 'F');
+    pdf.text(safe('Rueda final (' + logrosFormatScore(comparison.currentAverage) + ' · ' + (comparison.voterCount || 0) + ' resp.)'), margin + 72.2, legY);
     if (comparison.deltaAverage !== null) {
-      pdf.setFont('helvetica', 'bold').setTextColor(green);
-      pdf.text('Variación: ' + logrosFormatDelta(comparison.deltaAverage), pageWidth - margin, y, { align: 'right' });
+      pdf.setFont('helvetica', 'bold').setTextColor(comparison.deltaAverage > 0 ? positive : comparison.deltaAverage < 0 ? danger : dark);
+      pdf.text(safe('Variación: ' + logrosFormatDelta(comparison.deltaAverage)), margin + width - 6, legY, { align: 'right' });
     }
-    y += 6.5;
+    y = boxTop + boxH + 3.5;
   };
+
   const finish = () => {
     const total = pdf.getNumberOfPages();
     for (let page = 1; page <= total; page++) {
       pdf.setPage(page);
-      pdf.setFont('helvetica', 'normal').setFontSize(8.4).setTextColor(muted);
-      pdf.text(logrosBrandTitle + ' · Sesión de logros · Confidencial', margin, pageHeight - 9);
-      pdf.text(page + ' / ' + total, pageWidth - margin, pageHeight - 9, { align: 'right' });
+      pdf.setDrawColor('#e5ded0').setLineWidth(0.22).line(margin, pageHeight - 13, pageWidth - margin, pageHeight - 13);
+      pdf.setFont('helvetica', 'normal').setFontSize(8).setTextColor(muted);
+      pdf.text(safe(logrosBrandTitle + ' · Sesión de logros · Documento confidencial'), margin, pageHeight - 8.8);
+      pdf.text(safe('Página ' + page + ' de ' + total), pageWidth - margin, pageHeight - 8.8, { align: 'right' });
     }
   };
+
   mark();
-  return { write, heading, labelValue, divider, drawWheel, finish, muted, green, gold };
+  return {
+    write, coverHeader, sectionHeader, subHeading, drawCard, drawStatRow, drawTable, drawBars, drawWheel, finish,
+    green, greenSoft, dark, muted, gold, goldSoft, sand, danger, positive,
+  };
 }
 
-function logrosObservadorPdf(Pdf, { session, observation, draftLabel = '' }) {
+export function logrosObservadorPdf(Pdf, { session, observation, draftLabel = '' }) {
   const data = logrosNormalizeData(observation.data);
   const pdf = new Pdf({ format: 'a4', unit: 'mm', compress: true });
   const writer = logrosPdfWriter(pdf, 'El Cliente en el rol de Observador');
-  const { muted } = writer;
-  writer.write('El Cliente en el rol de Observador', { size: 17, bold: true, color: writer.green, gap: 2 });
-  if (draftLabel) writer.write(draftLabel, { size: 9.5, bold: true, color: '#855f29', gap: 3 });
-  writer.labelValue('Organización', session.organization);
-  writer.labelValue('Equipo', session.teamName);
-  writer.labelValue('Coach', session.coachName || logrosBrandTitle);
-  writer.labelValue('Fecha', logrosFormatDate(session.sessionDate));
-  if (session.leaderName) writer.labelValue('Líder de equipo', session.leaderName);
-  writer.labelValue('Integrante', observation.name);
-  writer.divider();
-  writer.write('Estimado cliente: para mí como coach es importante establecer un alto nivel de confiabilidad con usted. ' +
-    'Le invito a evaluar de forma constructiva su experiencia de coaching; le agradezco su claridad y honestidad.', { color: muted });
-  writer.heading('Nivel de satisfacción con el proceso de coaching');
-  writer.write(logrosSatisfactionLabel(data.satisfaction), { gap: 3 });
-  writer.heading('Factores de observación');
-  for (const [key, label] of logrosFactors) writer.labelValue(label, data[key]);
-  writer.heading('Preguntas abiertas');
-  for (const [key, label] of logrosOpen) writer.labelValue(label, data[key]);
-  writer.divider();
-  writer.labelValue('Firma Líder de Equipo', session.leaderName ? session.leaderName + ' (registro del coach)' : '______________________________');
-  writer.labelValue('Firma Integrante Equipo', observation.name +
-    (observation.submittedAt ? ' - Enviado el ' + logrosFormatDateTime(observation.submittedAt) : ' - Sin enviar'));
+  const metaPairs = [
+    ['Organización', session.organization],
+    ['Equipo', session.teamName],
+    ['Coach', session.coachName || logrosBrandTitle],
+    ['Fecha', logrosFormatDate(session.sessionDate)],
+    ['Integrante', observation.name],
+    ...(session.leaderName ? [['Líder de equipo', session.leaderName]] : []),
+  ];
+  writer.coverHeader({
+    title: 'El Cliente en el rol de Observador',
+    subtitle: draftLabel || 'Evaluación confidencial de la experiencia de coaching',
+    metaPairs,
+    kpis: [
+      { label: 'Nivel de satisfacción', value: logrosSatisfactionLabel(data.satisfaction), accent: writer.green },
+      { label: 'Estado del formato', value: observation.submittedAt ? 'Enviado' : 'Borrador', note: observation.submittedAt ? logrosFormatDateTime(observation.submittedAt) : 'Pendiente de envío', accent: writer.gold },
+    ],
+  });
+  writer.drawCard({
+    title: 'Nota de confidencialidad',
+    accent: writer.gold,
+    fill: writer.goldSoft,
+    body: 'Estimado cliente: para mí como coach es importante establecer un alto nivel de confiabilidad con usted. Le invito a evaluar de forma constructiva su experiencia de coaching; le agradezco su claridad y honestidad.',
+  });
+  writer.sectionHeader('1', 'Factores de observación', 'Confianza, preguntas, respeto y escucha durante el proceso');
+  writer.drawTable(
+    ['Factor de observación', 'Respuesta'],
+    logrosFactors.map(([key, label]) => [label, data[key] || 'Sin respuesta']),
+    [72, 106],
+  );
+  writer.sectionHeader('2', 'Preguntas abiertas', 'Reflexiones, resultados concretos y recomendaciones');
+  writer.drawTable(
+    ['Pregunta', 'Respuesta'],
+    logrosOpen.map(([key, label]) => [label, data[key] || 'Sin respuesta']),
+    [72, 106],
+  );
+  writer.drawCard({
+    title: 'Registro y firmas',
+    accent: writer.green,
+    fill: writer.sand,
+    lines: [
+      'Líder de Equipo: ' + (session.leaderName ? session.leaderName + ' (registro del coach)' : '______________________________'),
+      'Integrante del Equipo: ' + observation.name + (observation.submittedAt ? ' - Enviado el ' + logrosFormatDateTime(observation.submittedAt) : ' - Sin enviar'),
+    ],
+  });
   writer.finish();
   return pdf;
 }
 
-function logrosInformePdf(Pdf, session, { includeObserver = true } = {}) {
+export function logrosInformePdf(Pdf, session, { includeObserver = true, participantOwn = null } = {}) {
   const pdf = new Pdf({ format: 'a4', unit: 'mm', compress: true });
-  const writer = logrosPdfWriter(pdf, includeObserver ? 'Informe consolidado (Coach)' : 'Informe completo del equipo');
-  const { muted, green } = writer;
+  const runningSub = participantOwn?.name
+    ? 'Memoria de sesión - ' + participantOwn.name
+    : includeObserver ? 'Informe consolidado (Coach)' : 'Informe completo del equipo';
+  const writer = logrosPdfWriter(pdf, runningSub);
+  const { green, greenSoft, gold, goldSoft, sand, dark, muted, positive, danger } = writer;
   const summary = session.summary || { members: 0, submitted: 0, satisfaction: { muy: 0, satisfecho: 0, poco: 0, nada: 0 } };
   const submitted = Array.isArray(session.observations) ? session.observations.filter(observation => observation.submittedAt) : [];
   const comp = session.wheelComparison || logrosComputeWheelComparison(session.wheelBaseline, []);
@@ -1718,180 +2141,457 @@ function logrosInformePdf(Pdf, session, { includeObserver = true } = {}) {
   const notes = Array.isArray(session.notes) ? session.notes : [];
   const closing = session.closing || {};
 
-  writer.write('Informe Completo · Sesión de Logros', { size: 17.5, bold: true, color: green, gap: 1.5 });
-  writer.write(includeObserver
-    ? 'Coaching de Equipos · Consolidado completo de la sesión y formatos de Observador (Coach)'
-    : 'Coaching de Equipos · Memoria completa de la sesión y aportes del equipo', { size: 9.6, color: muted, gap: 4 });
-  writer.labelValue('Organización', session.organization);
-  writer.labelValue('Equipo', session.teamName);
-  writer.labelValue('Coach', session.coachName || logrosBrandTitle);
-  if (session.leaderName) writer.labelValue('Líder de equipo', session.leaderName);
-  writer.labelValue('Fecha de la sesión', logrosFormatDate(session.sessionDate));
-  writer.labelValue('Código de la sesión', session.code);
-  if (session.context?.retos?.focus) {
-    writer.labelValue('Foco del proceso', session.context.retos.focus + (session.context.retos.smartGoal ? ' · Meta: ' + session.context.retos.smartGoal : ''));
-  }
-  writer.divider();
+  // Portada / encabezado ejecutivo
+  const metaPairs = [
+    ['Organización', session.organization],
+    ['Equipo', session.teamName],
+    ['Coach', session.coachName || logrosBrandTitle],
+    ['Fecha de la sesión', logrosFormatDate(session.sessionDate)],
+    ...(session.leaderName ? [['Líder de equipo', session.leaderName]] : []),
+    ['Código de sesión', session.code],
+    ...(participantOwn?.name ? [['Participante (copia personal)', participantOwn.name]] : []),
+    ...(session.context?.retos?.focus ? [['Foco del proceso', session.context.retos.focus + (session.context.retos.smartGoal ? ' · Meta: ' + session.context.retos.smartGoal : '')]] : []),
+  ];
+  const deltaColor = comp.deltaAverage > 0 ? positive : comp.deltaAverage < 0 ? danger : dark;
+  writer.coverHeader({
+    title: 'Informe Completo · Sesión de Logros',
+    subtitle: participantOwn?.name
+      ? 'Recorrido individual de ' + participantOwn.name + ', Rueda Final consolidada, cartas de los 5 Superpoderes y acuerdos del equipo'
+      : includeObserver
+        ? 'Informe ejecutivo consolidado del equipo y formatos privados de Observador (Versión Coach)'
+        : 'Memoria completa de la sesión, Rueda Final consolidada, cartas de los 5 Superpoderes y acuerdos del equipo',
+    metaPairs,
+    kpis: [
+      { label: 'Rueda inicial', value: logrosFormatScore(comp.initialAverage) + ' / 10', note: 'Línea base del equipo', accent: gold },
+      { label: 'Rueda final', value: logrosFormatScore(comp.currentAverage) + ' / 10', note: (comp.voterCount || 0) + ' respuestas', accent: green },
+      { label: 'Variación', value: logrosFormatDelta(comp.deltaAverage), note: 'Cierre vs. inicial', accent: deltaColor, valueColor: deltaColor },
+      includeObserver
+        ? { label: 'Observadores', value: summary.submitted + ' / ' + summary.members, note: 'Formatos enviados', accent: '#2c5a7a' }
+        : { label: 'Participación', value: String(contributions.length), note: 'Integrantes con aportes', accent: '#2c5a7a' },
+    ],
+  });
 
-  // 1. Evolución Rueda de Equipos
-  writer.heading('1. Evolución de la Rueda de Equipos (Calificación inicial vs. Nueva calificación de cierre)');
+  let secNum = 0;
+  const nextSec = () => String(++secNum);
+
+  // =========================================================================
+  // SECCIÓN PERSONAL DEL PARTICIPANTE (solo cuando se descarga con participantOwn)
+  // =========================================================================
+  if (participantOwn) {
+    const pName = participantOwn.name || 'Integrante';
+    writer.sectionHeader(
+      nextSec(),
+      'Mi recorrido individual en esta Sesión de Logros',
+      'Tus aportes personales trabajados en Fortalezas, Rueda Final, Saboteadores y Poderes del Sabio (' + pName + ')',
+    );
+
+    // 1A. Fortalezas individuales
+    writer.subHeading('Mis fortalezas en acción', 'INDIVIDUAL', 'individual');
+    const pStrUsed = participantOwn.strengths?.used || [];
+    const pStrNote = participantOwn.strengths?.note || '';
+    writer.drawCard({
+      title: pStrUsed.length ? pStrUsed.join(' · ') : 'Sin fortalezas seleccionadas aún',
+      badge: 'Individual',
+      accent: gold,
+      fill: goldSoft,
+      body: pStrNote || 'Sin reflexión individual registrada en esta etapa.',
+    });
+
+    // 1B. Mi calificación de la Rueda Final vs. Inicial y Equipo
+    writer.subHeading('Mi calificación en la Rueda Final vs. Inicial y Equipo', 'INDIVIDUAL', 'individual');
+    const ownWheel = Array.isArray(participantOwn.wheelScores) ? participantOwn.wheelScores : [];
+    if (ownWheel.length) {
+      const wheelRows = comp.rows.map((row, idx) => {
+        const mine = ownWheel.find(w => w && w.name === row.name) || ownWheel[idx];
+        const myScore = typeof mine?.score === 'number' ? mine.score : null;
+        const myDelta = myScore !== null && row.initial !== null ? Number((myScore - row.initial).toFixed(2)) : null;
+        return [
+          row.name,
+          logrosFormatScore(row.initial),
+          { text: logrosFormatScore(myScore), bold: true, color: green },
+          logrosFormatScore(row.current),
+          { text: logrosFormatDelta(myDelta), bold: true, color: myDelta > 0 ? positive : myDelta < 0 ? danger : muted },
+        ];
+      });
+      writer.drawTable(
+        ['Factor', 'Inicial', 'Mi calif.', 'Equipo', 'Mi cambio'],
+        wheelRows,
+        [76, 22, 26, 26, 28],
+        ['left', 'center', 'center', 'center', 'center'],
+      );
+    } else {
+      writer.drawCard({
+        title: 'Calificación individual de la Rueda pendiente',
+        accent: muted,
+        fill: sand,
+        body: 'Aún no has guardado tu calificación individual de cierre. Cuando la guardes, aparecerá aquí comparada con la Rueda inicial y el equipo.',
+      });
+    }
+
+    // 1C. Mis Saboteadores individuales
+    writer.subHeading('Mis Saboteadores identificados', 'INDIVIDUAL', 'individual');
+    const pSab = participantOwn.saboteurs || {};
+    const pCritLbl = logrosCriticAreas.find(([id]) => id === pSab.criticArea)?.[1] || '';
+    const pAccNames = (pSab.accomplices || []).map(id => logrosSaboteurs.find(s => s.id === id)?.name || id);
+    const sabLines = [];
+    if (pAccNames.length) sabLines.push('Saboteadores cómplices: ' + pAccNames.join(' · '));
+    if (pCritLbl || pSab.criticNote) sabLines.push('El Crítico: ' + [pCritLbl, pSab.criticNote].filter(Boolean).join(' - '));
+    if (pSab.triggerNote) sabLines.push('Detonante habitual: ' + pSab.triggerNote);
+    writer.drawCard({
+      title: 'Mi mapa personal de Saboteadores',
+      badge: 'Individual',
+      accent: '#9a7228',
+      fill: '#fdfaf3',
+      lines: sabLines.length ? sabLines : ['Aún no has registrado tus saboteadores individuales.'],
+    });
+
+    // 1D. Mis Poderes del Sabio individuales
+    writer.subHeading('Mis Poderes del Sabio elegidos', 'INDIVIDUAL', 'individual');
+    const pSagePowers = (participantOwn.sage?.powers || []).map(id => {
+      const info = logrosSagePowers.find(p => p.id === id);
+      return info ? info.name + ' (' + info.game + ')' : id;
+    });
+    writer.drawCard({
+      title: pSagePowers.length ? pSagePowers.join(' · ') : 'Sin Poderes del Sabio elegidos aún',
+      badge: 'Individual',
+      accent: green,
+      fill: greenSoft,
+      body: participantOwn.sage?.note || 'Aún no has registrado tu compromiso personal con los Poderes del Sabio.',
+    });
+
+    // 1E. Mi formato personal de Observador (NUNCA de otros compañeros)
+    const ownObs = participantOwn.observation;
+    if (ownObs?.data && (ownObs.submittedAt || ownObs.updatedAt || ownObs.data.satisfaction)) {
+      const d = logrosNormalizeData(ownObs.data);
+      writer.subHeading('Mi formato «El Cliente en el rol de Observador» (Copia personal)', 'INDIVIDUAL', 'individual');
+      writer.drawCard({
+        title: 'Nivel de satisfacción: ' + logrosSatisfactionLabel(d.satisfaction),
+        badge: ownObs.submittedAt ? 'Enviado' : 'Borrador',
+        accent: '#2c5a7a',
+        fill: '#f1f6f9',
+        lines: [
+          ...(d.mejor ? ['Lo mejor del proceso: ' + d.mejor] : []),
+          ...(d.resultados ? ['Resultados concretos: ' + d.resultados] : []),
+          ...(d.recomendaciones ? ['Recomendaciones: ' + d.recomendaciones] : []),
+        ],
+      });
+    }
+  }
+
+  // =========================================================================
+  // SECCIÓN GRUPAL: RUEDA FINAL CONSOLIDADA
+  // =========================================================================
   const voters = Array.isArray(comp.voters) ? comp.voters.filter(Boolean) : [];
-  writer.write('Esta nueva calificación evalúa cómo termina el proceso y consolida automáticamente el promedio de los participantes (' +
-    (comp.voterCount || 0) + (comp.voterCount === 1 ? ' participante' : ' participantes') +
-    (voters.length ? ': ' + voters.join(', ') : '') + ').', { size: 8.8, color: muted, gap: 2 });
+  writer.sectionHeader(
+    nextSec(),
+    'Rueda Final Consolidada (Inicial vs. Cierre)',
+    'Nueva calificación de cierre consolidada con ' + (comp.voterCount || 0) +
+      ((comp.voterCount || 0) === 1 ? ' participante' : ' participantes') +
+      (voters.length ? ': ' + voters.join(', ') : ''),
+  );
   writer.drawWheel(comp);
-  for (const row of comp.rows) {
-    writer.write(row.name + ': Inicial ' + logrosFormatScore(row.initial) + ' → Cierre ' + logrosFormatScore(row.current) +
-      ' (' + logrosFormatDelta(row.delta) + (Number.isInteger(row.count) ? ' · ' + row.count + ' resp.' : '') + ')',
-      { size: 9, color: muted, indent: 2, gap: 1.2 });
-  }
+  writer.drawTable(
+    ['Factor de la Rueda', 'Inicial', 'Cierre', 'Cambio', 'Resp.'],
+    comp.rows.map(row => [
+      row.name,
+      logrosFormatScore(row.initial),
+      { text: logrosFormatScore(row.current), bold: true, color: green },
+      { text: logrosFormatDelta(row.delta), bold: true, color: row.delta > 0 ? positive : row.delta < 0 ? danger : muted },
+      String(Number.isInteger(row.count) ? row.count : 0),
+    ]),
+    [82, 24, 24, 26, 22],
+    ['left', 'center', 'center', 'center', 'center'],
+  );
 
-  // 2. Fortalezas en acción (Consolidado, aportes individuales y acuerdo grupal)
-  writer.heading('2. Fortalezas en acción (Individual y Consolidación grupal)');
+  // =========================================================================
+  // SECCIÓN GRUPAL: FORTALEZAS EN ACCIÓN
+  // =========================================================================
+  writer.sectionHeader(
+    nextSec(),
+    'Fortalezas en acción del equipo',
+    'Consolidado grupal, aportes de los integrantes y acuerdo de fortalecimiento',
+  );
   if (session.strengthsSummary?.length) {
-    writer.write('Fortalezas más activadas por el equipo: ' +
-      session.strengthsSummary.slice(0, 10).map(item => item.name + ' (' + item.count + ')').join(' · '),
-      { bold: true, color: green, size: 9.4, gap: 2 });
+    writer.subHeading('Fortalezas más activadas por el equipo', 'GRUPAL', 'group');
+    writer.drawBars(session.strengthsSummary.slice(0, 10).map(item => ({ label: item.name, count: item.count })), green);
   } else {
-    writer.write('Sin registros de fortalezas en acción aún.', { color: muted, size: 9.2 });
+    writer.write('Aún no se han registrado fortalezas en acción.', { color: muted });
   }
   const strContribs = contributions.filter(c => (c.strengths?.used?.length || 0) > 0 || (c.strengths?.note || '').trim());
   if (strContribs.length) {
-    writer.write('Aportes individuales:', { bold: true, size: 9.3, gap: 1 });
-    for (const c of strContribs) {
-      const list = (c.strengths?.used || []).join(', ');
-      writer.write('• ' + c.name + (list ? ': ' + list : ''), { bold: true, size: 9, indent: 2, gap: 0.4 });
-      if (c.strengths?.note) writer.write(c.strengths.note, { size: 8.8, color: muted, indent: 4, gap: 1.4 });
-    }
+    writer.subHeading('Aportes individuales compartidos', 'INDIVIDUAL', 'individual');
+    writer.drawTable(
+      ['Integrante', 'Fortalezas activadas', 'Evidencia en el equipo'],
+      strContribs.map(c => [
+        { text: c.name, bold: true, color: dark },
+        (c.strengths?.used || []).join(', ') || '-',
+        c.strengths?.note || '-',
+      ]),
+      [34, 58, 86],
+    );
   }
-  if (board.strengthsGroupNote) writer.labelValue('Conclusión / acuerdo grupal de fortalezas', board.strengthsGroupNote);
+  if (board.strengthsGroupNote) {
+    writer.drawCard({
+      title: 'Acuerdo y conclusión grupal sobre fortalezas',
+      badge: 'Grupal',
+      accent: green,
+      fill: greenSoft,
+      body: board.strengthsGroupNote,
+    });
+  }
 
-  // 3. Saboteadores y 5 Poderes del Sabio
-  writer.heading('3. Saboteadores y 5 Poderes del Sabio (Individual y Consolidación grupal)');
+  // =========================================================================
+  // SECCIÓN GRUPAL: SABOTEADORES Y 5 PODERES DEL SABIO
+  // =========================================================================
+  writer.sectionHeader(
+    nextSec(),
+    'Saboteadores y 5 Poderes del Sabio',
+    'Radar consolidado, Mapa de El Crítico, Poderes del Sabio y Matriz grupal de antídotos',
+  );
+  writer.subHeading('Radar consolidado de Saboteadores', 'GRUPAL', 'group');
   if (session.saboteurSummary?.ranking?.length) {
-    writer.write('Radar consolidado de saboteadores: ' + session.saboteurSummary.ranking.map(item => {
-      const info = logrosSaboteurs.find(s => s.id === item.id);
-      return (info?.name || item.id) + ' (' + item.count + ')';
-    }).join(' · '), { bold: true, size: 9.3, gap: 1.3 });
+    writer.drawBars(session.saboteurSummary.ranking.map(item => ({
+      label: logrosSaboteurs.find(s => s.id === item.id)?.name || item.id,
+      count: item.count,
+    })), gold);
   } else {
-    writer.write('Sin registros de saboteadores aún.', { color: muted, size: 9.1 });
+    writer.write('Sin registros de saboteadores aún.', { color: muted });
   }
-  const cc = session.saboteurSummary?.criticCounts;
-  if (cc && (cc.self || cc.others || cc.circumstances)) {
-    writer.write('Mapa de El Crítico: Hacia mí mismo (' + (cc.self || 0) + ') · Hacia otros (' + (cc.others || 0) +
-      ') · Hacia las circunstancias (' + (cc.circumstances || 0) + ')', { size: 9, color: muted, indent: 2, gap: 1.5 });
+  const cc = session.saboteurSummary?.criticCounts || { self: 0, others: 0, circumstances: 0 };
+  if (cc.self || cc.others || cc.circumstances) {
+    writer.drawStatRow([
+      { label: 'El Crítico hacia mí mismo', value: String(cc.self || 0), color: gold },
+      { label: 'El Crítico hacia otros', value: String(cc.others || 0), color: gold },
+      { label: 'El Crítico hacia circunstancias', value: String(cc.circumstances || 0), color: gold },
+    ]);
   }
   const sabContribs = contributions.filter(c => c.saboteurs?.criticArea || c.saboteurs?.criticNote || (c.saboteurs?.accomplices?.length || 0) > 0 || c.saboteurs?.triggerNote);
   if (sabContribs.length) {
-    writer.write('Aportes individuales de saboteadores:', { bold: true, size: 9.2, gap: 0.8 });
-    for (const c of sabContribs) {
-      const s = c.saboteurs || {};
-      const acc = (s.accomplices || []).map(id => logrosSaboteurs.find(x => x.id === id)?.name || id).join(', ');
-      const crit = logrosCriticAreas.find(([id]) => id === s.criticArea)?.[1] || '';
-      writer.write('• ' + c.name + (acc ? ' · Cómplices: ' + acc : ''), { bold: true, size: 8.9, indent: 2, gap: 0.3 });
-      const detailParts = [];
-      if (crit || s.criticNote) detailParts.push('Crítico: ' + [crit, s.criticNote].filter(Boolean).join(' — '));
-      if (s.triggerNote) detailParts.push('Detonante: ' + s.triggerNote);
-      if (detailParts.length) writer.write(detailParts.join(' | '), { size: 8.7, color: muted, indent: 4, gap: 1.3 });
-    }
+    writer.drawTable(
+      ['Integrante', 'Saboteadores cómplices', 'El Crítico y detonante'],
+      sabContribs.map(c => {
+        const s = c.saboteurs || {};
+        const acc = (s.accomplices || []).map(id => logrosSaboteurs.find(x => x.id === id)?.name || id).join(', ');
+        const crit = logrosCriticAreas.find(([id]) => id === s.criticArea)?.[1] || '';
+        const parts = [];
+        if (crit || s.criticNote) parts.push('Crítico: ' + [crit, s.criticNote].filter(Boolean).join(' - '));
+        if (s.triggerNote) parts.push('Detonante: ' + s.triggerNote);
+        return [{ text: c.name, bold: true, color: dark }, acc || '-', parts.join('\n') || '-'];
+      }),
+      [34, 48, 96],
+    );
   }
-  if (board.saboteurSignal) writer.labelValue('Señal amable anti-saboteador del equipo', board.saboteurSignal);
-  if (board.saboteurGroupNote) writer.labelValue('Conclusión grupal sobre saboteadores', board.saboteurGroupNote);
+  if (board.saboteurSignal || board.saboteurGroupNote) {
+    writer.drawCard({
+      title: 'Acuerdos grupales frente a los Saboteadores',
+      badge: 'Grupal',
+      accent: gold,
+      fill: goldSoft,
+      lines: [
+        ...(board.saboteurSignal ? ['Señal amable anti-saboteador: ' + board.saboteurSignal] : []),
+      ],
+      body: board.saboteurGroupNote || '',
+    });
+  }
 
+  writer.subHeading('5 Poderes del Sabio en el equipo', 'GRUPAL', 'group');
   const sageRanking = session.sageSummary?.ranking || [];
   if (sageRanking.length) {
-    writer.write('Poderes del Sabio elegidos por el equipo: ' + sageRanking.map(item => {
-      const info = logrosSagePowers.find(p => p.id === item.id);
-      return (info?.name || item.id) + ' (' + item.count + ')';
-    }).join(' · '), { bold: true, color: green, size: 9.3, gap: 1.3 });
+    writer.drawBars(sageRanking.map(item => ({
+      label: logrosSagePowers.find(p => p.id === item.id)?.name || item.id,
+      count: item.count,
+    })), green);
   }
   const sageContribs = contributions.filter(c => (c.sage?.powers?.length || 0) > 0 || (c.sage?.note || '').trim());
   if (sageContribs.length) {
-    writer.write('Compromisos individuales con los Poderes del Sabio:', { bold: true, size: 9.2, gap: 0.8 });
-    for (const c of sageContribs) {
-      const pNames = (c.sage?.powers || []).map(id => logrosSagePowers.find(p => p.id === id)?.name || id).join(', ');
-      writer.write('• ' + c.name + (pNames ? ': ' + pNames : ''), { bold: true, size: 8.9, indent: 2, gap: 0.3 });
-      if (c.sage?.note) writer.write(c.sage.note, { size: 8.7, color: muted, indent: 4, gap: 1.3 });
-    }
+    writer.drawTable(
+      ['Integrante', 'Poderes del Sabio', 'Cómo los activará'],
+      sageContribs.map(c => [
+        { text: c.name, bold: true, color: dark },
+        (c.sage?.powers || []).map(id => logrosSagePowers.find(p => p.id === id)?.name || id).join(', ') || '-',
+        c.sage?.note || '-',
+      ]),
+      [34, 48, 96],
+    );
   }
   if ((board.sageAntidotes || []).length) {
-    writer.write('Matriz grupal Saboteador → Poder del Sabio:', { bold: true, size: 9.2, gap: 0.8 });
-    for (const item of board.sageAntidotes) {
-      const sab = logrosSaboteurs.find(s => s.id === item.saboteurId)?.name || item.saboteurId;
-      const sage = logrosSagePowers.find(p => p.id === item.sagePowerId);
-      writer.write(sab + ' → ' + (sage ? sage.name + ' (' + sage.game + ')' : item.sagePowerId), { bold: true, size: 9, indent: 2, gap: 0.4 });
-      if (item.teamAction) writer.write(item.teamAction, { size: 8.8, color: muted, indent: 4, gap: 1.5 });
-    }
+    writer.subHeading('Matriz grupal: Saboteador -> Poder del Sabio', 'GRUPAL', 'group');
+    writer.drawTable(
+      ['Saboteador', 'Poder del Sabio', 'Acción concreta del equipo'],
+      board.sageAntidotes.map(item => {
+        const sab = logrosSaboteurs.find(s => s.id === item.saboteurId)?.name || item.saboteurId;
+        const sage = logrosSagePowers.find(p => p.id === item.sagePowerId);
+        return [
+          { text: sab, bold: true, color: dark },
+          sage ? sage.name + ' (' + sage.game + ')' : item.sagePowerId,
+          item.teamAction || '-',
+        ];
+      }),
+      [38, 48, 92],
+    );
   }
-  if (board.sageGroupNote) writer.labelValue('Reflexión grupal de los Poderes del Sabio', board.sageGroupNote);
+  if (board.sageGroupNote) {
+    writer.drawCard({
+      title: 'Reflexión y compromiso grupal del Sabio',
+      badge: 'Grupal',
+      accent: green,
+      fill: greenSoft,
+      body: board.sageGroupNote,
+    });
+  }
 
-  // 4. Juego de los 5 Superpoderes (Actividad grupal)
-  writer.heading('4. Juego de los Cinco Superpoderes (Actividad grupal y Plan de continuidad)');
-  if (sp.theme) writer.labelValue('Horizonte asumido por el equipo', sp.theme);
+  // =========================================================================
+  // SECCIÓN GRUPAL: JUEGO DE LOS 5 SUPERPODERES (TARJETAS VISUALES)
+  // =========================================================================
+  writer.sectionHeader(
+    nextSec(),
+    'Juego de los Cinco Superpoderes y Plan de continuidad',
+    'Actividad 100% grupal · Cartas conversadas en Pasado, Presente y Futuro',
+  );
+  if (sp.theme) {
+    writer.drawCard({
+      title: 'Horizonte asumido por el equipo',
+      badge: 'Mesa Grupal',
+      accent: green,
+      fill: greenSoft,
+      body: sp.theme,
+    });
+  }
   const seqNames = [];
   const printedIds = new Set();
-  for (const [slotId, slotTitle] of logrosTimelineSlots) {
+  for (const [slotId, slotTitle, slotDesc] of logrosTimelineSlots) {
     const placed = logrosSpOrderedSlotPowers(sp, slotId);
     if (!placed.length) continue;
-    writer.write(slotTitle, { bold: true, color: green, size: 9.6, gap: 1 });
+    const stageShort = slotTitle.split('·')[0].trim();
+    writer.subHeading(slotTitle + ' - ' + slotDesc, stageShort, 'group');
     for (const p of placed) {
       printedIds.add(p.id);
       seqNames.push(p.name);
       const c = sp.cards[p.id];
-      const qLabel = c.customQuestion ? c.customQuestion + ' (Carta comodín)' : logrosSpCardQuestion(p, c);
-      writer.write(p.name + ': ' + qLabel, { bold: true, size: 9, indent: 2, gap: 0.4 });
-      writer.write(c.answer || 'Sin respuesta registrada.', { size: 8.9, color: muted, indent: 4, gap: 1.5 });
+      const qLabel = logrosSpCardQuestion(p, c);
+      const cardMeta = (c.customQuestion ? 'Carta comodín del equipo: ' : 'Carta ' + ((c.cardIndex || 0) + 1) + ' de 5: ') + '«' + qLabel + '»';
+      writer.drawCard({
+        title: p.name,
+        badge: stageShort,
+        accent: p.accent,
+        fill: p.tint,
+        meta: cardMeta,
+        body: c.answer || 'Sin acuerdo registrado en esta tarjeta.',
+      });
     }
   }
   const extraDrawn = logrosSuperpowers.filter(p => !printedIds.has(p.id) && (sp.cards?.[p.id]?.drawn || sp.cards?.[p.id]?.answer));
   if (extraDrawn.length) {
-    writer.write('Cartas conversadas sin ubicar en la línea de tiempo', { bold: true, color: green, size: 9.4, gap: 0.8 });
+    writer.subHeading('Cartas conversadas sin ubicar en la Línea de Tiempo', 'MESA', 'group');
     for (const p of extraDrawn) {
       const c = sp.cards[p.id];
-      writer.write(p.name + ': ' + logrosSpCardQuestion(p, c), { bold: true, size: 9, indent: 2, gap: 0.3 });
-      writer.write(c.answer || 'Sin respuesta registrada.', { size: 8.9, color: muted, indent: 4, gap: 1.4 });
+      const qLabel = logrosSpCardQuestion(p, c);
+      writer.drawCard({
+        title: p.name,
+        badge: 'Conversada',
+        accent: p.accent,
+        fill: p.tint,
+        meta: (c.customQuestion ? 'Carta comodín: ' : 'Carta ' + ((c.cardIndex || 0) + 1) + ' de 5: ') + '«' + qLabel + '»',
+        body: c.answer || 'Sin acuerdo registrado en esta tarjeta.',
+      });
     }
   }
-  if (seqNames.length >= 2) writer.labelValue('Secuencia elegida por el equipo', seqNames.join(' → '));
-  if (sp.continuityPlan) writer.labelValue('Plan de continuidad del equipo', sp.continuityPlan);
+  if (!printedIds.size && !extraDrawn.length) {
+    writer.drawCard({
+      title: 'Mesa de los Cinco Superpoderes',
+      accent: muted,
+      fill: sand,
+      body: 'Aún no se han revelado o ubicado cartas en la Línea de Tiempo durante esta sesión.',
+    });
+  }
+  if (seqNames.length >= 2) {
+    writer.drawCard({
+      title: 'Secuencia elegida por el equipo',
+      badge: seqNames.length + ' de 5',
+      accent: gold,
+      fill: goldSoft,
+      body: seqNames.join(' -> '),
+    });
+  }
+  if (sp.continuityPlan) {
+    writer.drawCard({
+      title: 'Plan de continuidad del equipo',
+      badge: 'Compromiso',
+      accent: green,
+      fill: greenSoft,
+      body: sp.continuityPlan,
+    });
+  }
 
-  // 5. Repaso, avances y cierre
-  writer.heading('5. Repaso, avances y acto de cierre');
+  // =========================================================================
+  // SECCIÓN GRUPAL: REPASO, AVANCES Y ACTO DE CIERRE
+  // =========================================================================
+  writer.sectionHeader(
+    nextSec(),
+    'Repaso, avances y acto de cierre',
+    'Logros registrados y mensaje final del proceso de coaching',
+  );
   let hasNotes = false;
   for (const [kind, label] of logrosNoteKinds) {
     const filtered = notes.filter(note => note.kind === kind);
     if (!filtered.length) continue;
     hasNotes = true;
-    writer.write(label, { bold: true, gap: 0.8 });
-    for (const note of filtered) writer.write('- ' + note.note, { color: muted, indent: 2, gap: 1.3 });
-  }
-  if (!hasNotes && !closing.feedback && !closing.gratitude && !closing.commitment) {
-    writer.write('Aún no se han registrado notas de repaso o cierre por parte del coach.', { size: 9, color: muted, gap: 1.5 });
-  } else {
-    if (closing.feedback) writer.labelValue('Motivación y retroalimentación', closing.feedback);
-    if (closing.gratitude) writer.labelValue('Gratitud', closing.gratitude);
-    if (closing.commitment) writer.labelValue('Compromiso', closing.commitment);
-  }
-
-  // 6. Observador (solo en versión completa del coach)
-  if (includeObserver) {
-    writer.heading('6. Formatos privados «El Cliente en el rol de Observador» (Solo Coach)');
-    writer.labelValue('Formatos enviados', summary.submitted + ' de ' + summary.members);
-    for (const [key, label] of logrosSatisfaction) {
-      const count = summary.satisfaction[key] || 0;
-      const percent = summary.submitted ? Math.round(count * 100 / summary.submitted) : 0;
-      writer.write(label + ': ' + count + ' (' + percent + '%)', { size: 9, color: muted, indent: 2, gap: 1 });
-    }
-    submitted.forEach((observation, index) => {
-      const data = logrosNormalizeData(observation.data);
-      writer.divider();
-      writer.write((index + 1) + '. ' + observation.name + (observation.source === 'paper' ? ' (registrado en papel)' : ''),
-        { size: 11, bold: true, color: green, gap: 1.5 });
-      writer.labelValue('Nivel de satisfacción', logrosSatisfactionLabel(data.satisfaction));
-      for (const [key, label] of logrosFactors) writer.labelValue(label, data[key]);
-      for (const [key, label] of logrosOpen) writer.labelValue(label, data[key]);
+    writer.drawCard({
+      title: label,
+      badge: filtered.length + (filtered.length === 1 ? ' registro' : ' registros'),
+      accent: green,
+      fill: '#ffffff',
+      lines: filtered.map(n => '- ' + n.note),
     });
   }
+  if (closing.feedback) {
+    writer.drawCard({ title: 'Motivación y retroalimentación', accent: gold, fill: goldSoft, body: closing.feedback });
+  }
+  if (closing.gratitude) {
+    writer.drawCard({ title: 'Gratitud', accent: green, fill: greenSoft, body: closing.gratitude });
+  }
+  if (closing.commitment) {
+    writer.drawCard({ title: 'Compromiso conjunto', accent: '#2c5a7a', fill: '#eef4f8', body: closing.commitment });
+  }
+  if (!hasNotes && !closing.feedback && !closing.gratitude && !closing.commitment) {
+    writer.drawCard({
+      title: 'Notas y acto de cierre',
+      accent: muted,
+      fill: sand,
+      body: 'Aún no se han registrado notas de repaso o cierre por parte del coach.',
+    });
+  }
+
+  // =========================================================================
+  // SECCIÓN PRIVADA DEL COACH: OBSERVADORES (solo includeObserver === true)
+  // =========================================================================
+  if (includeObserver) {
+    writer.sectionHeader(
+      nextSec(),
+      'Formatos privados «El Cliente en el rol de Observador»',
+      'Sección confidencial exclusiva del Coach · ' + summary.submitted + ' de ' + summary.members + ' formatos enviados',
+    );
+    writer.drawBars(logrosSatisfaction.map(([key, label]) => {
+      const count = summary.satisfaction[key] || 0;
+      const percent = summary.submitted ? Math.round(count * 100 / summary.submitted) : 0;
+      return { label, count, detail: count + ' (' + percent + '%)' };
+    }), green);
+
+    submitted.forEach((observation, index) => {
+      const data = logrosNormalizeData(observation.data);
+      writer.subHeading(
+        (index + 1) + '. ' + observation.name + ' - ' + logrosSatisfactionLabel(data.satisfaction),
+        observation.source === 'paper' ? 'PAPEL' : 'DIGITAL',
+        'individual',
+      );
+      writer.drawTable(
+        ['Pregunta de observación', 'Respuesta del integrante'],
+        [...logrosFactors, ...logrosOpen].map(([key, label]) => [label, data[key] || 'Sin respuesta']),
+        [68, 110],
+      );
+    });
+  }
+
   writer.finish();
   return pdf;
 }
@@ -1901,10 +2601,13 @@ async function logrosDownloadObservador(session, observation, draftLabel = '') {
   const pdf = logrosObservadorPdf(Pdf, { session, observation, draftLabel });
   pdf.save(logrosFileName(session.teamName + '-' + observation.name, '-observador.pdf'));
 }
-async function logrosDownloadInforme(session, { includeObserver = true } = {}) {
+async function logrosDownloadInforme(session, { includeObserver = true, participantOwn = null } = {}) {
   const Pdf = await logrosPdfLibrary();
-  const pdf = logrosInformePdf(Pdf, session, { includeObserver });
-  pdf.save(logrosFileName(session.teamName, includeObserver ? '-informe-logros-coach.pdf' : '-informe-logros-equipo.pdf'));
+  const pdf = logrosInformePdf(Pdf, session, { includeObserver, participantOwn });
+  const filename = participantOwn?.name
+    ? logrosFileName(session.teamName + '-' + participantOwn.name, '-sesion-logros.pdf')
+    : logrosFileName(session.teamName, includeObserver ? '-informe-logros-coach.pdf' : '-informe-logros-equipo.pdf');
+  pdf.save(filename);
 }
 
 function logrosSetStatus(element, message = '', error = false) {
@@ -2079,6 +2782,32 @@ function mountParticipantWorkspace(root, {
       contributions: act.contributions || [],
       notes: act.notes || [],
       closing: act.closing || { feedback: '', gratitude: '', commitment: '' },
+    };
+  }
+
+  function buildParticipantOwn() {
+    const ownC = state.activity?.ownContribution || {};
+    const name = state.draftName || state.own?.name || '';
+    const savedWheel = Array.isArray(ownC.wheelScores) && ownC.wheelScores.length ? ownC.wheelScores : [];
+    const hasOwnObs = Boolean(state.own && (state.own.submittedAt || state.own.updatedAt || state.own.data?.satisfaction));
+    return {
+      name: name || 'Integrante',
+      strengths: {
+        used: state.draftStrengths.length ? state.draftStrengths : (ownC.strengths?.used || []),
+        note: state.draftStrengthNote || ownC.strengths?.note || '',
+      },
+      wheelScores: savedWheel,
+      saboteurs: {
+        criticArea: state.draftCriticArea || ownC.saboteurs?.criticArea || '',
+        criticNote: state.draftCriticNote || ownC.saboteurs?.criticNote || '',
+        accomplices: state.draftAccomplices.length ? state.draftAccomplices : (ownC.saboteurs?.accomplices || []),
+        triggerNote: state.draftTriggerNote || ownC.saboteurs?.triggerNote || '',
+      },
+      sage: {
+        powers: state.draftSagePowers.length ? state.draftSagePowers : (ownC.sage?.powers || []),
+        note: state.draftSageNote || ownC.sage?.note || '',
+      },
+      observation: hasOwnObs ? state.own : null,
     };
   }
 
@@ -2578,7 +3307,7 @@ function mountParticipantWorkspace(root, {
             const fresh = await onPollSync().catch(() => null);
             if (fresh?.activity) state.activity = fresh.activity;
           }
-          await logrosDownloadInforme(buildTeamPdfSession(), { includeObserver: false });
+          await logrosDownloadInforme(buildTeamPdfSession(), { includeObserver: false, participantOwn: buildParticipantOwn() });
         } catch (error) {
           showToast(error.message || 'No se pudo descargar el PDF completo de la sesión.', true);
         } finally {
@@ -2704,10 +3433,12 @@ async function logrosCoachIndex(root) {
     session.enabled ? '<span class="logros-pill ok">Abierta</span>' : '<span class="logros-pill">Cerrada</span>';
   const list = sessions.length
     ? '<ul class="session-list logros-session-list">' + sessions.map(session =>
-      '<li><a href="' + logrosCoachPath + '&amp;id=' + encodeURIComponent(session.id) + '"><span class="logros-session-main"><strong>' +
+      '<li class="logros-session-row"><a href="' + logrosCoachPath + '&amp;id=' + encodeURIComponent(session.id) + '"><span class="logros-session-main"><strong>' +
       logrosEsc(session.teamName) + '</strong><span class="logros-session-meta">' + logrosEsc(session.organization) + ' · ' +
       logrosEsc(logrosFormatDate(session.sessionDate)) + '</span></span><span class="logros-session-side">' +
-      statusPill(session) + '<span class="logros-session-meta">' + session.submitted + ' de ' + session.members + ' formatos enviados</span></span></a></li>').join('') + '</ul>'
+      statusPill(session) + '<span class="logros-session-meta">' + session.submitted + ' de ' + session.members + ' formatos enviados</span></span></a>' +
+      '<button class="button danger logros-mini logros-session-delete" type="button" data-logros-delete-session="' + logrosEsc(session.id) +
+      '" data-logros-delete-name="' + logrosEsc(session.teamName) + '">Eliminar sesión</button></li>').join('') + '</ul>'
     : '<p class="muted">Aún no hay sesiones de logros. Crea la primera para generar su código y enlace.</p>';
   root.innerHTML = '<section class="logros logros-coach">' +
     '<section class="panel">' +
@@ -2733,6 +3464,24 @@ async function logrosCoachIndex(root) {
     '<section class="panel"><h3>Sesiones de logros</h3>' +
     (loadError ? '<p class="inline-error" role="alert">' + logrosEsc(loadError) + '</p>' : list) +
     '</section></section>';
+  root.querySelectorAll('[data-logros-delete-session]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const sessionId = btn.dataset.logrosDeleteSession;
+      const teamName = btn.dataset.logrosDeleteName || 'esta sesión';
+      if (!sessionId) return;
+      logrosShowDeleteSessionModal({
+        teamName,
+        onConfirm: async () => {
+          await logrosCoachFetch('/api/coach-logros/' + encodeURIComponent(sessionId), 'DELETE', { confirm: 'ELIMINAR' });
+          logrosShowSaveConfirm({
+            title: 'Sesión eliminada con éxito',
+            message: 'La sesión de «' + teamName + '» fue eliminada definitivamente.',
+          });
+          await logrosCoachIndex(root);
+        },
+      });
+    });
+  });
   const createForm = root.querySelector('#logros-create-form');
   const createError = root.querySelector('[data-logros-create-error]');
   createForm.elements.teamId?.addEventListener('change', event => {
@@ -2808,6 +3557,7 @@ async function logrosCoachSession(root, id, { sample = false, detail: sampleDeta
       '<div class="logros-title-actions">' +
       '<button class="button" type="button" data-logros-action="toggle-enabled"></button>' +
       '<button class="button" type="button" data-logros-action="toggle-archive"></button>' +
+      (sample ? '' : '<button class="button danger" type="button" data-logros-action="delete-session">Eliminar sesión</button>') +
       '</div></div>' +
       '<dl class="logros-meta" data-logros-meta></dl>' +
       '<p class="logros-status" role="status" data-logros-status hidden></p>' +
@@ -2900,6 +3650,8 @@ async function logrosCoachSession(root, id, { sample = false, detail: sampleDeta
     const archiveButton = root.querySelector('[data-logros-action="toggle-archive"]');
     archiveButton.textContent = current.archived ? 'Reactivar sesión' : 'Archivar sesión';
     archiveButton.disabled = state.busy;
+    const deleteButton = root.querySelector('[data-logros-action="delete-session"]');
+    if (deleteButton) deleteButton.disabled = state.busy;
     root.querySelector('[data-logros-code]').value = current.code;
     root.querySelector('[data-logros-link]').value = logrosParticipantLink(current.code);
   };
@@ -3325,6 +4077,16 @@ async function logrosCoachSession(root, id, { sample = false, detail: sampleDeta
     } else if (action === 'toggle-archive') {
       await mutate('PUT', { action: 'archive', value: !state.detail.archived },
         state.detail.archived ? 'Sesión reactivada.' : 'Sesión archivada.');
+    } else if (action === 'delete-session') {
+      if (sample) return;
+      logrosShowDeleteSessionModal({
+        teamName: state.detail.teamName,
+        onConfirm: async () => {
+          stopLive();
+          await logrosCoachFetch('/api/coach-logros/' + encodeURIComponent(id), 'DELETE', { confirm: 'ELIMINAR' });
+          location.assign(logrosCoachPath);
+        },
+      });
     } else if (action === 'delete-note') {
       await mutate('PUT', { action: 'note-delete', noteId: actionButton.dataset.noteId }, 'Nota eliminada.');
     } else if (action === 'refresh-live') {
