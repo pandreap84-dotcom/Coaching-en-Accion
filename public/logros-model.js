@@ -127,9 +127,9 @@ export const logrosTimelineSlots = [
 
 export function logrosEmptyBoard() {
   const cards = {};
-  for (const power of logrosSuperpowers) {
-    cards[power.id] = { cardIndex: 0, drawn: false, answer: '', slot: '' };
-  }
+  logrosSuperpowers.forEach((power, idx) => {
+    cards[power.id] = { cardIndex: 0, drawn: false, answer: '', slot: '', customQuestion: '', order: idx };
+  });
   return {
     saboteurSignal: '',
     sageAntidotes: [],

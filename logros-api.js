@@ -143,22 +143,30 @@ function lgrNormalizeBoard(input, existing = lgrBlankBoard()) {
       ? String(input.superpowers.continuityPlan ?? '').trim().slice(0, 1500)
       : (prevSp.continuityPlan || '');
     const cards = {};
-    for (const id of lgrSuperpowerIds) {
-      const prevCard = prevSp.cards?.[id] || { cardIndex: 0, drawn: false, answer: '', slot: '' };
+    lgrSuperpowerIds.forEach((id, defaultOrder) => {
+      const prevCard = prevSp.cards?.[id] || { cardIndex: 0, drawn: false, answer: '', slot: '', customQuestion: '', order: defaultOrder };
       const inc = input.superpowers.cards?.[id];
       if (!inc || typeof inc !== 'object') {
         cards[id] = prevCard;
       } else {
         const cardIndex = Number.isInteger(inc.cardIndex) && inc.cardIndex >= 0 && inc.cardIndex < 5 ? inc.cardIndex : prevCard.cardIndex;
         const slot = typeof inc.slot === 'string' && lgrTimelineSlotIds.has(inc.slot) ? inc.slot : prevCard.slot;
+        const customQuestion = inc.customQuestion !== undefined
+          ? String(inc.customQuestion ?? '').trim().slice(0, 300)
+          : String(prevCard.customQuestion ?? '').trim().slice(0, 300);
+        const order = Number.isInteger(inc.order) && inc.order >= 0 && inc.order <= 20
+          ? inc.order
+          : (Number.isInteger(prevCard.order) ? prevCard.order : defaultOrder);
         cards[id] = {
           cardIndex,
           drawn: Boolean(inc.drawn),
           answer: String(inc.answer ?? '').trim().slice(0, 800),
           slot,
+          customQuestion,
+          order,
         };
       }
-    }
+    });
     sp = { theme, cards, continuityPlan };
   }
   return { board: { saboteurSignal: signal, sageAntidotes: antidotes, superpowers: sp } };
