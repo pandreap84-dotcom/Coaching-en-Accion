@@ -50,7 +50,20 @@ for (const [path, file, type] of [
   ['/portada-floral.webp', 'portada-floral.webp', 'image/webp'],
 ]) {
   const binary = type.startsWith('image/');
-  const body = file.endsWith('.html') ? await readSiteHtml(file) : await readFile('public/' + file, binary ? 'base64' : 'utf8');
+  let body;
+  if (file.endsWith('.html')) {
+    body = await readSiteHtml(file);
+  } else {
+    try {
+      body = await readFile('public/' + file, binary ? 'base64' : 'utf8');
+    } catch (error) {
+      if (error.code === 'ENOENT' && file === '../node_modules/jspdf/dist/jspdf.umd.min.js') {
+        body = await readFile('public/jspdf.js', 'utf8');
+      } else {
+        throw error;
+      }
+    }
+  }
   assets[path] = { body, type, binary };
 }
 for (const path of catalogPaths) {

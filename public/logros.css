@@ -595,4 +595,359 @@
 .sp-seq-arrow { color: var(--coaching-muted); font-weight: 700; }
 .sp-seq-prompts { margin: .15rem 0 0; padding-left: 1.1rem; display: grid; gap: .3rem; font-size: .86rem; color: var(--coaching-ink); }
 
+/* ==========================================================================
+   Extensiones v124: Navegación secuencial, confirmación flotante de guardado,
+   dinámica Individual -> Grupal, Rueda consolidada, Instrucciones y Sync vivo
+   ========================================================================== */
+
+/* Navegación secuencial entre pasos */
+.logros-step-nav {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: .65rem;
+  margin-top: 1.25rem;
+  padding: .95rem 1.1rem;
+  border: 1px solid var(--coaching-line);
+  border-radius: 16px;
+  background: linear-gradient(180deg, var(--coaching-paper) 0%, var(--coaching-surface) 100%);
+}
+.logros-step-nav-meta {
+  font-size: .84rem;
+  font-weight: 650;
+  color: var(--coaching-muted);
+}
+.logros-step-nav-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .55rem;
+  margin-left: auto;
+}
+.logros-step-nav .button.next-step {
+  background: var(--coaching-green);
+  border-color: var(--coaching-green);
+  color: #fff;
+  font-weight: 700;
+}
+.logros-step-nav .button.next-step:hover {
+  filter: brightness(1.08);
+}
+
+/* Ventana/notificación flotante fija de confirmación de guardado */
+.logros-save-toast {
+  position: fixed;
+  right: 1.25rem;
+  bottom: 1.25rem;
+  z-index: 1250;
+  width: min(420px, calc(100vw - 2rem));
+  background: #ffffff;
+  border: 2px solid var(--coaching-green);
+  border-radius: 18px;
+  padding: 1rem 1.1rem;
+  box-shadow: 0 20px 46px rgba(16, 46, 38, .24), 0 0 0 4px rgba(21, 86, 72, .08);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: .75rem .85rem;
+  align-items: start;
+  animation: logrosSaveIn .26s cubic-bezier(.22, 1, .36, 1);
+}
+@keyframes logrosSaveIn {
+  0% { opacity: 0; transform: translateY(18px) scale(.96); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+.logros-save-toast-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: #e7f6ee;
+  color: #15624a;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.logros-save-toast-body { display: grid; gap: .3rem; min-width: 0; }
+.logros-save-toast-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: .5rem;
+}
+.logros-save-toast-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 750;
+  color: var(--coaching-green);
+}
+.logros-save-toast-close {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--coaching-muted);
+  font-size: 1.15rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: .15rem .35rem;
+  border-radius: 8px;
+}
+.logros-save-toast-close:hover { background: var(--coaching-sand); color: var(--coaching-ink); }
+.logros-save-toast-msg {
+  margin: 0;
+  font-size: .9rem;
+  color: var(--coaching-ink);
+  line-height: 1.4;
+}
+.logros-save-toast-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .45rem;
+  margin-top: .35rem;
+}
+.logros-save-toast-actions .button {
+  padding: .42rem .85rem;
+  font-size: .84rem;
+}
+@media (max-width: 560px) {
+  .logros-save-toast { right: 1rem; left: 1rem; bottom: 1rem; width: auto; }
+}
+
+/* Badges y encabezados de fase: Individual -> Grupal vs. Únicamente Grupal */
+.logros-mode-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem .85rem;
+  padding: .75rem 1rem;
+  margin-bottom: 1rem;
+  border-radius: 14px;
+  border: 1px solid var(--coaching-line);
+  background: var(--coaching-paper);
+}
+.logros-mode-banner.is-group-only {
+  background: linear-gradient(135deg, #eef6f2 0%, #fbf6ea 100%);
+  border-color: #c2b294;
+}
+.logros-mode-banner p { margin: 0; font-size: .88rem; color: var(--coaching-ink); }
+.logros-phase-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  padding: .24rem .68rem;
+  border-radius: 999px;
+  font-size: .76rem;
+  font-weight: 750;
+  letter-spacing: .03em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.logros-phase-tag.is-individual {
+  background: #efe9dc;
+  color: #6b4e1e;
+  border: 1px solid #d7c39c;
+}
+.logros-phase-tag.is-group {
+  background: #e4f3ec;
+  color: #103e35;
+  border: 1px solid #a9d1c0;
+}
+.logros-phase-tag.is-group-only {
+  background: var(--coaching-green);
+  color: #fff;
+  border: 1px solid var(--coaching-green);
+}
+.logros-phase-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .45rem .65rem;
+  margin-bottom: .45rem;
+}
+.logros-phase-header h3 { margin: 0; }
+
+/* Aviso explicativo de Rueda Final Consolidada y lista de votantes */
+.logros-wheel-callout {
+  padding: .85rem 1rem;
+  margin-bottom: 1rem;
+  border-radius: 14px;
+  border: 1.5px solid #b5d2c5;
+  border-left: 5px solid var(--coaching-green);
+  background: linear-gradient(135deg, #f0f8f4 0%, #fcfaf4 100%);
+  display: grid;
+  gap: .3rem;
+}
+.logros-wheel-callout strong { color: var(--coaching-green); font-size: .96rem; }
+.logros-wheel-callout p { margin: 0; font-size: .88rem; color: var(--coaching-ink); line-height: 1.42; }
+.logros-voters-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .4rem;
+  padding: .58rem .78rem;
+  margin: .4rem 0 .85rem;
+  border-radius: 11px;
+  background: var(--coaching-mint);
+  border: 1px solid #c5ddd2;
+  font-size: .86rem;
+  color: var(--coaching-green);
+}
+.logros-voters-bar strong { font-weight: 750; }
+
+/* Mapa del Crítico y Poderes del Sabio individuales */
+.logros-critic-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: .55rem;
+  margin: .5rem 0 .85rem;
+}
+.logros-critic-item {
+  padding: .55rem .75rem;
+  border-radius: 11px;
+  border: 1px solid var(--coaching-line);
+  background: var(--coaching-paper);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: .4rem;
+  font-size: .85rem;
+}
+.logros-critic-item strong { color: var(--coaching-green); font-size: 1.05rem; }
+
+.logros-sage-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: .65rem;
+  margin: .6rem 0 .9rem;
+}
+.logros-sage-card {
+  border: 1.5px solid var(--coaching-line);
+  border-radius: 13px;
+  padding: .75rem .85rem;
+  background: var(--coaching-surface);
+  cursor: pointer;
+  display: grid;
+  gap: .28rem;
+  transition: border-color .16s ease, background .16s ease;
+}
+.logros-sage-card:has(input:checked) {
+  border-color: var(--coaching-green);
+  background: #eaf5ef;
+  box-shadow: 0 4px 12px rgba(16, 62, 53, .08);
+}
+.logros-sage-card strong { color: var(--coaching-green); font-size: .95rem; }
+.logros-sage-card span { font-size: .81rem; color: var(--coaching-muted); line-height: 1.35; }
+.logros-sage-card em { font-style: normal; font-weight: 650; color: #7a5a21; font-size: .79rem; }
+
+.logros-group-box {
+  margin-top: .95rem;
+  padding: .85rem .95rem;
+  border-radius: 14px;
+  border: 1px solid #d5cab7;
+  background: var(--coaching-paper);
+  display: grid;
+  gap: .5rem;
+}
+.logros-group-box h4 { margin: 0; color: var(--coaching-green); font-size: .96rem; }
+
+/* Bloque de instrucciones y barra de sincronización en vivo en 5 Superpoderes */
+.sp-instructions {
+  border-radius: 15px;
+  border: 1px solid #d9cfbe;
+  background: rgba(255, 255, 255, .92);
+  padding: .9rem 1.05rem;
+  display: grid;
+  gap: .55rem;
+}
+.sp-instructions-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .45rem;
+}
+.sp-instructions-head h4 { margin: 0; color: var(--coaching-green); font-size: .98rem; }
+.sp-instructions-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: .55rem;
+}
+.sp-instructions-steps li {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: .5rem;
+  align-items: start;
+  padding: .55rem .65rem;
+  border-radius: 11px;
+  background: #f9f6f0;
+  border: 1px solid #e9e0d1;
+  font-size: .82rem;
+  line-height: 1.35;
+}
+.sp-step-num {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--coaching-green);
+  color: #fff;
+  font-size: .75rem;
+  font-weight: 750;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.sp-live-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .45rem .85rem;
+  padding: .55rem .85rem;
+  border-radius: 12px;
+  background: #ecf7f1;
+  border: 1px solid #b8d9c9;
+  font-size: .84rem;
+  color: #103e35;
+}
+.sp-live-status {
+  display: inline-flex;
+  align-items: center;
+  gap: .48rem;
+  font-weight: 700;
+}
+.sp-live-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #18865c;
+  box-shadow: 0 0 0 0 rgba(24, 134, 92, .55);
+  animation: spLivePulse 1.8s infinite;
+  flex: none;
+}
+@keyframes spLivePulse {
+  0% { box-shadow: 0 0 0 0 rgba(24, 134, 92, .55); }
+  70% { box-shadow: 0 0 0 8px rgba(24, 134, 92, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(24, 134, 92, 0); }
+}
+.sp-live-last {
+  font-size: .81rem;
+  color: var(--coaching-muted);
+}
+
+/* Tarjeta final de descarga del PDF completo para participantes */
+.logros-pdf-closing-card {
+  margin-top: 1rem;
+  padding: 1.05rem 1.15rem;
+  border-radius: 16px;
+  border: 1.5px solid #b38a47;
+  background: linear-gradient(135deg, #fbf7ee 0%, #eff7f3 100%);
+  display: grid;
+  gap: .55rem;
+}
+.logros-pdf-closing-card h3 { margin: 0; color: var(--coaching-green); }
+.logros-pdf-closing-card p { margin: 0; font-size: .9rem; color: var(--coaching-ink); }
+
 
