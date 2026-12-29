@@ -29,7 +29,7 @@ for (const [path, file, type] of [
   ['/vida-panel.js', 'vida-panel.js', 'text/javascript; charset=utf-8'],
   ['/ingreso-coaching-vida', 'vida-ingreso.html', 'text/html; charset=utf-8'],
   ['/vida-ingreso.css', 'vida-ingreso.css', 'text/css; charset=utf-8'],
-  ...['vida-ingreso', 'vida-ingreso-entry', 'vida-ingreso-model', 'vida-ingreso-pdf'].map(
+  ...['vida-ingreso', 'vida-ingreso-entry', 'vida-ingreso-model', 'vida-ingreso-pdf', 'firma-pad'].map(
     name => ['/' + name + '.js', name + '.js', 'text/javascript; charset=utf-8']),
   ['/dafo-vida.js', 'dafo-vida.js', 'text/javascript; charset=utf-8'],
   ['/dafo-vida.css', 'dafo-vida.css', 'text/css; charset=utf-8'],
@@ -81,6 +81,7 @@ const auth = await readFile('coach-auth.js', 'utf8');
 const disc = assets['/disc-model.js'].body;
 // The Worker uses the same PDF renderer and jsPDF distribution as the Explorer.
 const withoutImports = source => source.replace(/^import[\s\S]*?;\r?\n/gm, '');
+const firmaHelpers = withoutImports(await readFile('firma-electronica.js', 'utf8'));
 const intakeApi = withoutImports(await readFile('vida-ingreso-api.js', 'utf8'));
 const reinvencionApi = withoutImports(await readFile('reinvencion-api.js', 'utf8'));
 const teamsApiSrc = withoutImports(await readFile('teams-api.js', 'utf8'));
@@ -103,7 +104,7 @@ const api = (await readFile('api.js', 'utf8'))
   .replace("import { teamsApi, teamsLinkSession, teamsLogrosSnapshot } from './teams-api.js';", '')
   .replace("import { logrosApi } from './logros-api.js';", '')
   .replace("import { procesosApi } from './procesos-api.js';", '');
-await writeFile('dist/server/index.js', auth + '\n' + disc + '\n' + assets['/strengths.js'].body + '\n' + assets['/arbol-model.js'].body + '\n' + pdfEngine + intakeModel + '\n' + intakePdf + '\n' + intakeApi + '\n' + reinvencionApi + '\n' + teamsApiSrc + '\n' + logrosApi + '\n' + procesosApiSrc + '\n' + seleccionApi + '\n' + lifeGoalsApi + '\n' + api + '\nconst assets = ' + JSON.stringify(assets) + ';\n' + `
+await writeFile('dist/server/index.js', auth + '\n' + disc + '\n' + assets['/strengths.js'].body + '\n' + assets['/arbol-model.js'].body + '\n' + pdfEngine + intakeModel + '\n' + intakePdf + '\n' + firmaHelpers + '\n' + intakeApi + '\n' + reinvencionApi + '\n' + teamsApiSrc + '\n' + logrosApi + '\n' + procesosApiSrc + '\n' + seleccionApi + '\n' + lifeGoalsApi + '\n' + api + '\nconst assets = ' + JSON.stringify(assets) + ';\n' + `
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -120,6 +121,9 @@ export default {
         }, {
           setupCode: env.COACH_SETUP_CODE,
           pepper: env.COACH_PASSWORD_PEPPER,
+          brevoKey: env.BREVO_API_KEY,
+          mailFrom: env.MAIL_FROM,
+          mailFromName: env.MAIL_FROM_NAME,
         });
       } catch (error) {
         console.error(error);
