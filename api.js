@@ -8,6 +8,7 @@ import { lifeGoalsApi } from './vida-metas-api.js';
 import { reinvencionHandler } from './reinvencion-api.js';
 import { teamsApi, teamsLinkSession, teamsLogrosSnapshot } from './teams-api.js';
 import { logrosApi } from './logros-api.js';
+import { procesosApi } from './procesos-api.js';
 
 const discCode = value => typeof value === 'string' ? value.replace(/[-\s]/g, '').toLowerCase() : '';
 const discCodePattern = /^[a-f0-9]{16}$/;
@@ -144,9 +145,12 @@ const reinvencionInvitation = (db, code) => db.first(`SELECT r.session_id AS id 
 // Etapas del panel del coach reconstruidas: no se recuperaron las etiquetas originales.
 const coachStages = {
   vida: [
-    { id: 'inicio', label: 'Inicio y acuerdo', tools: ['inscripcion-vida', 'prediagnostico-vida'] },
-    { id: 'exploracion', label: 'Exploración personal', tools: ['rueda-vida', 'dafo-vida', 'arbol', 'disc'] },
-    { id: 'metas', label: 'Metas personales', tools: ['metas-vida'] },
+    { id: 'acercamiento', label: '1. Acercamiento', tools: ['inscripcion-vida', 'prediagnostico-vida'] },
+    { id: 'diagnostico', label: '2. Diagnóstico', tools: ['rueda-vida', 'dafo-vida', 'arbol', 'disc'] },
+    { id: 'retos', label: '3. Retos', tools: [] },
+    { id: 'reinvencion', label: '4. Reinvención', tools: ['metas-vida'] },
+    { id: 'logros', label: '5. Logros', tools: [] },
+    { id: 'informe', label: '6. Informe final', tools: ['procesos'] },
   ],
   equipos: [
     { id: 'equipos-gestion', label: 'Organización por equipos', tools: ['equipos'] },
@@ -161,6 +165,12 @@ const coachStages = {
 };
 const discInvitation = (db, code) => db.first(`SELECT s.id AS submitted, i.result_deleted_at AS deletedAt FROM disc_invitations i
   LEFT JOIN disc_submissions s ON s.id = i.id WHERE i.code = ?`, code);
+const selectionCandidateInvitation = (db, code) => Promise.resolve()
+  .then(() => db.first('SELECT code FROM selection_candidates WHERE code = ?', code))
+  .catch(err => (/no such table/i.test(String(err?.message || err || '')) ? null : Promise.reject(err)));
+const cleanOptionalLink = (db, sql, ...args) => Promise.resolve()
+  .then(() => db.run(sql, ...args))
+  .catch(err => (/no such table/i.test(String(err?.message || err || '')) ? null : Promise.reject(err)));
 const diagnosisInvitation = (db, code) => db.first('SELECT id, name FROM diagnosis_sessions WHERE code = ?', code);
 const adnInvitation = (db, code) => db.first('SELECT id FROM adn_games WHERE team_key = ?', code);
 const roomBallots = `SELECT json_group_array(json_array(participant_key, ballot)) AS ballots
@@ -247,6 +257,10 @@ export async function api(request, db, settings = {}) {
     if (path === '/api/coach-teams' || path.startsWith('/api/coach-teams/')) {
       if (!(await hasCoachSession(request, db, settings))) return denyCoach();
       return await teamsApi({ request, url, method, db });
+    }
+    if (path === '/api/coach-processes' || path.startsWith('/api/coach-processes/')) {
+      if (!(await hasCoachSession(request, db, settings))) return denyCoach();
+      return await procesosApi({ request, url, method, db, teamHelpers: { teamsLinkSession, teamsLogrosSnapshot } });
     }
     if (path === '/api/logros-access' || path === '/api/logros-form') {
       return await logrosApi({ request, url, method, db, coach: false });
@@ -347,6 +361,7 @@ export async function api(request, db, settings = {}) {
             ['DELETE FROM disc_invitations WHERE id = ?', invitation.id],
             ['DELETE FROM disc_teams WHERE invitation_id = ? AND NOT EXISTS (SELECT 1 FROM disc_submissions WHERE id = ?)', invitation.id, invitation.id],
           ]);
+          await cleanOptionalLink(db, 'DELETE FROM process_session_links WHERE tool_key = ? AND session_id = ?', 'disc', invitation.id);
         }
         return reply({ deleted: true });
       }
@@ -387,7 +402,26 @@ export async function api(request, db, settings = {}) {
         if (!Number(deleted.meta?.changes ?? deleted.changes)) return failure('No encontramos esa evaluación.', 404);
         return reply({ deleted: true });
       }
-      if (method !== 'GET') return failure('Operación no disponible.', 405);
+      if (method === 'DELETE') {
+      let id = url.searchParams.get('sesion') || '';
+      let payload = null;
+      try { payload = await body(); } catch { payload = null; }
+      if (!id && payload?.id) id = String(payload.id).trim();
+      if (payload && payload.confirm !== undefined && payload.confirm !== 'ELIMINAR') {
+        return failure('Escribe ELIMINAR para confirmar el borrado.');
+      }
+      if (!url.searchParams.get('sesion') && payload?.confirm !== 'ELIMINAR') {
+        return failure('Escribe ELIMINAR para confirmar el borrado.');
+      }
+      if (!keyPattern.test(id)) return failure('No encontramos esa sesión.', 404);
+      const deleted = await db.run(`DELETE FROM ${table} WHERE id = ?`, id);
+      if (!Number(deleted.meta?.changes ?? deleted.changes)) return failure('No encontramos esa sesión.', 404);
+      if (tool.toolKey) {
+        await cleanOptionalLink(db, 'DELETE FROM process_session_links WHERE tool_key = ? AND session_id = ?', tool.toolKey, id);
+      }
+      return reply({ deleted: true });
+    }
+    if (method !== 'GET') return failure('Operación no disponible.', 405);
       if (id !== null) {
         if (!keyPattern.test(id)) return failure('No encontramos esa evaluación.', 404);
         const record = await db.first(`SELECT id, name, submitted_at AS submittedAt, edition, answers, counts
@@ -522,6 +556,8 @@ export async function api(request, db, settings = {}) {
         ['UPDATE sessions SET previous_id = NULL WHERE previous_id = ?', id],
         ['DELETE FROM sessions WHERE id = ?', id],
       ]);
+      await cleanOptionalLink(db, 'DELETE FROM team_session_links WHERE tool = ? AND session_id = ?', 'rueda', id);
+      await cleanOptionalLink(db, "DELETE FROM process_session_links WHERE tool_key IN ('rueda', 'retos', 'reinvencion') AND session_id = ?", id);
       return reply({ deleted: true });
     }
     if (method === 'POST' && section === 'restart') {
@@ -1168,6 +1204,7 @@ function executiveCommunicationPayload(input) {
 
 const lifeTools = {
   communication: {
+    toolKey: 'comunicacion-ejecutiva',
     path: '/api/executive-communication', table: 'executive_communication_sessions', entry: '/comunicacion-ejecutiva',
     stages: ['disc', 'erq', 'results', 'plan', 'closing'], clean: executiveCommunicationPayload, shareDraft: true,
     complete: payload => payload.disc.every(row => row.every(Boolean)) && payload.erq.every(Boolean),
@@ -1175,6 +1212,7 @@ const lifeTools = {
     incomplete: 'Escribe tu nombre y responde todos los bloques de Comunicación y Regulación emocional.',
   },
   leadership: {
+    toolKey: 'sesion-ejecutiva',
     path: '/api/executive-leadership', table: 'executive_leadership_sessions', entry: '/sesion-ejecutiva',
     stages: ['conversation', 'rehearsal', 'plan', 'closing'], shareDraft: true,
     clean: input => sessionFields(input, executiveLeadershipFields, ['sessionDate', 'checkIn', 'reviewDate']),
@@ -1183,18 +1221,21 @@ const lifeTools = {
     incomplete: 'Escribe tu nombre y describe la conversación antes de enviar.',
   },
   tree: {
+    toolKey: 'arbol',
     path: '/api/life-tree', table: 'life_tree_sessions', entry: '/arbol-de-la-vida', stages: [...treeOrder, 'closing'], clean: treePayload, shareDraft: true,
     complete: payload => Object.values(payload.notes).some(list => list.length) || payload.strength || payload.insight || payload.step,
     invalid: 'Revisa las respuestas del árbol antes de guardar.',
     incomplete: 'Escribe tu nombre y añade una nota, una fortaleza o una reflexión antes de finalizar.',
   },
   wheel: {
+    toolKey: 'rueda-vida',
     path: '/api/life-wheel', table: 'life_wheel_sessions', entry: '/rueda-de-la-vida', stages: ['rating', 'focus', 'closing'], clean: lifeWheelPayload,
     complete: payload => payload.scores.every(score) && payload.focus !== null && payload.step && payload.review,
     invalid: 'Revisa las respuestas de la rueda antes de guardar.',
     incomplete: 'Completa los ocho puntajes, el área prioritaria, el primer paso y cómo lo revisarás.',
   },
   dafo: {
+    toolKey: 'dafo-vida',
     path: '/api/life-dafo', table: 'life_dafo_sessions', entry: '/dafo-de-la-vida',
     stages: ['tema', 'matriz', 'cruce', 'acuerdo', 'closing'], clean: lifeDafoPayload,
     complete: payload => payload.topic && payload.picked.own !== null &&
@@ -1217,8 +1258,9 @@ async function resolveSessionEntry(db, rawCode) {
   }
   const challenge = retosCode(code);
   if (challenge) {
-    return await challengeInvitation(db, challenge)
-      ? reply({ destination: '/retos-del-equipo?codigo=ret' + challenge }) : unavailable();
+    if (await challengeInvitation(db, challenge)) return reply({ destination: '/retos-del-equipo?codigo=ret' + challenge });
+    if (await reinvencionInvitation(db, challenge)) return reply({ destination: '/reinvencion-del-equipo?codigo=ret' + challenge });
+    return unavailable();
   }
   if (keyPattern.test(code)) {
     const game = await adnInvitation(db, code);
@@ -1233,12 +1275,13 @@ async function resolveSessionEntry(db, rawCode) {
     return candidates.length ? reply({ destination: candidates[0].destination + '?codigo=' + code }) : unavailable();
   }
   if (discCodePattern.test(code)) {
-    const [teams, disc, diagnosis] = await Promise.all([
-      teamInvitations(db, code), discInvitation(db, code), diagnosisInvitation(db, code),
+    const [teams, disc, diagnosis, selection] = await Promise.all([
+      teamInvitations(db, code), discInvitation(db, code), diagnosisInvitation(db, code), selectionCandidateInvitation(db, code),
     ]);
     const candidates = teams.map(({ id }) => '/rueda-de-equipos?sesion=' + id + '#sala');
     if (disc && !disc.submitted && !disc.deletedAt) candidates.push('/test-disc#codigo=' + code);
     if (diagnosis) candidates.push('/diagnostico-individual?codigo=' + code);
+    if (selection) candidates.push('/seleccion-disc?codigo=' + code);
     if (candidates.length > 1) return ambiguous();
     if (candidates.length === 1) return reply({ destination: candidates[0] });
     return disc ? failure('Esta invitación ya se usó. Pide un código nuevo a tu coach.', 409) : unavailable();
@@ -1261,6 +1304,25 @@ async function lifeSession(url, method, db, body, tool) {
       await db.run(`INSERT INTO ${table} (id, code, label, created_at) VALUES (?, ?, ?, ?)`,
         id, code, label.trim(), Date.now());
       return reply({ id, code }, 201);
+    }
+    if (method === 'DELETE') {
+      let id = url.searchParams.get('sesion') || '';
+      let payload = null;
+      try { payload = await body(); } catch { payload = null; }
+      if (!id && payload?.id) id = String(payload.id).trim();
+      if (payload && payload.confirm !== undefined && payload.confirm !== 'ELIMINAR') {
+        return failure('Escribe ELIMINAR para confirmar el borrado.');
+      }
+      if (!url.searchParams.get('sesion') && payload?.confirm !== 'ELIMINAR') {
+        return failure('Escribe ELIMINAR para confirmar el borrado.');
+      }
+      if (!keyPattern.test(id)) return failure('No encontramos esa sesión.', 404);
+      const deleted = await db.run(`DELETE FROM ${table} WHERE id = ?`, id);
+      if (!Number(deleted.meta?.changes ?? deleted.changes)) return failure('No encontramos esa sesión.', 404);
+      if (tool.toolKey) {
+        await cleanOptionalLink(db, 'DELETE FROM process_session_links WHERE tool_key = ? AND session_id = ?', tool.toolKey, id);
+      }
+      return reply({ deleted: true });
     }
     if (method !== 'GET') return failure('Operación no disponible.', 405);
     const id = url.searchParams.get('respuesta');
@@ -1353,6 +1415,8 @@ async function diagnosis(request, db, body) {
         ['DELETE FROM diagnosis_responses WHERE session_id = ?', id],
         ['DELETE FROM diagnosis_sessions WHERE id = ?', id],
       ]);
+      await cleanOptionalLink(db, 'DELETE FROM team_session_links WHERE tool = ? AND session_id = ?', 'diagnostico', id);
+      await cleanOptionalLink(db, 'DELETE FROM process_session_links WHERE tool_key = ? AND session_id = ?', 'diagnostico', id);
       return reply({ deleted: true });
     }
     return failure('Operación no disponible.', 405);
@@ -1454,6 +1518,8 @@ async function adn(request, db, coach, body) {
       ['DELETE FROM adn_people WHERE game = ?', id],
       ['DELETE FROM adn_games WHERE id = ?', id],
     ]);
+    await cleanOptionalLink(db, 'DELETE FROM team_session_links WHERE tool = ? AND session_id = ?', 'adn', id);
+    await cleanOptionalLink(db, 'DELETE FROM process_session_links WHERE tool_key = ? AND session_id = ?', 'adn', id);
     return saved();
   }
 

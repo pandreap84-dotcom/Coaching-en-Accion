@@ -1002,6 +1002,7 @@ async function lgrCoachDelete(request, db, id) {
     ['DELETE FROM logros_notes WHERE session_id = ?', id],
     ['DELETE FROM logros_sessions WHERE id = ?', id],
   ]);
+  await lgrSafeQuery(() => db.run('DELETE FROM process_session_links WHERE tool_key = ? AND session_id = ?', 'logros', id), null);
   return lgrReply({ deleted: true });
 }
 
