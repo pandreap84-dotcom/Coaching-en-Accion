@@ -35,8 +35,10 @@
 .logros-session-main, .logros-session-side { display: grid; gap: .2rem; min-width: 0; }
 .logros-session-side { justify-items: end; text-align: right; }
 .logros-session-meta { color: var(--coaching-muted); font-size: .88rem; font-weight: 500; }
-.logros-session-list a { text-decoration: none; align-items: center; }
+.logros-session-list li { display: flex; align-items: center; justify-content: space-between; gap: .75rem; border-bottom: 1px solid var(--coaching-line); padding: .25rem 0; }
+.logros-session-list a { flex: 1 1 auto; min-width: 0; text-decoration: none; align-items: center; border-bottom: 0; padding: 10px 0; }
 .logros-session-list a:hover strong { text-decoration: underline; }
+.logros-session-delete { flex: none; white-space: nowrap; }
 .logros-meta-form { margin-top: .85rem; }
 .logros-form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .1rem .9rem; }
 .logros-note-text { grid-column: 1 / -1; }
@@ -96,7 +98,9 @@
   .logros-bar-row { grid-template-columns: 1fr auto; }
   .logros-bar-label { grid-column: 1 / -1; }
   .logros-session-side { justify-items: start; text-align: left; }
-  .logros-session-list a { flex-direction: column; align-items: flex-start; }
+  .logros-session-list li { flex-wrap: wrap; align-items: flex-start; padding: .55rem 0; gap: .5rem; }
+  .logros-session-list a { flex: 1 1 12rem; padding: 4px 0; flex-direction: column; align-items: flex-start; }
+  .logros-session-delete { align-self: flex-start; margin-top: 2px; }
 }
 
 /* Extensiones v120: Rueda comparativa, fortalezas, Saboteadores/Sabio y Juego de 5 Superpoderes */
@@ -949,5 +953,60 @@
 }
 .logros-pdf-closing-card h3 { margin: 0; color: var(--coaching-green); }
 .logros-pdf-closing-card p { margin: 0; font-size: .9rem; color: var(--coaching-ink); }
+
+/* Modal accesible de confirmación de eliminación de sesión (v125) */
+.logros-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1300;
+  background: rgba(16, 36, 30, .54);
+  backdrop-filter: blur(3px);
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  animation: logrosModalFade .18s ease;
+}
+@keyframes logrosModalFade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.logros-modal {
+  width: min(460px, 100%);
+  background: #ffffff;
+  border: 1.5px solid #e0c2be;
+  border-radius: 18px;
+  padding: 1.25rem 1.3rem;
+  box-shadow: 0 24px 56px rgba(15, 28, 24, .32);
+  display: grid;
+  gap: .75rem;
+}
+.logros-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: .75rem;
+}
+.logros-modal-title {
+  margin: 0;
+  font-size: 1.12rem;
+  color: #742834;
+}
+.logros-modal-warn {
+  margin: 0;
+  font-size: .9rem;
+  color: var(--coaching-ink);
+  line-height: 1.45;
+  padding: .68rem .82rem;
+  border-radius: 11px;
+  background: #fdf3f1;
+  border: 1px solid #eccbc6;
+}
+.logros-modal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: .55rem;
+  margin-top: .25rem;
+}
 
 
