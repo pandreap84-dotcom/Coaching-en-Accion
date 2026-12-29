@@ -1,6 +1,15 @@
 import { jsPDF } from 'jspdf';
 import { construirPdfIngreso } from './public/vida-ingreso-pdf.js';
-import { ingresoAcuerdoVacio, ingresoAprendizaje, ingresoCondicionesCampos, ingresoEstados, ingresoInscripcionLista, ingresoModalidades, ingresoNombrePdf, ingresoOpciones, ingresoPreVacio, ingresoPreguntas, ingresoTipos } from './public/vida-ingreso-model.js';
+import {
+  ingresoAcuerdoVacio, ingresoAprendizaje, ingresoClausulas, ingresoCondicionesCampos, ingresoEstados, ingresoFirmaMetodo,
+  ingresoInscripcionLista, ingresoModalidades, ingresoNombrePdf, ingresoOpciones, ingresoPreVacio, ingresoPreguntas,
+  ingresoTextoAceptacion, ingresoTextoFirmaElectronica, ingresoTipos, ingresoVersionAcuerdo,
+} from './public/vida-ingreso-model.js';
+import {
+  firmaAnio, firmaCodigoAleatorio, firmaCodigoMaxIntentos, firmaCodigoMaxPorHora, firmaCodigoMinutos, firmaCodigoValido,
+  firmaConfigCorreo, firmaDispositivo, firmaEnviarCodigoCorreo, firmaHashCodigo, firmaHashTexto, firmaImagenPngValida, firmaIp,
+  firmaNormalizaCodigo, firmaRadicado,
+} from './firma-electronica.js';
 
 const ingresoEndpoint = '/api/life-intake';
 const ingresoClave = /^[a-f0-9]{32}$/;
@@ -16,6 +25,8 @@ const ingresoMissing = () => ingresoError('No encontramos un expediente autoriza
 const ingresoConflict = () => ingresoError('El expediente cambió. Abre de nuevo la herramienta y revisa los datos antes de guardar.', 409);
 const ingresoCambio = result => Number(result.meta?.changes ?? result.changes);
 const ingresoHash = async text => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))),
+  byte => byte.toString(16).padStart(2, '0')).join('');
+const ingresoHashBytes = async buffer => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', buffer)),
   byte => byte.toString(16).padStart(2, '0')).join('');
 
 export async function ingresoDestino(db, rawCode) {
@@ -38,7 +49,7 @@ function ingresoCleanAgreement(value) {
   if (!value || !Array.isArray(value.agenda) || value.agenda.length > 50 ||
       !Array.isArray(value.expectativas) || value.expectativas.length !== 3) return null;
   const fields = Object.fromEntries([
-    ['fecha', 10], ['tipo', 45], ['modalidad', 25], ['coach', 100], ['nombre', 100], ['correo', 180],
+    ['fecha', 10], ['tipo', 45], ['modalidad', 25], ['coach', 100], ['nombre', 100], ['documento', 30], ['correo', 180],
     ['telefono', 35], ['ciudad', 100], ['organizacion', 150], ['numero', 3],
     ...ingresoCondicionesCampos.map(([key, , limit]) => [key, limit]),
   ].map(([key, limit]) => [key, ingresoTexto(value[key], limit)]));
@@ -94,6 +105,92 @@ function ingresoView(row) {
   };
 }
 
+function ingresoFirmaVista(signature, coach) {
+  const evidence = JSON.parse(signature.evidence || '{}');
+  const canal = signature.code_channel || evidence.canalCodigo || 'panel';
+  const view = {
+    estado: 'firmado',
+    radicado: signature.radicado,
+    firmadoEn: signature.signed_at,
+    nombre: evidence.nombre || '',
+    documento: evidence.documento || '',
+    correo: evidence.correo || '',
+    telefono: evidence.telefono || '',
+    versionAcuerdo: signature.agreement_version,
+    canal,
+    metodoVerificacion: ingresoFirmaMetodo(canal),
+    solicitadoEn: signature.code_requested_at,
+    verificadoEn: signature.code_verified_at,
+    hashAcuerdo: signature.agreement_digest,
+    hashFirma: signature.signature_digest,
+    hashEvidencia: evidence.hashEvidencia || '',
+    aceptaTerminos: Boolean(signature.accepted_terms),
+    aceptaFirmaElectronica: Boolean(signature.accepted_electronic),
+    imagen: signature.signature_data,
+  };
+  if (coach) {
+    view.ip = signature.ip;
+    view.userAgent = signature.user_agent;
+    view.dispositivo = signature.device;
+    view.hashPdf = signature.pdf_digest;
+    view.hashDocumento = signature.snapshot_digest;
+  }
+  return view;
+}
+
+async function ingresoVista(db, row, coach) {
+  const view = ingresoView(row);
+  const now = Date.now();
+  const firmaRow = await db.first(`SELECT * FROM life_intake_signatures
+    WHERE process_id = ? AND status = 'firmado' ORDER BY signed_at DESC LIMIT 1`, row.id);
+  const invalidRow = firmaRow ? null : await db.first(`SELECT radicado, signed_at, invalidated_at, invalidated_reason
+    FROM life_intake_signatures WHERE process_id = ? AND status = 'invalidado' ORDER BY invalidated_at DESC LIMIT 1`, row.id);
+  view.firma = firmaRow ? ingresoFirmaVista(firmaRow, coach) : null;
+  view.firmaEstado = firmaRow ? 'firmado' : row.agreement_at ? 'pendiente' : invalidRow ? 'invalidada' : 'sin_firmar';
+  view.radicadoFirma = firmaRow ? firmaRow.radicado : null;
+  view.ultimaInvalidacion = invalidRow ? {
+    radicado: invalidRow.radicado, firmadoEn: invalidRow.signed_at,
+    invalidadaEn: invalidRow.invalidated_at, motivo: invalidRow.invalidated_reason,
+  } : null;
+  if (coach) {
+    view.firmaHistorial = (await db.all(`SELECT radicado, signed_at, status, invalidated_at, invalidated_reason
+      FROM life_intake_signatures WHERE process_id = ? ORDER BY signed_at DESC`, row.id)).map(item => ({
+      radicado: item.radicado, firmadoEn: item.signed_at, estado: item.status,
+      invalidadaEn: item.invalidated_at, motivo: item.invalidated_reason,
+    }));
+    view.agendaHistorial = (await db.all(`SELECT changed_at AS fecha, agenda FROM life_intake_agenda_history
+      WHERE process_id = ? ORDER BY revision DESC`, row.id)).map(item => ({ ...item, agenda: JSON.parse(item.agenda) }));
+  }
+  const codeRow = await db.first(`SELECT * FROM life_intake_verification_codes
+    WHERE process_id = ? AND used_at IS NULL AND revoked_at IS NULL ORDER BY created_at DESC LIMIT 1`, row.id);
+  if (codeRow) {
+    const active = Boolean(codeRow.code) && codeRow.expires_at > now &&
+      codeRow.attempts < firmaCodigoMaxIntentos && !row.agreement_at;
+    if (coach) {
+      if (active) {
+        view.codigoPendiente = {
+          codigo: codeRow.code, solicitadoEn: codeRow.created_at, expiraEn: codeRow.expires_at,
+          intentos: codeRow.attempts, revision: codeRow.revision,
+        };
+      } else if (!row.agreement_at) {
+        view.codigoEstado = codeRow.attempts >= firmaCodigoMaxIntentos ? 'bloqueado' : 'vencido';
+      }
+    } else if (!row.agreement_at) {
+      view.verificacion = {
+        activo: active,
+        canal: codeRow.channel,
+        solicitadoEn: codeRow.created_at,
+        expiraEn: codeRow.expires_at,
+        intentos: codeRow.attempts,
+        intentosRestantes: Math.max(0, firmaCodigoMaxIntentos - codeRow.attempts),
+        bloqueado: codeRow.attempts >= firmaCodigoMaxIntentos,
+        revision: codeRow.revision,
+      };
+    }
+  }
+  return view;
+}
+
 async function ingresoAccess(db, request, data, secureCookies) {
   const code = ingresoNormalizaCodigo(data?.codigo);
   const email = ingresoEmail(data?.correo);
@@ -131,12 +228,13 @@ export async function ingresoApi(request, db, settings, authorizedCoach) {
   if (method !== 'GET' && ((origin && origin !== url.origin) || !request.headers.get('Content-Type')?.startsWith('application/json'))) {
     return ingresoError('Solicitud no válida.', 403);
   }
+  const bodyLimit = action === '/firmar' ? 400000 : 45000;
   let data;
   if (method !== 'GET') {
-    if (Number(request.headers.get('Content-Length')) > 45000) return ingresoError('El expediente supera el tamaño permitido.', 413);
+    if (Number(request.headers.get('Content-Length')) > bodyLimit) return ingresoError('El expediente supera el tamaño permitido.', 413);
     try {
       const raw = await request.text();
-      if (raw.length > 45000) return ingresoError('El expediente supera el tamaño permitido.', 413);
+      if (raw.length > bodyLimit) return ingresoError('El expediente supera el tamaño permitido.', 413);
       data = JSON.parse(raw);
     } catch { return ingresoError('Revisa los datos de la solicitud.'); }
     if (!data || typeof data !== 'object' || Array.isArray(data)) return ingresoError('Revisa los datos de la solicitud.');
@@ -148,11 +246,13 @@ export async function ingresoApi(request, db, settings, authorizedCoach) {
   const id = url.searchParams.get('id');
   if (!id && coach && !action) {
     if (method === 'GET') {
-      return ingresoResponse({ procesos: await db.all(`SELECT id, name AS nombre, code AS codigo, created_at AS creado,
-        agreement_at AS acuerdoFecha, diagnosis_at AS preFecha, archived_at AS archivado,
-        agreement_step AS acuerdoPaso, diagnosis_step AS prePaso, agreement_updated_at AS acuerdoAvance,
-        diagnosis_updated_at AS preAvance, json_extract(agreement, '$.coach') AS coach
-        FROM life_intake_processes ORDER BY archived_at IS NOT NULL, name COLLATE NOCASE, created_at DESC`) });
+      return ingresoResponse({ procesos: await db.all(`SELECT p.id, p.name AS nombre, p.code AS codigo, p.created_at AS creado,
+        p.agreement_at AS acuerdoFecha, p.diagnosis_at AS preFecha, p.archived_at AS archivado,
+        p.agreement_step AS acuerdoPaso, p.diagnosis_step AS prePaso, p.agreement_updated_at AS acuerdoAvance,
+        p.diagnosis_updated_at AS preAvance, json_extract(p.agreement, '$.coach') AS coach,
+        (SELECT s.radicado FROM life_intake_signatures s WHERE s.process_id = p.id AND s.status = 'firmado'
+          ORDER BY s.signed_at DESC LIMIT 1) AS radicadoFirma
+        FROM life_intake_processes p ORDER BY p.archived_at IS NOT NULL, p.name COLLATE NOCASE, p.created_at DESC`) });
     }
     if (method === 'POST') {
       const name = ingresoTexto(data.nombre, 100);
@@ -189,14 +289,14 @@ export async function ingresoApi(request, db, settings, authorizedCoach) {
         'Content-Disposition': 'attachment; filename="' + ingresoNombrePdf(tipo) + '"', 'X-Content-Type-Options': 'nosniff' },
     });
   }
-  if (!action && method === 'GET') {
-    const view = ingresoView(row);
-    if (coach) view.agendaHistorial = (await db.all(`SELECT changed_at AS fecha, agenda FROM life_intake_agenda_history
-      WHERE process_id = ? ORDER BY revision DESC`, id)).map(item => ({ ...item, agenda: JSON.parse(item.agenda) }));
-    return ingresoResponse(view);
-  }
+  if (!action && method === 'GET') return ingresoResponse(await ingresoVista(db, row, coach));
   if (action === '/coach' && coach && ((method === 'POST' && data.accion === 'eliminar') || method === 'DELETE')) {
     if (data.confirm !== 'ELIMINAR') return ingresoError('Escribe ELIMINAR para confirmar el borrado definitivo.');
+    for (const table of ['life_intake_verification_codes', 'life_intake_radicados', 'life_intake_signatures']) {
+      await Promise.resolve()
+        .then(() => db.run(`DELETE FROM ${table} WHERE process_id = ?`, id))
+        .catch(err => (/no such table/i.test(String(err?.message || err || '')) ? null : Promise.reject(err)));
+    }
     await db.batch([
       ['DELETE FROM life_intake_documents WHERE process_id = ?', id],
       ['DELETE FROM life_intake_agenda_history WHERE process_id = ?', id],
@@ -224,7 +324,182 @@ export async function ingresoApi(request, db, settings, authorizedCoach) {
         WHERE id = ? AND archived_at IS NULL`, Date.now(), id);
       return ingresoResponse({ aprobado: true });
     }
+    if (data.accion === 'invalidar') {
+      const signed = await db.first(`SELECT 1 FROM life_intake_signatures WHERE process_id = ? AND status = 'firmado'`, id);
+      if (!row.agreement_at && !signed) return ingresoError('El acuerdo aún no tiene una firma que invalidar.', 400);
+      const now = Date.now();
+      const reason = ingresoTexto(data.motivo, 200) || 'Corrección solicitada por el coach';
+      const statements = [
+        [`UPDATE life_intake_signatures SET status = 'invalidado', invalidated_at = ?, invalidated_reason = ?
+          WHERE process_id = ? AND status = 'firmado'`, now, reason, id],
+        [`UPDATE life_intake_verification_codes SET revoked_at = ?, code = NULL
+          WHERE process_id = ? AND used_at IS NULL AND revoked_at IS NULL`, now, id],
+        [`DELETE FROM life_intake_documents WHERE process_id = ? AND kind = 'acuerdo'`, id],
+        [`UPDATE life_intake_processes SET agreement_at = NULL, coach_approved_at = NULL, agreement_step = 4,
+          agreement_updated_at = ?, revision = revision + 1
+          WHERE id = ? AND archived_at IS NULL AND (agreement_at IS NOT NULL OR
+            EXISTS (SELECT 1 FROM life_intake_signatures WHERE process_id = life_intake_processes.id AND status = 'firmado'))`,
+          now, id],
+      ];
+      const updates = await db.batch(statements);
+      if (!ingresoCambio(updates.at(-1))) return ingresoConflict();
+      return ingresoResponse({ invalidado: true });
+    }
     return ingresoError('No se pudo aplicar ese cambio al expediente.');
+  }
+  if (action === '/codigo' && method === 'POST') {
+    if (coach) return ingresoError('El código de verificación lo solicita el coachee desde su propia pantalla.', 403);
+    if (tipo !== 'acuerdo') return ingresoError('Operación no disponible.', 405);
+    if (row.agreement_at) return ingresoError('El acuerdo ya está firmado.', 409);
+    if (data.revision !== row.revision) return ingresoConflict();
+    const agreement = ingresoView(row).acuerdo;
+    if (!ingresoCompleteAgreement(agreement)) {
+      return ingresoError('Completa los datos y la agenda del acuerdo antes de solicitar el código.');
+    }
+    if (ingresoEmail(agreement.correo) !== row.email_key) return ingresoError('El correo debe coincidir con el del expediente.');
+    if (data.aceptaTerminos !== true || data.aceptaFirmaElectronica !== true) {
+      return ingresoError('Marca las dos casillas de aceptación antes de solicitar el código.');
+    }
+    const now = Date.now();
+    const recent = await db.first('SELECT COUNT(*) AS total FROM life_intake_verification_codes WHERE process_id = ? AND created_at > ?', id, now - 3600000);
+    if (Number(recent?.total ?? 0) >= firmaCodigoMaxPorHora) {
+      return ingresoError('Se solicitaron demasiados códigos en la última hora. Inténtalo de nuevo más tarde.', 429);
+    }
+    const code = firmaCodigoAleatorio();
+    const codeId = ingresoId();
+    const expiresAt = now + firmaCodigoMinutos * 60000;
+    const userAgent = (request.headers.get('User-Agent') || '').slice(0, 400);
+    const ip = firmaIp(request);
+    const created = await db.batch([
+      [`UPDATE life_intake_verification_codes SET revoked_at = ?, code = NULL
+        WHERE process_id = ? AND used_at IS NULL AND revoked_at IS NULL`, now, id],
+      [`INSERT INTO life_intake_verification_codes (id, process_id, revision, code, code_hash, created_at, expires_at, channel, requested_ip, requested_user_agent)
+        SELECT ?, id, ?, ?, ?, ?, ?, 'panel', ?, ? FROM life_intake_processes
+        WHERE id = ? AND revision = ? AND archived_at IS NULL AND agreement_at IS NULL`,
+        codeId, row.revision, code, await firmaHashCodigo(id, code), now, expiresAt, ip, userAgent, id, row.revision],
+    ]);
+    if (!ingresoCambio(created.at(-1))) return ingresoConflict();
+    let channel = 'panel';
+    if (firmaConfigCorreo(settings) && await firmaEnviarCodigoCorreo(settings, { to: row.email_key, name: row.name, code })) {
+      channel = 'correo';
+      await db.run('UPDATE life_intake_verification_codes SET channel = ? WHERE id = ?', channel, codeId);
+    }
+    return ingresoResponse({ solicitado: true, canal: channel, solicitadoEn: now, expiraEn: expiresAt, correoEnviado: channel === 'correo' });
+  }
+  if (action === '/firmar' && method === 'POST') {
+    if (coach) return ingresoError('La firma corresponde al coachee desde su propia pantalla.', 403);
+    if (tipo !== 'acuerdo') return ingresoError('Operación no disponible.', 405);
+    if (row.agreement_at) return ingresoError('El acuerdo ya está firmado.', 409);
+    if (data.revision !== row.revision) return ingresoConflict();
+    if (data.aceptaTerminos !== true || data.aceptaFirmaElectronica !== true) {
+      return ingresoError('Marca las dos casillas de aceptación antes de firmar.');
+    }
+    const agreement = ingresoView(row).acuerdo;
+    if (ingresoEmail(agreement.correo) !== row.email_key) return ingresoError('El correo debe coincidir con el del expediente.');
+    if (!ingresoCompleteAgreement(agreement)) {
+      return ingresoError('Completa los datos y la agenda del acuerdo antes de firmar.');
+    }
+    if (!firmaCodigoValido(data.codigo)) return ingresoError('Escribe el código de verificación de 6 dígitos.');
+    if (!firmaImagenPngValida(data.firma)) return ingresoError('Dibuja tu firma en el recuadro antes de firmar.');
+    const now = Date.now();
+    const codeRow = await db.first(`SELECT * FROM life_intake_verification_codes
+      WHERE process_id = ? AND used_at IS NULL AND revoked_at IS NULL ORDER BY created_at DESC LIMIT 1`, id);
+    if (!codeRow || !codeRow.code) return ingresoError('Solicita un código de verificación antes de firmar.');
+    if (codeRow.revision !== row.revision) {
+      return ingresoError('El acuerdo cambió después de solicitar el código. Solicita uno nuevo.', 409);
+    }
+    if (codeRow.attempts >= firmaCodigoMaxIntentos) {
+      return ingresoError('El código quedó bloqueado tras 3 intentos. Solicita uno nuevo.');
+    }
+    if (codeRow.expires_at <= now) {
+      await db.run('UPDATE life_intake_verification_codes SET code = NULL WHERE id = ?', codeRow.id);
+      return ingresoError('El código venció. Solicita uno nuevo.');
+    }
+    const codeHash = await firmaHashCodigo(id, firmaNormalizaCodigo(data.codigo));
+    if (codeHash !== codeRow.code_hash) {
+      const attempts = codeRow.attempts + 1;
+      await db.run(`UPDATE life_intake_verification_codes
+        SET attempts = ?, code = CASE WHEN ? >= ? THEN NULL ELSE code END
+        WHERE id = ? AND used_at IS NULL`, attempts, attempts, firmaCodigoMaxIntentos, codeRow.id);
+      const restantes = firmaCodigoMaxIntentos - attempts;
+      return ingresoError(restantes <= 0
+        ? 'Código incorrecto. Quedó bloqueado tras 3 intentos; solicita uno nuevo.'
+        : 'Código incorrecto. ' + (restantes === 1 ? 'Te queda 1 intento.' : 'Te quedan ' + restantes + ' intentos.'));
+    }
+    const year = firmaAnio(now);
+    const seqRow = await db.first('INSERT INTO life_intake_radicados (year, process_id, created_at) VALUES (?, ?, ?) RETURNING seq', year, id, now);
+    let committed = false;
+    try {
+      const radicado = firmaRadicado(year, seqRow.seq);
+      const userAgent = (request.headers.get('User-Agent') || '').slice(0, 400);
+      const ip = firmaIp(request);
+      const device = firmaDispositivo(userAgent);
+      const signatureData = data.firma;
+      const hashAcuerdo = await ingresoHash(JSON.stringify(agreement));
+      const hashFirma = await ingresoHash(signatureData);
+      const textoAcuerdoHash = await firmaHashTexto(JSON.stringify({
+        version: ingresoVersionAcuerdo, clausulas: ingresoClausulas,
+        aceptacion: ingresoTextoAceptacion, firma: ingresoTextoFirmaElectronica,
+      }));
+      const evidenceBase = {
+        radicado, versionAcuerdo: ingresoVersionAcuerdo, textoAcuerdoHash,
+        nombre: agreement.nombre, documento: agreement.documento, correo: row.email_key, telefono: agreement.telefono,
+        hashAcuerdo, hashFirma, aceptaTerminos: true, aceptaFirmaElectronica: true,
+        canalCodigo: codeRow.channel, codigoSolicitadoEn: codeRow.created_at, codigoVerificadoEn: now, firmadoEn: now,
+        ip, userAgent, dispositivo: device,
+      };
+      const hashEvidencia = await ingresoHash(JSON.stringify(evidenceBase));
+      const evidence = { ...evidenceBase, hashEvidencia };
+      const firma = {
+        radicado, firmadoEn: now, nombre: agreement.nombre, documento: agreement.documento,
+        correo: row.email_key, telefono: agreement.telefono, versionAcuerdo: ingresoVersionAcuerdo,
+        canal: codeRow.channel, solicitadoEn: codeRow.created_at, verificadoEn: now,
+        hashAcuerdo, hashFirma, hashEvidencia, ip, dispositivo: device, userAgent,
+        aceptaTerminos: true, aceptaFirmaElectronica: true, imagen: signatureData,
+      };
+      const snapshot = {
+        acuerdo: agreement, pre: null, codigo: row.code, fecha: now,
+        aceptacion: {
+          nombre: agreement.nombre, documento: agreement.documento, correo: row.email_key, fecha: now, formato: 2,
+          metodo: 'firma electrónica simple con código de verificación', radicado, versionAcuerdo: ingresoVersionAcuerdo,
+          aceptaTerminos: true, aceptaFirmaElectronica: true,
+          verificacion: { canal: codeRow.channel, solicitadoEn: codeRow.created_at, verificadoEn: now },
+          hashAcuerdo, hashFirma, hashEvidencia,
+        },
+        evidencia: evidence,
+      };
+      const serialized = JSON.stringify(snapshot);
+      const snapshotDigest = await ingresoHash(serialized);
+      const pdfBuffer = construirPdfIngreso(jsPDF, 'acuerdo', snapshot, firma).output('arraybuffer');
+      const pdfBase64 = ingresoBase64(pdfBuffer);
+      const pdfDigest = await ingresoHashBytes(pdfBuffer);
+      const signatureId = ingresoId();
+      const guards = 'id = ? AND revision = ? AND archived_at IS NULL AND agreement_at IS NULL';
+      const guardArgs = [id, row.revision];
+      const updates = await db.batch([
+        [`INSERT INTO life_intake_signatures (id, process_id, radicado, agreement_version, agreement_digest, agreement_snapshot, signature_data, signature_digest, accepted_terms, accepted_electronic, code_channel, code_requested_at, code_verified_at, signed_at, ip, user_agent, device, evidence, snapshot, snapshot_digest, pdf_digest, pdf_base64, status)
+          SELECT ?, id, ?, ?, ?, ?, ?, ?, 1, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'firmado' FROM life_intake_processes WHERE ${guards}`,
+          signatureId, radicado, ingresoVersionAcuerdo, hashAcuerdo, JSON.stringify(agreement), signatureData, hashFirma,
+          codeRow.channel, codeRow.created_at, now, now, ip, userAgent, device, JSON.stringify(evidence), serialized,
+          snapshotDigest, pdfDigest, pdfBase64, ...guardArgs],
+        [`UPDATE life_intake_verification_codes SET used_at = ?, code = NULL
+          WHERE id = ? AND process_id = ? AND used_at IS NULL AND revoked_at IS NULL`, now, codeRow.id, id],
+        [`UPDATE life_intake_verification_codes SET revoked_at = ?, code = NULL
+          WHERE process_id = ? AND used_at IS NULL AND revoked_at IS NULL AND id <> ?`, now, id, codeRow.id],
+        [`INSERT OR REPLACE INTO life_intake_documents (process_id, kind, created_at, snapshot, digest, pdf_base64)
+          SELECT id, 'acuerdo', ?, ?, ?, ? FROM life_intake_processes WHERE ${guards}`,
+          now, serialized, snapshotDigest, pdfBase64, ...guardArgs],
+        [`UPDATE life_intake_processes SET agreement = ?, agreement_step = 4, agreement_at = ?, agreement_updated_at = ?,
+          name = ?, revision = revision + 1 WHERE ${guards}`,
+          JSON.stringify(agreement), now, now, agreement.nombre || row.name, ...guardArgs],
+      ]);
+      if (!ingresoCambio(updates.at(-1))) return ingresoConflict();
+      committed = true;
+    } finally {
+      if (!committed) await db.run('DELETE FROM life_intake_radicados WHERE seq = ?', seqRow.seq);
+    }
+    const saved = await db.first('SELECT * FROM life_intake_processes WHERE id = ?', id);
+    return ingresoResponse(await ingresoVista(db, saved, false));
   }
   if (!['acuerdo', 'pre'].includes(tipo) || method !== 'POST' || !['/guardar', '/finalizar'].includes(action)) {
     return ingresoError('Operación no disponible.', 405);
@@ -250,14 +525,13 @@ export async function ingresoApi(request, db, settings, authorizedCoach) {
   const guardArgs = [id, row.revision];
   if (action === '/finalizar') {
     if (coach) return ingresoError('La finalización corresponde al coachee.', 403);
-    if (agreement && (!ingresoCompleteAgreement(next) || data.acepta !== true)) {
-      return ingresoError('Completa los datos, revisa la agenda y confirma tu aceptación antes de finalizar.');
+    if (agreement) {
+      return ingresoError('El acuerdo se formaliza con la firma electrónica: solicita el código de verificación y firma desde tu pantalla.', 409);
     }
-    if (!agreement && (!next.respuestas.every(Boolean) || !next.aprendizaje)) {
+    if (!next.respuestas.every(Boolean) || !next.aprendizaje) {
       return ingresoError('Responde las 14 preguntas y elige tu preferencia de aprendizaje antes de finalizar.');
     }
-    const snapshot = { acuerdo: agreement ? next : view.acuerdo, pre: agreement ? null : next, codigo: row.code, fecha: now,
-      aceptacion: agreement ? { nombre: next.nombre, correo: row.email_key, fecha: now, formato: 1, metodo: 'aceptación en la plataforma' } : null };
+    const snapshot = { acuerdo: view.acuerdo, pre: next, codigo: row.code, fecha: now, aceptacion: null };
     const serialized = JSON.stringify(snapshot);
     const pdf = ingresoBase64(construirPdfIngreso(jsPDF, tipo, snapshot).output('arraybuffer'));
     statements.push([`INSERT INTO life_intake_documents (process_id, kind, created_at, snapshot, digest, pdf_base64)
@@ -268,6 +542,10 @@ export async function ingresoApi(request, db, settings, authorizedCoach) {
     statements.push([`INSERT INTO life_intake_agenda_history (process_id, revision, changed_at, agenda)
       SELECT id, revision + 1, ?, ? FROM life_intake_processes WHERE ${guards}`, now, JSON.stringify(next.agenda), ...guardArgs]);
   }
+  if (agreement) {
+    statements.push([`UPDATE life_intake_verification_codes SET revoked_at = ?, code = NULL
+      WHERE process_id = ? AND used_at IS NULL AND revoked_at IS NULL`, now, id]);
+  }
   const payloadColumn = agreement ? 'agreement' : 'diagnosis';
   const stageColumn = agreement ? 'agreement_step' : 'diagnosis_step';
   const dateColumn = agreement ? 'agreement_at' : 'diagnosis_at';
@@ -277,5 +555,6 @@ export async function ingresoApi(request, db, settings, authorizedCoach) {
     JSON.stringify(next), step, action === '/finalizar' ? now : null, now, ...(agreement ? [next.nombre || row.name] : []), ...guardArgs]);
   const updates = await db.batch(statements);
   if (!ingresoCambio(updates.at(-1))) return ingresoConflict();
-  return ingresoResponse(ingresoView(await db.first('SELECT * FROM life_intake_processes WHERE id = ?', id)));
+  const saved = await db.first('SELECT * FROM life_intake_processes WHERE id = ?', id);
+  return ingresoResponse(await ingresoVista(db, saved, coach));
 }

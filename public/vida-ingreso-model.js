@@ -3,6 +3,8 @@ export const ingresoTitulos = {
   pre: 'Prediagnóstico individual — Coaching de Vida',
 };
 export const ingresoMarca = 'Paola Andrea Peña — Coaching';
+export const ingresoVersionAcuerdo = '2026.12';
+export const ingresoTextoFirmaElectronica = 'Acepto firmar electrónicamente este documento y que mi firma dibujada, junto con la evidencia de verificación, conste como mi firma en este acuerdo.';
 export const ingresoLogo = [
   { color: '#b39154', line: true, paths: [[26, 50, 23, 31, 18, 23, 11, 13], [26, 50, 29, 31, 35, 20, 44, 10]] },
   { color: '#155244', paths: [[24, 31, 8, 29, 4, 17, 5, 5], [5, 5, 18, 8, 24, 16, 24, 31]] },
@@ -48,6 +50,7 @@ export const ingresoClausulas = [
   ['Datos personales', 'Los datos se utilizan para gestionar el proceso, coordinar las sesiones y guardar los documentos. Consulta la política de privacidad indicada en las condiciones del proceso y contacta al coach para consultar cómo ejercer tus derechos sobre los datos.'],
   ['Conflictos de intereses', 'El coach comunica los conflictos que puedan afectar el acompañamiento. Ambas partes acuerdan cómo proceder o cerrar el proceso.'],
   ['Consentimiento informado', 'La participación es voluntaria. El coachee puede aclarar dudas antes de dejar constancia de que revisó y aceptó el acuerdo.'],
+  ['Firma electrónica', 'Las partes aceptan suscribir este acuerdo mediante firma electrónica simple. La firma se registra con la aceptación expresa de estos términos, un código de verificación de un solo uso y la evidencia técnica de fecha, hora, dispositivo y huella del documento.'],
 ];
 export const ingresoCondicionesCampos = [
   ['objetivo', 'Objetivo específico del proceso', 900],
@@ -62,13 +65,18 @@ export const ingresoFecha = date => new Intl.DateTimeFormat('es-CO', {
 export const ingresoHoy = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Bogota' }).format(new Date());
 export const ingresoAcuerdoVacio = (name = '', email = '') => ({
   fecha: ingresoHoy(), tipo: ingresoTipos[0], modalidad: '', coach: 'Paola Andrea Peña',
-  nombre: name, correo: email, telefono: '', ciudad: '', organizacion: '',
+  nombre: name, documento: '', correo: email, telefono: '', ciudad: '', organizacion: '',
   expectativas: ['', '', ''], agenda: [], numero: '',
   objetivo: '', frecuencia: '', reprogramacion: '', honorarios: '', privacidad: '',
 });
 export const ingresoInscripcionLista = acuerdo =>
-  ['fecha', 'tipo', 'modalidad', 'coach', 'nombre', 'correo', 'telefono', 'ciudad']
+  ['fecha', 'tipo', 'modalidad', 'coach', 'nombre', 'documento', 'correo', 'telefono', 'ciudad']
     .every(key => Boolean(acuerdo[key]?.trim())) && acuerdo.expectativas.every(value => Boolean(value.trim()));
+export const ingresoFirmaMetodo = canal => canal === 'correo'
+  ? 'Código de verificación de 6 dígitos enviado por correo electrónico'
+  : canal === 'demo'
+    ? 'Demostración (datos ficticios)'
+    : 'Código de verificación de 6 dígitos entregado por el coach';
 
 export const ingresoPreVacio = () => ({ respuestas: Array(ingresoPreguntas.length).fill(''), aprendizaje: '' });
 export const ingresoNombrePdf = tipo => tipo === 'acuerdo' ? 'Inscripcion-y-acuerdo.pdf' : 'Prediagnostico-individual.pdf';
@@ -80,8 +88,8 @@ export function ingresoPdfFilas(tipo, acuerdo, pre) {
   ];
   return [
     ['Proceso y datos del coachee', ['Fecha de inscripción', acuerdo.fecha], ['Tipo de coaching', acuerdo.tipo],
-      ['Modalidad', acuerdo.modalidad], ['Correo', acuerdo.correo], ['Teléfono', acuerdo.telefono],
-      ['Ciudad', acuerdo.ciudad], ['Organización (si aplica)', acuerdo.organizacion]],
+      ['Modalidad', acuerdo.modalidad], ['Documento de identidad', acuerdo.documento], ['Correo', acuerdo.correo],
+      ['Teléfono', acuerdo.telefono], ['Ciudad', acuerdo.ciudad], ['Organización (si aplica)', acuerdo.organizacion]],
     ['Expectativas iniciales', ...ingresoExpectativas.map((pregunta, index) => [pregunta, acuerdo.expectativas[index]])],
     ['Agenda', ['Número de sesiones acordadas', acuerdo.numero], ...acuerdo.agenda.map(s => [
       'Sesión ' + s.numero, [s.fecha, s.inicio && s.fin ? s.inicio + ' a ' + s.fin : '', s.modalidad, s.estado].filter(Boolean).join(' · '),

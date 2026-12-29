@@ -126,6 +126,7 @@ if (!migrationTable('coach_archive_documents')) await runMigration('0031_coach_a
 if (!migrationTable('logros_sessions')) await runMigration('0032_logros.sql');
 if (!migrationTable('coaching_teams')) await runMigration('0033_teams_and_logros_v120.sql');
 if (!migrationTable('coaching_processes')) await runMigration('0034_procesos_folios.sql');
+if (!migrationTable('life_intake_signatures')) await runMigration('0035_life_intake_signature.sql');
 storage.exec('PRAGMA foreign_keys = ON;');
 const db = {
   run: (sql, ...args) => storage.prepare(sql).run(...args),
@@ -184,7 +185,7 @@ types['/vida-metas.css'] = ['vida-metas.css', 'text/css; charset=utf-8'];
 types['/seleccion-disc'] = ['seleccion-disc.html', 'text/html; charset=utf-8'];
 types['/seleccion-disc/'] = types['/seleccion-disc'];
 types['/arbol.css'] = ['arbol.css', 'text/css; charset=utf-8'];
-for (const file of ['coaching-ui', 'procesos-coach', 'vida-ingreso', 'vida-ingreso-entry', 'vida-ingreso-model', 'vida-ingreso-pdf', 'explorador', 'rueda-vida', 'vida-panel', 'dafo-vida', 'arbol', 'arbol-model', 'arbol-ilustracion', 'arbol-pdf', 'arbol-coach', 'sesion-ejecutiva', 'comunicacion-ejecutiva', 'sesion-individual', 'reinvencion', 'reinvencion-contenido', 'logros', 'logros-model', 'equipos-coach', 'seleccion', 'vida-metas', 'seleccion-candidato']) {
+for (const file of ['coaching-ui', 'procesos-coach', 'vida-ingreso', 'vida-ingreso-entry', 'vida-ingreso-model', 'vida-ingreso-pdf', 'firma-pad', 'explorador', 'rueda-vida', 'vida-panel', 'dafo-vida', 'arbol', 'arbol-model', 'arbol-ilustracion', 'arbol-pdf', 'arbol-coach', 'sesion-ejecutiva', 'comunicacion-ejecutiva', 'sesion-individual', 'reinvencion', 'reinvencion-contenido', 'logros', 'logros-model', 'equipos-coach', 'seleccion', 'vida-metas', 'seleccion-candidato']) {
   types['/' + file + '.js'] = [file + '.js', 'text/javascript; charset=utf-8'];
 }
 const toolRoutes = ['/rueda-de-la-vida', '/rueda-de-la-vida/', '/dafo-de-la-vida', '/dafo-de-la-vida/', '/test-disc', '/test-disc/', '/rueda-de-equipos', '/rueda-de-equipos/', '/retos-del-equipo', '/retos-del-equipo/', '/reinvencion-del-equipo', '/reinvencion-del-equipo/', '/logros-del-equipo', '/logros-del-equipo/', '/diagnostico-individual', '/diagnostico-individual/'];
@@ -209,6 +210,9 @@ createServer(async (incoming, outgoing) => {
         setupCode: process.env.COACH_SETUP_CODE,
         pepper: process.env.COACH_PASSWORD_PEPPER,
         secureCookies: proto === 'https',
+        brevoKey: process.env.BREVO_API_KEY,
+        mailFrom: process.env.MAIL_FROM,
+        mailFromName: process.env.MAIL_FROM_NAME,
       });
     } else if (/^\/perfil-ejecutivo\/?$/.test(path)) {
       const destination = new URL('/comunicacion-ejecutiva', url);
