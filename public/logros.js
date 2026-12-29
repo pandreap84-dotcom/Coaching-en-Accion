@@ -313,6 +313,7 @@ const logrosSpUiState = {
   expanded: false,
   customOpen: {},
   shuffledDecks: {},
+  activeDeck: '',
   justFlipped: '',
   spotlight: '',
   timerSeconds: 180,
@@ -337,6 +338,14 @@ function logrosSpShuffleOrder(powerId) {
   return arr;
 }
 
+function logrosSpNoiseBuffer(ctx, duration = 0.25) {
+  const length = Math.max(1, Math.floor(ctx.sampleRate * duration));
+  const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < length; i++) data[i] = Math.random() * 2 - 1;
+  return buffer;
+}
+
 function logrosSpPlayTone(kind) {
   if (!logrosSpUiState.sound) return;
   try {
@@ -358,19 +367,78 @@ function logrosSpPlayTone(kind) {
       osc.start(now + start);
       osc.stop(now + start + dur + 0.02);
     };
+    const playNoiseBurst = (start, dur, freq, q, vol) => {
+      const src = ctx.createBufferSource();
+      src.buffer = logrosSpNoiseBuffer(ctx, Math.max(0.04, dur + 0.02));
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(freq, now + start);
+      filter.Q.setValueAtTime(q, now + start);
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, now + start);
+      gain.gain.exponentialRampToValueAtTime(vol, now + start + Math.min(0.006, dur * 0.25));
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + start + dur);
+      src.connect(filter).connect(gain).connect(ctx.destination);
+      src.start(now + start);
+      src.stop(now + start + dur + 0.015);
+    };
     if (kind === 'shuffle') {
-      [260, 310, 360, 410, 340].forEach((f, idx) => playNote(f, idx * 0.055, 0.07, 0.028, 'triangle'));
+      // Riffle realista de baraja de cartas (cascada rápida + golpe final al cuadrar el mazo)
+      let t = 0;
+      for (let i = 0; i < 16; i++) {
+        const freq = 2200 + (i * 95) + (Math.random() * 450);
+        playNoiseBurst(t, 0.018, freq, 2.2, 0.085 + (i > 12 ? 0.02 : 0));
+        t += 0.02 + Math.max(0, (16 - i) * 0.0012);
+      }
+      playNoiseBurst(t + 0.03, 0.055, 420, 1.1, 0.09);
     } else if (kind === 'flip') {
-      playNote(392, 0, 0.14, 0.045, 'sine');
-      playNote(587.3, 0.07, 0.22, 0.04, 'sine');
+      // Deslizamiento breve de carta + campana suave
+      playNoiseBurst(0, 0.055, 2400, 1.5, 0.07);
+      playNote(440, 0.03, 0.14, 0.042, 'sine');
+      playNote(659.2, 0.09, 0.22, 0.038, 'sine');
     } else if (kind === 'tick') {
-      playNote(520, 0, 0.055, 0.026, 'triangle');
+      playNoiseBurst(0, 0.016, 2900, 2.5, 0.05);
+      playNote(520, 0, 0.045, 0.02, 'triangle');
     } else if (kind === 'drop') {
-      playNote(440, 0, 0.11, 0.04, 'sine');
-      playNote(659.2, 0.06, 0.18, 0.038, 'sine');
-    } else if (kind === 'complete') {
-      [523.2, 659.2, 783.9, 1046.5].forEach((f, i) => playNote(f, i * 0.08, 0.28, 0.045, 'sine'));
+      playNoiseBurst(0, 0.035, 900, 1.3, 0.06);
+      playNote(493.9, 0.02, 0.12, 0.036, 'sine');
+      playNote(659.2, 0.08, 0.18, 0.035, 'sine');
+    } else if (kind === 'celebrate' || kind === 'complete') {
+      // Aplausos cálidos + fanfarria festiva al completar el juego
+      for (let i = 0; i < 40; i++) {
+        const start = (i * 0.062) + (Math.random() * 0.045);
+        const envelope = start < 0.45 ? (start / 0.45) : start > 1.85 ? Math.max(0.15, (2.7 - start) / 0.85) : 1;
+        const clapFreq = 1050 + Math.random() * 1250;
+        playNoiseBurst(start, 0.032 + Math.random() * 0.022, clapFreq, 1.35, 0.075 * envelope);
+      }
+      [
+        [523.25, 0.05, 0.28], [659.25, 0.16, 0.28], [783.99, 0.27, 0.3],
+        [1046.5, 0.4, 0.55], [783.99, 0.58, 0.25], [1046.5, 0.72, 0.75],
+        [1318.5, 0.74, 0.72],
+      ].forEach(([f, st, dur]) => playNote(f, st, dur, 0.048, 'sine'));
     }
+  } catch {}
+}
+
+function logrosSpLaunchConfetti() {
+  try {
+    const layer = document.createElement('div');
+    layer.className = 'sp-confetti-layer';
+    layer.setAttribute('aria-hidden', 'true');
+    const palette = ['#155648', '#c29a53', '#7a4b7d', '#b05a3c', '#2c5a7a', '#f4cf7a'];
+    for (let i = 0; i < 44; i++) {
+      const piece = document.createElement('span');
+      piece.className = 'sp-confetti-piece';
+      piece.style.left = (Math.random() * 100).toFixed(2) + '%';
+      piece.style.background = palette[i % palette.length];
+      piece.style.setProperty('--cf-dur', (1.9 + Math.random() * 1.2).toFixed(2) + 's');
+      piece.style.setProperty('--cf-delay', (Math.random() * 0.45).toFixed(2) + 's');
+      piece.style.setProperty('--cf-drift', Math.round((Math.random() - 0.5) * 180) + 'px');
+      piece.style.setProperty('--cf-spin', Math.round((Math.random() > 0.5 ? 1 : -1) * (360 + Math.random() * 540)) + 'deg');
+      layer.append(piece);
+    }
+    document.body.append(layer);
+    setTimeout(() => layer.remove(), 3400);
   } catch {}
 }
 
@@ -410,13 +478,14 @@ function logrosSuperpowersBoardHtml(board, { editable = true } = {}) {
   const drawnCount = logrosSuperpowers.filter(p => sp.cards?.[p.id]?.drawn).length;
   const placedCount = placedPowers.length;
   const fanAngles = [[-14, 7], [-7, 2], [0, 0], [7, 2], [14, 7]];
+  const hasActiveDeck = Boolean(logrosSpUiState.activeDeck);
 
   const medallions = '<div class="sp-medallions" role="navigation" aria-label="Progreso de los Cinco Superpoderes">' +
     logrosSuperpowers.map(power => {
       const card = sp.cards?.[power.id] || {};
       const slotInfo = logrosTimelineSlots.find(([sid]) => sid === card.slot);
       const cls = card.slot ? ' is-placed' : card.drawn ? ' is-drawn' : '';
-      const statusText = slotInfo ? slotInfo[1].split('·')[0].trim() + ' ✓' : card.drawn ? 'Revelada' : 'Sin abrir';
+      const statusText = slotInfo ? slotInfo[1].split('·')[0].trim() + ' ✓' : card.drawn ? 'Revelada' : 'Boca abajo';
       return '<button type="button" class="sp-medallion' + cls + '" data-sp-jump="' + power.id + '" style="--power-accent:' + power.accent + ';--power-tint:' + power.tint + '">' +
         '<span class="sp-medallion-icon">' + logrosSuperpowerSvg(power.id, 16) + '</span>' +
         '<span class="sp-medallion-text"><strong>' + logrosEsc(power.name) + '</strong><span>' + logrosEsc(statusText) + '</span></span></button>';
@@ -425,7 +494,8 @@ function logrosSuperpowersBoardHtml(board, { editable = true } = {}) {
   const toolbar = '<div class="sp-toolbar">' +
     (editable
       ? '<button type="button" class="sp-tool-btn primary" data-sp-shuffle-all>✦ Barajar los 5 mazos</button>' +
-        '<button type="button" class="sp-tool-btn gold" data-sp-roulette>◎ Elegir poder al azar</button>'
+        '<button type="button" class="sp-tool-btn gold" data-sp-roulette>◎ Elegir poder al azar</button>' +
+        (drawnCount > 0 ? '<button type="button" class="sp-tool-btn" data-sp-reset-all>↺ Poner todos boca abajo</button>' : '')
       : '') +
     '<button type="button" class="sp-tool-btn' + (logrosSpUiState.sound ? ' active' : '') + '" data-sp-sound>' +
     (logrosSpUiState.sound ? '♪ Sonido: Sí' : '♪ Sonido: No') + '</button>' +
@@ -439,13 +509,14 @@ function logrosSuperpowersBoardHtml(board, { editable = true } = {}) {
     (logrosSpUiState.expanded ? '✕ Salir de mesa en grande' : '⤢ Modo mesa en grande') + '</button>' +
     '</div>';
 
-  const decks = '<div class="sp-deck-grid">' + logrosSuperpowers.map(power => {
+  const decks = '<div class="sp-deck-grid' + (hasActiveDeck ? ' has-active-deck' : '') + '">' + logrosSuperpowers.map(power => {
     const card = sp.cards?.[power.id] || { cardIndex: 0, drawn: false, answer: '', slot: '', customQuestion: '', order: 0 };
     const question = logrosSpCardQuestion(power, card);
     const isCustom = Boolean(card.customQuestion && card.customQuestion.trim());
     const showCustomInput = Boolean(logrosSpUiState.customOpen[power.id]);
     const isFlipped = Boolean(card.drawn);
     const revealCls = logrosSpUiState.justFlipped === power.id ? ' just-revealed' : '';
+    const activeCls = logrosSpUiState.activeDeck === power.id ? ' is-deck-active' : '';
     const spotCls = logrosSpUiState.spotlight === power.id ? ' is-spotlight' : '';
 
     const fanHtml = '<div class="sp-fan" aria-label="Abanico de 5 cartas boca abajo de ' + logrosEsc(power.name) + '">' +
@@ -455,11 +526,12 @@ function logrosSuperpowersBoardHtml(board, { editable = true } = {}) {
         ' title="Elegir carta ' + (pos + 1) + ' boca abajo">' + (pos + 1) + '</button>'
       ).join('') + '</div>';
 
-    return '<div class="sp-stage' + (isFlipped ? ' is-flipped' : '') + revealCls + spotCls + '" data-sp-stage="' + power.id + '"' +
+    return '<div class="sp-stage' + (isFlipped ? ' is-flipped' : '') + revealCls + activeCls + spotCls + '" data-sp-stage="' + power.id + '"' +
       ' style="--power-accent:' + power.accent + ';--power-tint:' + power.tint + '">' +
       '<div class="sp-card-3d">' +
         '<div class="sp-face sp-face-back">' +
-          '<div class="sp-back-top"><span class="sp-back-badge">Mazo · 5 cartas</span><span class="sp-back-badge">Boca abajo</span></div>' +
+          '<div class="sp-back-top"><span class="sp-back-badge">Mazo · 5 cartas</span><span class="sp-back-badge">' +
+          (logrosSpUiState.activeDeck === power.id ? '✦ Barajado · Elegir' : 'Boca abajo') + '</span></div>' +
           '<div><div class="sp-back-emblem">' + logrosSuperpowerSvg(power.id, 28) + '</div>' +
             '<h4 class="sp-back-title">' + logrosEsc(power.name) + '</h4>' +
             '<p class="sp-back-sub">' + logrosEsc(power.summary) + '</p></div>' +
@@ -467,7 +539,7 @@ function logrosSuperpowersBoardHtml(board, { editable = true } = {}) {
             '<p class="sp-back-sub" style="margin:.35rem 0 .45rem;font-size:.75rem">Elige una carta del abanico para voltearla en 3D</p>' +
             (editable
               ? '<div class="sp-back-actions">' +
-                  '<button type="button" class="sp-back-btn" data-sp-shuffle="' + power.id + '">Barajar ↻</button>' +
+                  '<button type="button" class="sp-back-btn" data-sp-shuffle="' + power.id + '">Barajar mazo ↻</button>' +
                   '<button type="button" class="sp-back-btn solid" data-sp-draw="' + power.id + '">Destapar al azar ✦</button>' +
                 '</div>'
               : '') +
@@ -492,7 +564,7 @@ function logrosSuperpowersBoardHtml(board, { editable = true } = {}) {
               '</div>'
             : '') +
           (editable && showCustomInput
-            ? '<div class="sp-custom-wrap"><label class="small"><strong>Pregunta propia del equipo</strong> (pág. 93 · deja vacío para usar la carta del mazo)' +
+            ? '<div class="sp-custom-wrap"><label class="small"><strong>Pregunta propia del equipo</strong> (deja vacío para usar la carta del mazo)' +
                 '<input type="text" data-sp-custom="' + power.id + '" maxlength="300" value="' + logrosEsc(card.customQuestion || '') + '" placeholder="¿Qué pregunta propia queremos hacernos desde ' + logrosEsc(power.name) + '?"></label></div>'
             : '') +
           '<textarea class="sp-answer-area" data-sp-answer="' + power.id + '" rows="2" maxlength="800"' + (editable ? '' : ' disabled') +
@@ -538,22 +610,23 @@ function logrosSuperpowersBoardHtml(board, { editable = true } = {}) {
 
   const sequencePanel = placedPowers.length >= 2
     ? '<div class="sp-sequence-panel' + (placedPowers.length === 5 ? ' is-complete' : '') + '">' +
-        '<strong>' + (placedPowers.length === 5 ? '✦ Secuencia completa de los 5 Superpoderes del equipo' : 'Secuencia en construcción (' + placedPowers.length + ' de 5 poderes ubicados)') + '</strong>' +
+        '<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.5rem">' +
+          '<strong>' + (placedPowers.length === 5 ? '🎉 ¡Secuencia completa de los 5 Superpoderes del equipo!' : 'Secuencia en construcción (' + placedPowers.length + ' de 5 poderes ubicados)') + '</strong>' +
+          (placedPowers.length === 5 ? '<button type="button" class="sp-tool-btn gold" data-sp-celebrate>🎉 Aplaudir y celebrar</button>' : '') +
+        '</div>' +
         '<div class="sp-seq-chain">' + placedPowers.map((p, idx) =>
           (idx > 0 ? '<span class="sp-seq-arrow">→</span>' : '') +
           '<span class="sp-seq-chip" style="--power-accent:' + p.accent + '">' + logrosSuperpowerSvg(p.id, 13) + ' ' + logrosEsc(p.name) + '</span>'
         ).join('') + '</div>' +
-        '<ul class="sp-seq-prompts">' +
-          '<li><strong>Lectura de decisión (pág. 95):</strong> Inician desde <em>' + logrosEsc(placedPowers[0].name) + '</em> y cierran en <em>' + logrosEsc(placedPowers[placedPowers.length - 1].name) + '</em>. ¿Así suele decidir este equipo o descubrieron una nueva secuencia?</li>' +
-          '<li><strong>Horizonte:</strong> Miren sus cartas en <em>Futuro</em>: ¿son lo suficientemente inspiradoras para mover al equipo hacia adelante? Recuerden que pueden moverlas cuantas veces quieran hasta abrazar su secuencia.</li>' +
-        '</ul></div>'
+        '<p class="small muted" style="margin:0">Pueden mover y reordenar las cartas cuantas veces quieran hasta abrazar su secuencia. Miren sus cartas en <em>Futuro</em>: ¿las sienten inspiradoras para dar el siguiente paso?</p>' +
+      '</div>'
     : '';
 
   return '<div class="logros-superpowers sp-tabletop' + (logrosSpUiState.expanded ? ' is-expanded' : '') + '" data-logros-sp-root>' +
     '<div class="sp-head-row"><div>' +
       '<p class="logros-eyebrow" style="margin:0">Mesa de Juego Interactiva · Tus Cinco Poderes</p>' +
       '<h3>Los Cinco Superpoderes y Línea de Tiempo</h3>' +
-      '<p class="small muted" style="margin:0">Barajen los 5 mazos, elijan una carta boca abajo del abanico para voltearla en 3D, conversen su pregunta y <strong>arrastren cada carta</strong> hacia Pasado · Presente · Futuro (' + drawnCount + '/5 reveladas · ' + placedCount + '/5 en línea).</p>' +
+      '<p class="small muted" style="margin:0">Barajen los mazos, elijan una carta boca abajo del abanico para voltearla en 3D, conversen su pregunta y <strong>arrastren cada carta</strong> hacia Pasado · Presente · Futuro (' + drawnCount + '/5 reveladas · ' + placedCount + '/5 en línea).</p>' +
     '</div></div>' +
     toolbar +
     medallions +
@@ -583,11 +656,16 @@ function logrosBindSuperpowersGame(container, { getBoard, setBoard, rerender, on
   }
 
   const syncDraft = () => readBoardDraftFromContainer(spRoot, getBoard());
+  const celebrate = () => {
+    logrosSpPlayTone('celebrate');
+    logrosSpLaunchConfetti();
+  };
   const placeCard = (powerId, targetSlot) => {
     const next = syncDraft();
     const cur = next.superpowers.cards[powerId];
     if (!cur) return;
     const prevSlot = cur.slot;
+    const prevTotalPlaced = logrosSuperpowers.filter(p => next.superpowers.cards[p.id]?.slot).length;
     if (prevSlot === targetSlot) {
       cur.slot = '';
     } else {
@@ -600,7 +678,11 @@ function logrosBindSuperpowersGame(container, { getBoard, setBoard, rerender, on
       cur.order = maxOrder + 1;
     }
     const totalPlaced = logrosSuperpowers.filter(p => next.superpowers.cards[p.id]?.slot).length;
-    logrosSpPlayTone(totalPlaced === 5 && prevSlot !== targetSlot ? 'complete' : 'drop');
+    if (totalPlaced === 5 && prevTotalPlaced < 5) {
+      celebrate();
+    } else {
+      logrosSpPlayTone('drop');
+    }
     setBoard(next);
     rerender();
   };
@@ -617,6 +699,7 @@ function logrosBindSuperpowersGame(container, { getBoard, setBoard, rerender, on
     }
     next.superpowers.cards[powerId] = { ...cur, drawn: true, cardIndex: nextIdx };
     logrosSpUiState.justFlipped = powerId;
+    logrosSpUiState.activeDeck = '';
     logrosSpUiState.spotlight = '';
     logrosSpPlayTone('flip');
     setBoard(next);
@@ -632,6 +715,8 @@ function logrosBindSuperpowersGame(container, { getBoard, setBoard, rerender, on
       setTimeout(() => stage.classList.remove('is-spotlight'), 900);
     });
   });
+
+  spRoot.querySelector('[data-sp-celebrate]')?.addEventListener('click', celebrate);
 
   spRoot.querySelector('[data-sp-sound]')?.addEventListener('click', () => {
     logrosSpUiState.sound = !logrosSpUiState.sound;
@@ -680,7 +765,7 @@ function logrosBindSuperpowersGame(container, { getBoard, setBoard, rerender, on
         refreshTimerDisplay();
         if (logrosSpUiState.timerSeconds === 0) {
           logrosSpUiState.timerRunning = false;
-          logrosSpPlayTone('complete');
+          logrosSpPlayTone('celebrate');
           clearInterval(logrosSpUiState.timerInterval);
           logrosSpUiState.timerInterval = null;
         }
@@ -702,7 +787,21 @@ function logrosBindSuperpowersGame(container, { getBoard, setBoard, rerender, on
 
   if (!editable) return;
 
+  spRoot.querySelector('[data-sp-reset-all]')?.addEventListener('click', () => {
+    const next = syncDraft();
+    logrosSuperpowers.forEach(p => {
+      if (next.superpowers.cards[p.id]) next.superpowers.cards[p.id].drawn = false;
+    });
+    logrosSpUiState.activeDeck = '';
+    logrosSpPlayTone('shuffle');
+    setBoard(next);
+    rerender();
+  });
+
   spRoot.querySelector('[data-sp-shuffle-all]')?.addEventListener('click', () => {
+    logrosSpUiState.activeDeck = '';
+    spRoot.querySelector('.sp-deck-grid')?.classList.remove('has-active-deck');
+    spRoot.querySelectorAll('.is-deck-active').forEach(el => el.classList.remove('is-deck-active'));
     logrosSpPlayTone('shuffle');
     const next = syncDraft();
     logrosSuperpowers.forEach((p, idx) => {
@@ -714,7 +813,7 @@ function logrosBindSuperpowersGame(container, { getBoard, setBoard, rerender, on
           void stage.offsetWidth;
           stage.classList.add('is-shuffling');
           setTimeout(() => stage.classList.remove('is-shuffling'), 620);
-        }, idx * 75);
+        }, idx * 80);
       }
       if (!next.superpowers.cards[p.id]?.drawn) {
         next.superpowers.cards[p.id].cardIndex = logrosSpDeckOrder(p.id)[0];
@@ -727,12 +826,22 @@ function logrosBindSuperpowersGame(container, { getBoard, setBoard, rerender, on
     btn.addEventListener('click', () => {
       const id = btn.dataset.spShuffle;
       logrosSpShuffleOrder(id);
+      logrosSpUiState.activeDeck = id;
       logrosSpPlayTone('shuffle');
+      const grid = spRoot.querySelector('.sp-deck-grid');
+      grid?.classList.add('has-active-deck');
+      spRoot.querySelectorAll('[data-sp-stage]').forEach(el => {
+        const isTarget = el.dataset.spStage === id;
+        el.classList.toggle('is-deck-active', isTarget);
+        const badge = el.querySelectorAll('.sp-back-badge')[1];
+        if (badge) badge.textContent = isTarget ? '✦ Barajado · Elegir' : 'Boca abajo';
+      });
       const stage = spRoot.querySelector('[data-sp-stage="' + id + '"]');
       if (stage) {
         stage.classList.remove('is-shuffling');
         void stage.offsetWidth;
         stage.classList.add('is-shuffling');
+        stage.scrollIntoView({ behavior: 'smooth', block: 'center' });
         setTimeout(() => stage.classList.remove('is-shuffling'), 620);
       }
     });
@@ -749,22 +858,19 @@ function logrosBindSuperpowersGame(container, { getBoard, setBoard, rerender, on
     const allStages = logrosSuperpowers.map(p => ({ id: p.id, el: spRoot.querySelector('[data-sp-stage="' + p.id + '"]') }));
     let step = 0;
     const run = () => {
-      allStages.forEach(s => s.el?.classList.remove('is-spotlight'));
+      allStages.forEach(s => s.el?.classList.remove('is-spotlight', 'is-deck-active'));
       const chosen = step === steps ? allStages.find(s => s.id === winner.id) : allStages[step % allStages.length];
-      chosen?.el?.classList.add('is-spotlight');
-      logrosSpPlayTone(step === steps ? 'flip' : 'tick');
+      chosen?.el?.classList.add(step === steps ? 'is-deck-active' : 'is-spotlight');
+      logrosSpPlayTone(step === steps ? 'shuffle' : 'tick');
       if (step < steps) {
         step++;
         const delay = 70 + Math.round((step / steps) * (step / steps) * 210);
         setTimeout(run, delay);
       } else {
-        logrosSpUiState.spotlight = winner.id;
+        logrosSpUiState.activeDeck = winner.id;
+        spRoot.querySelector('.sp-deck-grid')?.classList.add('has-active-deck');
         chosen?.el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
         btn.disabled = false;
-        setTimeout(() => {
-          logrosSpUiState.spotlight = '';
-          chosen?.el?.classList.remove('is-spotlight');
-        }, 2200);
       }
     };
     run();
@@ -790,6 +896,7 @@ function logrosBindSuperpowersGame(container, { getBoard, setBoard, rerender, on
       if (next.superpowers.cards[id]) {
         next.superpowers.cards[id].drawn = false;
       }
+      logrosSpUiState.activeDeck = id;
       logrosSpPlayTone('shuffle');
       setBoard(next);
       rerender();
@@ -872,6 +979,8 @@ function logrosBindSuperpowersGame(container, { getBoard, setBoard, rerender, on
   spRoot.querySelector('[data-sp-save]')?.addEventListener('click', async () => {
     const next = syncDraft();
     setBoard(next);
+    const totalPlaced = logrosSuperpowers.filter(p => next.superpowers.cards[p.id]?.slot).length;
+    if (totalPlaced === 5) celebrate();
     if (onSave) await onSave(next);
   });
 }
@@ -2338,11 +2447,11 @@ function logrosSampleDetail() {
     superpowers: {
       theme: 'Sostener nuestra comunicación y claridad de equipo después del coaching',
       cards: {
-        intuicion: { cardIndex: 1, drawn: true, answer: 'Conversar a tiempo cuando cambia la capacidad real del equipo.', slot: 'presente' },
-        emociones: { cardIndex: 0, drawn: true, answer: 'Soltar la culpa ante los bloqueos y pedir ayuda temprano.', slot: 'pasado' },
-        accion: { cardIndex: 2, drawn: true, answer: 'Mantener el reporte semanal breve y la revisión en parejas.', slot: 'presente' },
-        pensamientos: { cardIndex: 4, drawn: true, answer: 'Pedir feedback temprano nos ahorra retrabajo y fortalece la confianza.', slot: 'futuro' },
-        palabras: { cardIndex: 0, drawn: true, answer: 'Claridad, confianza, propósito, constancia y cuidado.', slot: 'futuro' },
+        intuicion: { cardIndex: 0, drawn: false, answer: '', slot: '', customQuestion: '', order: 0 },
+        emociones: { cardIndex: 0, drawn: false, answer: '', slot: '', customQuestion: '', order: 1 },
+        accion: { cardIndex: 0, drawn: false, answer: '', slot: '', customQuestion: '', order: 2 },
+        pensamientos: { cardIndex: 0, drawn: false, answer: '', slot: '', customQuestion: '', order: 3 },
+        palabras: { cardIndex: 0, drawn: false, answer: '', slot: '', customQuestion: '', order: 4 },
       },
       continuityPlan: 'Sostener la reunión breve semanal, usar la señal «Modo Sabio» y revisar la Rueda del equipo en 60 días.',
     },

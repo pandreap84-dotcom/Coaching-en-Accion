@@ -228,18 +228,58 @@
 .sp-deck-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(268px, 1fr));
-  gap: 1rem;
+  gap: 1.15rem 1rem;
   align-items: stretch;
+  padding-top: .5rem;
 }
 .sp-stage {
   perspective: 1200px;
   position: relative;
   border-radius: 18px;
-  transition: transform .25s ease, box-shadow .25s ease;
+  z-index: 1;
+  transition: transform .32s cubic-bezier(.22, 1, .36, 1), box-shadow .32s ease, opacity .28s ease, filter .28s ease;
+}
+.sp-deck-grid.has-active-deck .sp-stage:not(.is-deck-active) {
+  opacity: .72;
+  transform: scale(.965);
+  filter: saturate(.85);
+}
+.sp-stage.is-deck-active {
+  z-index: 12;
+  transform: translateY(-16px) scale(1.06);
+  box-shadow:
+    0 0 0 4px #f4cf7a,
+    0 0 0 9px color-mix(in srgb, var(--power-accent) 32%, transparent),
+    0 24px 48px rgba(15, 28, 24, .32);
+}
+.sp-stage.is-deck-active .sp-face-back {
+  border-color: #ffe8a3;
 }
 .sp-stage.is-spotlight {
-  transform: translateY(-6px) scale(1.02);
-  box-shadow: 0 0 0 4px var(--power-accent), 0 14px 30px rgba(0, 0, 0, .16);
+  z-index: 10;
+  transform: translateY(-10px) scale(1.04);
+  box-shadow: 0 0 0 4px #f4cf7a, 0 18px 36px rgba(0, 0, 0, .24);
+}
+.sp-confetti-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1100;
+  overflow: hidden;
+}
+.sp-confetti-piece {
+  position: absolute;
+  top: -18px;
+  width: 10px;
+  height: 15px;
+  border-radius: 3px;
+  opacity: 0;
+  animation: spConfettiFall var(--cf-dur, 2.4s) cubic-bezier(.15, .5, .35, 1) var(--cf-delay, 0s) forwards;
+}
+@keyframes spConfettiFall {
+  0% { opacity: 1; transform: translate3d(0, 0, 0) rotate(0deg); }
+  85% { opacity: 1; }
+  100% { opacity: 0; transform: translate3d(var(--cf-drift, 40px), 102vh, 0) rotate(var(--cf-spin, 540deg)); }
 }
 .sp-card-3d {
   position: relative;
