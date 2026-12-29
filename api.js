@@ -6,11 +6,13 @@ import { treeOrder, treeLimits } from './public/arbol-model.js';
 import { selectionApi } from './seleccion-api.js';
 import { lifeGoalsApi } from './vida-metas-api.js';
 import { reinvencionHandler } from './reinvencion-api.js';
+import { teamsApi, teamsLinkSession, teamsLogrosSnapshot } from './teams-api.js';
 import { logrosApi } from './logros-api.js';
 
 const discCode = value => typeof value === 'string' ? value.replace(/[-\s]/g, '').toLowerCase() : '';
 const discCodePattern = /^[a-f0-9]{16}$/;
 const retosCode = value => /^ret[a-f0-9]{16}$/.test(discCode(value)) ? discCode(value).slice(3) : '';
+const logrosCode = value => /^log[a-f0-9]{16}$/.test(discCode(value)) ? discCode(value).slice(3) : '';
 const keyPattern = /^[a-f0-9]{32}$/;
 const validTeamSize = value => Number.isInteger(value) && value >= 1 && value <= 100;
 const score = value => Number.isInteger(value) && value >= 1 && value <= 10;
@@ -147,6 +149,7 @@ const coachStages = {
     { id: 'metas', label: 'Metas personales', tools: ['metas-vida'] },
   ],
   equipos: [
+    { id: 'equipos-gestion', label: 'Organización por equipos', tools: ['equipos'] },
     { id: 'diagnostico', label: 'Diagnóstico del equipo', tools: ['rueda', 'diagnostico', 'adn'] },
     { id: 'retos', label: 'Retos y Reinvención', tools: ['retos', 'reinvencion'] },
     { id: 'logros', label: 'Logros y cierre', tools: ['logros'] },
@@ -241,12 +244,16 @@ export async function api(request, db, settings = {}) {
       if (!(await hasCoachSession(request, db, settings))) return denyCoach();
       return await coachArchiveApi(url, db, method);
     }
+    if (path === '/api/coach-teams' || path.startsWith('/api/coach-teams/')) {
+      if (!(await hasCoachSession(request, db, settings))) return denyCoach();
+      return await teamsApi({ request, url, method, db });
+    }
     if (path === '/api/logros-access' || path === '/api/logros-form') {
       return await logrosApi({ request, url, method, db, coach: false });
     }
     if (path === '/api/coach-logros' || path.startsWith('/api/coach-logros/')) {
       if (!(await hasCoachSession(request, db, settings))) return denyCoach();
-      return await logrosApi({ request, url, method, db, coach: true });
+      return await logrosApi({ request, url, method, db, coach: true, teamHelpers: { teamsLinkSession, teamsLogrosSnapshot } });
     }
     if (path === '/api/coach-practice' && method === 'GET') {
       return await hasCoachSession(request, db, settings) ? reply({ allowed: true }) : denyCoach();
@@ -444,7 +451,7 @@ export async function api(request, db, settings = {}) {
 
     if (path === '/api/sessions' && method === 'POST') {
       if (!owner) return denyCoach();
-      const { name, factors, expectedCount } = await body();
+      const { name, factors, expectedCount, teamId } = await body();
       if (!textField(name, 100) || !listOf(factors, 8, value => textField(value, 70)) ||
           !unique(factors.map(value => value.trim().normalize('NFC').toLowerCase()))) {
         return failure('Escribe el nombre del equipo y ocho áreas distintas.');
@@ -453,6 +460,7 @@ export async function api(request, db, settings = {}) {
       const id = token();
       await db.run('INSERT INTO sessions (id, coach_key, name, factors, coach_owned, expected_count) VALUES (?, ?, ?, ?, 1, ?)',
         id, token(), name.trim(), JSON.stringify(factors.map(value => value.trim())), expectedCount);
+      if (teamId) await teamsLinkSession(db, teamId, 'rueda', id);
       return reply({ id }, 201);
     }
 
@@ -1200,6 +1208,13 @@ async function resolveSessionEntry(db, rawCode) {
   const code = discCode(rawCode);
   const unavailable = () => failure('No encontramos una sesión activa con ese código. Revísalo o pide el enlace a tu coach.', 404);
   const ambiguous = () => failure('El código coincide con más de una sesión. Pide a tu coach el enlace directo.', 409);
+  const logros = logrosCode(code);
+  if (logros) {
+    const active = await db.first('SELECT id FROM logros_sessions WHERE access_code = ? AND enabled = 1 AND archived = 0', logros);
+    if (!active) return unavailable();
+    const formatted = 'LOG-' + logros.toUpperCase().match(/.{1,4}/g).join('-');
+    return reply({ destination: '/logros-del-equipo?codigo=' + encodeURIComponent(formatted) });
+  }
   const challenge = retosCode(code);
   if (challenge) {
     return await challengeInvitation(db, challenge)
@@ -1323,11 +1338,12 @@ async function diagnosis(request, db, body) {
       })) });
     }
     if (request.method === 'POST') {
-      const { name } = await body();
+      const { name, teamId } = await body();
       if (!textField(name, 100)) return failure('Escribe el nombre del equipo.');
       const id = token();
       const code = token().slice(0, 16);
       await db.run('INSERT INTO diagnosis_sessions VALUES (?, ?, ?, ?)', id, code, name.trim(), Date.now());
+      if (teamId) await teamsLinkSession(db, teamId, 'diagnostico', id);
       return reply({ id, code }, 201);
     }
     if (request.method === 'DELETE') {
@@ -1387,13 +1403,14 @@ async function adn(request, db, coach, body) {
     if (!coach) return missingInvite();
     if (method === 'GET') return reply({ games: await db.all('SELECT id, name, phase FROM adn_games ORDER BY rowid DESC') });
     if (method !== 'POST') return failure('Operación no disponible.', 405);
-    const { name, count } = await body();
+    const { name, count, teamId } = await body();
     if (!textField(name, 100) || !Number.isInteger(count) || count < 2 || count > 50) {
       return failure('Escribe el nombre del equipo e indica entre 2 y 50 participantes.');
     }
     const gameId = token();
     await db.run('INSERT INTO adn_games (id, name, phase, team_key, team_size) VALUES (?, ?, ?, ?, ?)',
       gameId, name.trim(), 'collect', token(), count);
+    if (teamId) await teamsLinkSession(db, teamId, 'adn', gameId);
     return reply({ id: gameId }, 201);
   }
 

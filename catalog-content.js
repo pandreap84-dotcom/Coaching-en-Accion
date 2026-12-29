@@ -40,6 +40,7 @@ export const catalogContent = {
       ['Retos del equipo', 'Conviertan una prioridad en una meta a 45 días. Acuerden quién hará qué, para cuándo y cómo revisarán el avance.'],
       ['Diagnóstico individual', 'Reconoce cómo contribuyes al equipo. Revisa conductas cotidianas, identifica cinco fortalezas y elige un ajuste concreto.'],
       ['ADN del equipo', 'Descubran qué fortalezas aporta cada integrante con una dinámica grupal. Conversen sobre cómo aprovecharlas al repartir tareas o asumir un reto.'],
+      ['Sesión de logros', 'Cierren el proceso revisando sus fortalezas en acción, la evolución de su Rueda de Equipos, sus saboteadores y poderes del sabio, el juego de los Cinco Superpoderes y un acto de gratitud y compromiso.'],
     ],
   },
 };

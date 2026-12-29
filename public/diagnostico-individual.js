@@ -181,9 +181,19 @@ export function setupDiagnosis(root, { practice = false } = {}) {
 }
 
 export async function setupCoachDiagnosis(root) {
+  let coachTeams = [];
+  try {
+    const res = await fetch('/api/coach-teams', { credentials: 'same-origin', headers: { 'X-Coach-Mode': '1' } });
+    if (res.ok) coachTeams = (await res.json()).teams || [];
+  } catch {}
+  const teamSelect = coachTeams.length
+    ? '<label class="field">Vincular a un equipo de trabajo (opcional)<select name="teamId"><option value="">Sin vincular por ahora</option>' +
+      coachTeams.map(t => '<option value="' + escapeHtml(t.id) + '" data-name="' + escapeHtml(t.name) + '">' + escapeHtml(t.name) + '</option>').join('') +
+      '</select></label>'
+    : '';
   root.innerHTML = '<h2>Diagnóstico individual</h2>' + coachTabs('Opciones de Diagnóstico individual',
     [['crear', 'Crear sesión'], ['en-vivo', 'Sesiones en vivo'], ['resultados', 'Resultados por equipo']]) +
-    '<section class="panel" id="crear"><h3>Crear sesión</h3><form><label class="field">Nombre del equipo' +
+    '<section class="panel" id="crear"><h3>Crear sesión</h3><form>' + teamSelect + '<label class="field">Nombre del equipo' +
     '<input name="team" required maxlength="100"></label><button class="button primary" type="submit">Generar código y enlace</button></form>' +
     '<p role="status"></p><section class="spaced" id="diagnosis-created" aria-labelledby="diagnosis-invite-title" hidden>' +
     '<h4 id="diagnosis-invite-title">Acceso para participantes</h4><div class="invite-code-block"><strong>Código del equipo</strong>' +
@@ -248,13 +258,20 @@ export async function setupCoachDiagnosis(root) {
         }).join('') + '</div>').join('') + '</details>').join('') || '<p>Aún no hay resultados por equipo.</p>';
   }
 
-  root.querySelector('form').addEventListener('submit', async event => {
+  const formEl = root.querySelector('form');
+  formEl.elements.teamId?.addEventListener('change', event => {
+    const opt = event.target.selectedOptions[0];
+    if (opt?.dataset.name) formEl.elements.team.value = opt.dataset.name;
+  });
+  formEl.addEventListener('submit', async event => {
     event.preventDefault();
     const submit = event.submitter;
     submit.disabled = true;
-    const name = new FormData(event.target).get('team').trim();
+    const formData = new FormData(event.target);
+    const name = formData.get('team').trim();
+    const teamId = formData.get('teamId') || '';
     try {
-      const session = await diagnosisRequest(diagnosisEndpoint, { name });
+      const session = await diagnosisRequest(diagnosisEndpoint, { name, ...(teamId ? { teamId } : {}) });
       createdSessionId = session.id;
       invitation.querySelector('#diagnosis-code').textContent = formatCode(session.code);
       inviteLink.value = new URL(diagnosisLink(session.code), location.origin).href;

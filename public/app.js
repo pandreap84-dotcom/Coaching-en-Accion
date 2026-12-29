@@ -200,10 +200,18 @@ function registration() {
     '</div></form></section>';
 }
 
-function start() {
+function start(teams = [], selectedTeamId = '') {
+  const chosen = teams.find(t => t.id === selectedTeamId);
+  const teamSelect = teams.length
+    ? '<label class="field">Vincular a un equipo de trabajo (opcional)<select name="teamId"><option value="">Sin vincular por ahora</option>' +
+      teams.map(t => '<option value="' + html(t.id) + '" data-name="' + html(t.name) + '" data-size="' + (t.members?.length || '') + '"' +
+        (t.id === selectedTeamId ? ' selected' : '') + '>' + html(t.name) + '</option>').join('') +
+      '</select></label>'
+    : '';
   return '<section class="panel"><h2>Crear sesión grupal</h2><p>Indica el nombre del equipo y cuántas personas responderán.</p><form id="create">' +
-    field('Nombre del equipo', 'name="team" maxlength="100" required placeholder="Ej. Equipo comercial"') +
-    field('¿Cuántas personas van a calificar?', 'name="expected" type="number" min="1" max="100" step="1" required inputmode="numeric"') +
+    teamSelect +
+    field('Nombre del equipo', 'name="team" maxlength="100" required placeholder="Ej. Equipo comercial"', chosen?.name || '') +
+    field('¿Cuántas personas van a calificar?', 'name="expected" type="number" min="1" max="100" step="1" required inputmode="numeric"', chosen?.members?.length ? String(chosen.members.length) : '') +
     '<p class="small muted">El promedio aparece automáticamente al recibir ese número de calificaciones.</p>' +
     '<p id="create-error" class="inline-error" role="alert" hidden></p><button type="submit" class="button primary">Crear sesión y generar código</button></form></section>';
 }
@@ -1270,7 +1278,13 @@ app.addEventListener('submit', event => {
     const error = form.querySelector('#create-error');
     error.hidden = true;
     try {
-      const created = await request('', 'POST', { name: data.get('team'), factors: soloFactors, expectedCount: Number(data.get('expected')) });
+      const teamId = data.get('teamId') || '';
+      const created = await request('', 'POST', {
+        name: data.get('team'),
+        factors: soloFactors,
+        expectedCount: Number(data.get('expected')),
+        ...(teamId ? { teamId } : {}),
+      });
       location.assign('/coach?sesion=' + created.id);
     } catch (problem) {
       error.textContent = problem.message;
@@ -1865,11 +1879,25 @@ function loadLogrosModule() {
   return import(module);
 }
 
+function loadTeamsCoachModule() {
+  const module = new URL('./equipos-coach.js', import.meta.url);
+  module.search = new URL(import.meta.url).search;
+  if (!document.querySelector('[data-logros-style]')) {
+    const style = document.createElement('link');
+    style.href = '/logros.css' + module.search;
+    style.rel = 'stylesheet';
+    style.dataset.logrosStyle = '';
+    document.head.append(style);
+  }
+  return import(module);
+}
+
 const coachCategories = {
   vida: { title: 'Coaching de Vida', tools: [...Object.entries(lifeIntakeTools).map(([key, [title]]) =>
     [title, '/coach?herramienta=' + key, key]), ['Rueda de la Vida', coachLifeWheelPath, 'rueda-vida'], ['DAFO de vida', coachLifeDafoPath, 'dafo-vida'], ['Árbol de la Vida', '/coach?herramienta=arbol', 'arbol'], ['Test DISC', '/coach?herramienta=disc', 'disc'],
     ['Matriz de metas personales', '/coach?herramienta=metas-vida', 'metas-vida']] },
   equipos: { title: 'Coaching de Equipos', tools: [
+    ['Equipos de trabajo', '/coach?herramienta=equipos', 'equipos'],
     ['Rueda de Equipos', coachWheelPath, 'rueda'], ['Retos del equipo', coachRetosPath, 'retos'], ['ADN del equipo', '/coach?adn=', 'adn'],
     ['Diagnóstico individual', '/coach?herramienta=diagnostico', 'diagnostico'],
     ['Reinvención del equipo', coachReinvencionPath, 'reinvencion'],
@@ -1885,8 +1913,9 @@ const coachCategories = {
 };
 
 const practiceTools = new Map(Object.entries(coachCategories).flatMap(([category, { tools }]) =>
-  tools.map(([name, path, id]) => [id, { name, path, category }])));
+  tools.filter(([, , id]) => id !== 'equipos').map(([name, path, id]) => [id, { name, path, category }])));
 const exploreLink = (id, name = '') => {
+  if (id === 'equipos') return '';
   const label = { 'inscripcion-vida': 'Explorar inscripción y acuerdo', 'prediagnostico-vida': 'Explorar prediagnóstico' }[id] ||
     'Explorar herramienta';
   return '<a class="button" href="/coach?explorar=' + id + '"' +
@@ -1966,6 +1995,7 @@ async function openCoachPractice(id) {
 function coachNavigation(category, toolPath, toolName) {
   const section = coachCategories[category];
   const tool = section?.tools.find(([, path]) => path === toolPath);
+  const explore = tool ? exploreLink(tool[2]) : '';
   const tabs = Object.entries(coachCategories).map(([id, { title }]) =>
     '<a class="tab' + (category === id ? ' active" aria-current="page' : '') + '" href="/coach?tipo=' + id + '">' +
     title + '</a>').join('') +
@@ -1976,7 +2006,7 @@ function coachNavigation(category, toolPath, toolName) {
     (toolPath && section ? '<nav class="coach-nav-links spaced" aria-label="Ubicación">' +
       '<a href="/coach?tipo=' + category + '">' + section.title + '</a>' +
       '<a href="' + toolPath + '">' + toolName + '</a></nav>' +
-      (tool ? '<div class="actions coach-explore">' + exploreLink(tool[2]) + '</div>' : '') : '');
+      (explore ? '<div class="actions coach-explore">' + explore + '</div>' : '') : '');
 }
 
 function coachHome(stagesByCategory) {
@@ -2034,7 +2064,7 @@ function coachChallenges(sessions, rooms) {
     '</section>';
 }
 
-function coachDashboard(sessions, responses, groups) {
+function coachDashboard(sessions, responses, groups, teams = [], selectedTeamId = '') {
   const roomLink = (id, suffix = '') => '/coach?sesion=' + encodeURIComponent(id) + suffix;
   const teamOrder = new Intl.Collator('es', { sensitivity: 'base' });
   const grouped = new Map();
@@ -2072,7 +2102,7 @@ function coachDashboard(sessions, responses, groups) {
   return coachNavigation('equipos', coachWheelPath, 'Rueda de Equipos') +
     '<h2>Rueda de Equipos</h2>' + coachTabs('Opciones de Rueda de Equipos',
       [['crear', 'Crear sesión'], ['en-vivo', 'Sesiones en vivo'], ['resultados', 'Resultados por equipo']]) +
-    '<div id="crear">' + start() + '</div>' +
+    '<div id="crear">' + start(teams, selectedTeamId) + '</div>' +
     '<section class="panel stacked" id="en-vivo"><h3>Sesiones en vivo</h3>' +
     (active.length ? '<ul class="session-list">' + active.map(row =>
       '<li><a href="' + roomLink(row.id, '&amp;vista=grupal') + '"><strong>' + html(row.name) + '</strong><span>' +
@@ -2249,9 +2279,28 @@ async function init() {
           module.search = new URL(import.meta.url).search;
           const { setupCoachArchive } = await import(module);
           await setupCoachArchive(app.querySelector('#coach-archive'));
+        } else if (coachTool === 'equipos') {
+          const { setupCoachTeams } = await loadTeamsCoachModule();
+          app.innerHTML = coachNavigation('equipos', '/coach?herramienta=equipos', 'Equipos de trabajo') + '<div id="coach-teams"></div>';
+          await setupCoachTeams(app.querySelector('#coach-teams'), { notify });
         } else if (coachTool === 'rueda' || ['#resultados', '#coach-inbox', '#group-inbox'].includes(location.hash)) {
-          const [inbox, groupInbox] = await Promise.all([request('/inbox'), request('/group-inbox')]);
-          app.innerHTML = coachDashboard(dashboard.sessions, inbox.responses, groupInbox.rooms);
+          const [inbox, groupInbox, teamsMod] = await Promise.all([
+            request('/inbox'),
+            request('/group-inbox'),
+            loadTeamsCoachModule().catch(() => null),
+          ]);
+          const coachTeams = teamsMod ? await teamsMod.fetchCoachTeams().catch(() => []) : [];
+          const selectedTeamId = params.get('equipo') || '';
+          app.innerHTML = coachDashboard(dashboard.sessions, inbox.responses, groupInbox.rooms, coachTeams, selectedTeamId);
+          app.querySelector('#create select[name="teamId"]')?.addEventListener('change', event => {
+            const opt = event.target.selectedOptions[0];
+            const form = event.target.closest('form');
+            if (!form || !opt?.value) return;
+            const teamInput = form.querySelector('input[name="team"]');
+            const expectedInput = form.querySelector('input[name="expected"]');
+            if (teamInput && opt.dataset.name) teamInput.value = opt.dataset.name;
+            if (expectedInput && opt.dataset.size) expectedInput.value = opt.dataset.size;
+          });
           if (params.get('eliminada') === '1') {
             history.replaceState(null, '', coachWheelPath + location.hash);
             notify('Sesión eliminada definitivamente.');
@@ -2268,7 +2317,7 @@ async function init() {
               const signature = JSON.stringify(next);
               if (signature === received) return;
               const refreshed = document.createElement('template');
-              refreshed.innerHTML = coachDashboard(next[0].sessions, next[1].responses, next[2].rooms);
+              refreshed.innerHTML = coachDashboard(next[0].sessions, next[1].responses, next[2].rooms, coachTeams, selectedTeamId);
               for (const section of ['en-vivo', 'resultados']) {
                 const visible = app.querySelector('#' + section);
                 const names = new Set([...visible.querySelectorAll('details[open]')].map(item => item.querySelector('summary').textContent));

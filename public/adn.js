@@ -24,6 +24,13 @@ export async function setupAdn({ app, coach, id, strengths, html, field, notify,
   let pending = false;
   let reading = false;
   let coachStage = null;
+  let teams = [];
+  if (coach && !id) {
+    try {
+      const res = await fetch('/api/coach-teams', { credentials: 'same-origin', headers: { 'X-Coach-Mode': '1' } });
+      if (res.ok) teams = (await res.json()).teams || [];
+    } catch {}
+  }
 
   function render(content) {
     app.innerHTML = content;
@@ -92,7 +99,11 @@ export async function setupAdn({ app, coach, id, strengths, html, field, notify,
     return '<h2>ADN del equipo</h2>' + coachTabs('Opciones de ADN del equipo',
       [['crear', 'Crear actividad'], ['en-vivo', 'Sesiones en vivo'], ['resultados', 'Resultados por equipo']]) +
       '<section class="panel" id="crear"><h3>Crear actividad</h3>' +
-      '<form id="adn-create">' + field('Nombre del equipo', 'name="team" required maxlength="100"') +
+      '<form id="adn-create">' +
+      (teams.length ? '<label class="field">Vincular a un equipo de trabajo (opcional)<select name="teamId"><option value="">Sin vincular por ahora</option>' +
+        teams.map(t => '<option value="' + html(t.id) + '" data-name="' + html(t.name) + '" data-size="' + (t.members?.length || '') + '">' + html(t.name) + '</option>').join('') +
+        '</select></label>' : '') +
+      field('Nombre del equipo', 'name="team" required maxlength="100"') +
       field('Número de personas', 'name="count" type="number" min="2" max="50" step="1" required') +
       '<button class="button primary">Crear actividad</button></form></section><section class="panel stacked" id="en-vivo"><h3>Sesiones en vivo</h3>' +
       (active ? '<ul class="session-list">' + active + '</ul>' : '<p>Aún no hay actividades activas.</p>') +
@@ -244,6 +255,15 @@ export async function setupAdn({ app, coach, id, strengths, html, field, notify,
     }
   }
 
+  app.addEventListener('change', event => {
+    if (event.target.matches('#adn-create select[name="teamId"]')) {
+      const form = event.target.form;
+      const opt = event.target.selectedOptions[0];
+      if (opt?.dataset.name) form.elements.team.value = opt.dataset.name;
+      if (opt?.dataset.size && Number(opt.dataset.size) >= 2) form.elements.count.value = opt.dataset.size;
+    }
+  });
+
   app.addEventListener('submit', event => {
     const form = event.target;
     if (!['adn-create', 'adn-strengths', 'adn-guess'].includes(form.id)) return;
@@ -252,7 +272,8 @@ export async function setupAdn({ app, coach, id, strengths, html, field, notify,
     save(async () => {
       const data = new FormData(form);
       if (form.id === 'adn-create') {
-        const created = await call('', 'POST', { name: data.get('team'), count: Number(data.get('count')) });
+        const teamId = data.get('teamId') || '';
+        const created = await call('', 'POST', { name: data.get('team'), count: Number(data.get('count')), ...(teamId ? { teamId } : {}) });
         location.assign(coachUrl + created.id);
         return;
       }

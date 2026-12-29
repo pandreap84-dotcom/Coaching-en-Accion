@@ -18,7 +18,7 @@ for (const [path, file, type] of [
   ['/logros.css', 'logros.css', 'text/css; charset=utf-8'],
   ['/seleccion.css', 'seleccion.css', 'text/css; charset=utf-8'],
   ['/vida-metas.css', 'vida-metas.css', 'text/css; charset=utf-8'],
-  ...['reinvencion', 'reinvencion-contenido', 'logros', 'seleccion', 'vida-metas', 'seleccion-candidato'].map(
+  ...['reinvencion', 'reinvencion-contenido', 'logros', 'logros-model', 'equipos-coach', 'seleccion', 'vida-metas', 'seleccion-candidato'].map(
     name => ['/' + name + '.js', name + '.js', 'text/javascript; charset=utf-8']),
   ['/seleccion-disc', 'seleccion-disc.html', 'text/html; charset=utf-8'],
   ...['arbol', 'arbol-model', 'arbol-ilustracion', 'arbol-pdf', 'arbol-coach'].map(
@@ -69,6 +69,7 @@ const disc = assets['/disc-model.js'].body;
 const withoutImports = source => source.replace(/^import[\s\S]*?;\r?\n/gm, '');
 const intakeApi = withoutImports(await readFile('vida-ingreso-api.js', 'utf8'));
 const reinvencionApi = withoutImports(await readFile('reinvencion-api.js', 'utf8'));
+const teamsApiSrc = withoutImports(await readFile('teams-api.js', 'utf8'));
 const logrosApi = withoutImports(await readFile('logros-api.js', 'utf8'));
 const seleccionApi = withoutImports(await readFile('seleccion-api.js', 'utf8'));
 const lifeGoalsApi = withoutImports(await readFile('vida-metas-api.js', 'utf8'));
@@ -84,8 +85,9 @@ const api = (await readFile('api.js', 'utf8'))
   .replace("import { selectionApi } from './seleccion-api.js';", '')
   .replace("import { lifeGoalsApi } from './vida-metas-api.js';", '')
   .replace("import { reinvencionHandler } from './reinvencion-api.js';", '')
+  .replace("import { teamsApi, teamsLinkSession, teamsLogrosSnapshot } from './teams-api.js';", '')
   .replace("import { logrosApi } from './logros-api.js';", '');
-await writeFile('dist/server/index.js', auth + '\n' + disc + '\n' + assets['/strengths.js'].body + '\n' + assets['/arbol-model.js'].body + '\n' + pdfEngine + intakeModel + '\n' + intakePdf + '\n' + intakeApi + '\n' + reinvencionApi + '\n' + logrosApi + '\n' + seleccionApi + '\n' + lifeGoalsApi + '\n' + api + '\nconst assets = ' + JSON.stringify(assets) + ';\n' + `
+await writeFile('dist/server/index.js', auth + '\n' + disc + '\n' + assets['/strengths.js'].body + '\n' + assets['/arbol-model.js'].body + '\n' + pdfEngine + intakeModel + '\n' + intakePdf + '\n' + intakeApi + '\n' + reinvencionApi + '\n' + teamsApiSrc + '\n' + logrosApi + '\n' + seleccionApi + '\n' + lifeGoalsApi + '\n' + api + '\nconst assets = ' + JSON.stringify(assets) + ';\n' + `
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);

@@ -1,6 +1,27 @@
-// Sesión de logros · Coaching de Equipos (versión 119).
-// Módulo de interfaz para el panel del coach, el formato «El Cliente en el rol de Observador» y su explorador.
+// Sesión de logros · Coaching de Equipos (versión 120).
+// Panel del coach, experiencia del participante (Fortalezas, Nueva Rueda Antes vs. Después,
+// Saboteadores y Poderes del Sabio, Juego interactivo de los 5 Superpoderes, Observador privado),
+// Explorador sobrio en memoria y generación de PDFs con marca Paola Andrea Peña.
 import { explorerStages } from './explorador.js';
+import { strengths as allStrengths } from './strengths.js';
+import {
+  logrosBrandLogo,
+  logrosBrandSubtitle,
+  logrosBrandTitle,
+  logrosComputeSaboteurSummary,
+  logrosComputeStrengthsSummary,
+  logrosComputeWheelComparison,
+  logrosCriticAreas,
+  logrosDefaultWheelFactors,
+  logrosEmptyBoard,
+  logrosFormatDelta,
+  logrosFormatScore,
+  logrosSaboteurs,
+  logrosSagePowers,
+  logrosSuperpowers,
+  logrosTimelineSlots,
+} from './logros-model.js';
+
 const logrosPublicPath = '/logros-del-equipo';
 const logrosCoachPath = '/coach?herramienta=logros';
 const logrosTextLimit = 1500;
@@ -33,11 +54,20 @@ const logrosNoteKinds = [
 ];
 const logrosTabs = [
   ['avances', 'Repaso y avances'],
+  ['rueda', 'Rueda y fortalezas'],
+  ['saboteadores', 'Saboteadores y 5 Poderes'],
   ['observador', 'Observador'],
   ['vivo', 'Resultados en vivo'],
   ['cierre', 'Cierre'],
   ['informe', 'Informe'],
 ];
+const logrosParticipantTabs = [
+  ['rueda', '1. Fortalezas y Nueva Rueda'],
+  ['saboteadores', '2. Saboteadores y Sabio'],
+  ['superpoderes', '3. Juego: 5 Superpoderes'],
+  ['observador', '4. Rol de Observador'],
+];
+
 const logrosEsc = value => String(value ?? '').replace(/[&<>"']/g, character =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]));
 const logrosToken = () => crypto.randomUUID().replaceAll('-', '');
@@ -103,20 +133,116 @@ async function logrosApiFetch(path, { method = 'GET', body, headers = {}, partic
 }
 const logrosCoachFetch = (path, method = 'GET', body) =>
   logrosApiFetch(path, { method, body, headers: { 'X-Coach-Mode': '1' } });
-
 const logrosParticipantLink = code => {
   const url = new URL(logrosPublicPath, location.origin);
   url.searchParams.set('codigo', code);
   return url.href;
 };
 
-function logrosChoiceGroup(prefix, name, options, current) {
-  return '<div class="logros-choice-group" role="radiogroup" aria-label="' + logrosEsc(name) + '">' +
-    options.map(([value, label]) =>
-      '<label class="logros-choice"><input type="radio" name="' + logrosEsc(prefix + '-' + name) + '" value="' + logrosEsc(value) + '"' +
-      (current === value ? ' checked' : '') + '><span>' + logrosEsc(label) + '</span></label>').join('') + '</div>';
+// ---------------------------------------------------------------------------
+// Canvas interactivo de Rueda Comparativa (Antes vs. Después)
+// ---------------------------------------------------------------------------
+function logrosDrawComparativeWheel(canvas, comparison) {
+  if (!canvas || !comparison?.rows?.length) return;
+  const ctx = canvas.getContext('2d');
+  const w = canvas.width;
+  const h = canvas.height;
+  ctx.clearRect(0, 0, w, h);
+  const cx = w / 2;
+  const cy = h / 2 + 4;
+  const radius = Math.min(w, h) * 0.32;
+  const rows = comparison.rows;
+  const total = rows.length;
+  const pointAt = (idx, val) => {
+    const angle = -Math.PI / 2 + (idx * Math.PI * 2) / total;
+    const r = (radius * val) / 10;
+    return [cx + Math.cos(angle) * r, cy + Math.sin(angle) * r];
+  };
+  for (let level = 2; level <= 10; level += 2) {
+    ctx.beginPath();
+    rows.forEach((_, i) => {
+      const [px, py] = pointAt(i, level);
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    });
+    ctx.closePath();
+    ctx.strokeStyle = level === 10 ? '#b7a68d' : '#e5dccd';
+    ctx.lineWidth = level === 10 ? 2 : 1.2;
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#19352e';
+  ctx.font = '600 17px "Segoe UI", Arial, sans-serif';
+  rows.forEach((row, i) => {
+    const [ox, oy] = pointAt(i, 10);
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(ox, oy);
+    ctx.strokeStyle = '#d8ccb9';
+    ctx.lineWidth = 1.1;
+    ctx.stroke();
+    const angle = -Math.PI / 2 + (i * Math.PI * 2) / total;
+    const lx = cx + Math.cos(angle) * (radius + 28);
+    const ly = cy + Math.sin(angle) * (radius + 24);
+    ctx.textAlign = Math.cos(angle) > 0.2 ? 'left' : Math.cos(angle) < -0.2 ? 'right' : 'center';
+    const words = row.name.split(/\s+/);
+    const lines = [];
+    for (const word of words) {
+      const last = lines.at(-1);
+      if (last && (last + ' ' + word).length <= 18) lines[lines.length - 1] += ' ' + word;
+      else lines.push(word);
+    }
+    lines.slice(0, 2).forEach((line, rowIdx) => ctx.fillText(line, lx, ly + rowIdx * 19));
+  });
+  const initPts = rows.map((r, i) => (typeof r.initial === 'number' ? pointAt(i, r.initial) : null));
+  if (initPts.every(Boolean)) {
+    ctx.save();
+    ctx.beginPath();
+    initPts.forEach(([px, py], i) => (i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py)));
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(174, 133, 65, 0.14)';
+    ctx.fill();
+    ctx.setLineDash([8, 6]);
+    ctx.strokeStyle = '#ae8541';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.restore();
+    ctx.fillStyle = '#ae8541';
+    initPts.forEach(([px, py]) => { ctx.beginPath(); ctx.arc(px, py, 5, 0, Math.PI * 2); ctx.fill(); });
+  }
+  const curPts = rows.map((r, i) => (typeof r.current === 'number' ? pointAt(i, r.current) : null));
+  if (curPts.every(Boolean)) {
+    ctx.save();
+    ctx.beginPath();
+    curPts.forEach(([px, py], i) => (i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py)));
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(16, 62, 53, 0.22)';
+    ctx.fill();
+    ctx.strokeStyle = '#103e35';
+    ctx.lineWidth = 3.5;
+    ctx.stroke();
+    ctx.restore();
+    ctx.fillStyle = '#103e35';
+    curPts.forEach(([px, py]) => { ctx.beginPath(); ctx.arc(px, py, 5.8, 0, Math.PI * 2); ctx.fill(); });
+  }
+  ctx.beginPath();
+  ctx.arc(cx, cy, 44, 0, Math.PI * 2);
+  ctx.fillStyle = '#ffffff';
+  ctx.fill();
+  ctx.strokeStyle = '#103e35';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#103e35';
+  ctx.font = '700 26px "Segoe UI", Arial, sans-serif';
+  const centerNum = comparison.currentAverage !== null ? logrosFormatScore(comparison.currentAverage) : logrosFormatScore(comparison.initialAverage);
+  ctx.fillText(centerNum, cx, cy + 4);
+  ctx.fillStyle = '#5d6b65';
+  ctx.font = '600 12px "Segoe UI", Arial, sans-serif';
+  ctx.fillText(comparison.currentAverage !== null ? 'CIERRE' : 'INICIAL', cx, cy + 22);
 }
 
+// ---------------------------------------------------------------------------
+// Formularios compartidos: Observador, Saboteadores/Sabio y 5 Superpoderes
+// ---------------------------------------------------------------------------
 function logrosObserverFieldsHtml(rawData, prefix, { includeDeclaration = true } = {}) {
   const data = logrosNormalizeData(rawData);
   const satisfaction = logrosSatisfaction.map(([value, label]) =>
@@ -163,6 +289,141 @@ function logrosObserverReadHtml(rawData) {
     '</div>';
 }
 
+function logrosWheelSummaryHtml(comparison, wheelNote = '') {
+  const rows = comparison?.rows || [];
+  const deltaCls = comparison?.deltaAverage > 0 ? 'logros-delta-up' : comparison?.deltaAverage < 0 ? 'logros-delta-down' : '';
+  return '<div class="logros-stats">' +
+    '<article class="logros-stat"><span class="logros-stat-label">Rueda inicial</span><strong>' + logrosEsc(logrosFormatScore(comparison?.initialAverage)) + ' / 10</strong></article>' +
+    '<article class="logros-stat"><span class="logros-stat-label">Nueva Rueda (cierre)</span><strong>' + logrosEsc(logrosFormatScore(comparison?.currentAverage)) + ' / 10</strong><span class="logros-stat-note">' + (comparison?.voterCount || 0) + ' calificaciones</span></article>' +
+    '<article class="logros-stat"><span class="logros-stat-label">Variación promedio</span><strong class="' + deltaCls + '">' + logrosEsc(logrosFormatDelta(comparison?.deltaAverage)) + '</strong></article>' +
+    '</div>' +
+    (wheelNote ? '<p class="small muted">' + logrosEsc(wheelNote) + '</p>' : '') +
+    '<canvas class="logros-wheel-canvas" data-logros-wheel-canvas width="880" height="720" role="img" aria-label="Rueda comparativa inicial y de cierre del equipo"></canvas>' +
+    '<div class="logros-wheel-legend"><span><i class="logros-dot" style="background:#ae8541"></i>Rueda inicial</span>' +
+    '<span><i class="logros-dot" style="background:#103e35"></i>Nueva calificación de cierre</span></div>' +
+    '<div class="score-wrap"><table class="rating-table"><thead><tr><th>Factor</th><th>Inicial</th><th>Cierre</th><th>Cambio</th></tr></thead><tbody>' +
+    rows.map(r => '<tr><td>' + logrosEsc(r.name) + '</td><td>' + logrosEsc(logrosFormatScore(r.initial)) + '</td><td><strong>' +
+      logrosEsc(logrosFormatScore(r.current)) + '</strong></td><td class="' +
+      (r.delta > 0 ? 'logros-delta-up' : r.delta < 0 ? 'logros-delta-down' : '') + '">' + logrosEsc(logrosFormatDelta(r.delta)) + '</td></tr>').join('') +
+    '</tbody></table></div>';
+}
+
+function logrosSuperpowersBoardHtml(board, { editable = true } = {}) {
+  const sp = board?.superpowers || logrosEmptyBoard().superpowers;
+  const placedOrder = logrosTimelineSlots.flatMap(([slotId]) =>
+    logrosSuperpowers.filter(p => sp.cards?.[p.id]?.slot === slotId).map(p => p.name));
+  return '<div class="logros-superpowers" data-logros-sp-root>' +
+    '<p class="logros-eyebrow">Juego interactivo · Los Cinco Superpoderes</p>' +
+    '<h3>Tablero de cartas y Línea de Tiempo</h3>' +
+    '<p class="small muted">1) Nombren el horizonte del equipo. 2) Saquen una carta de cada superpoder (<em>Intuición, Emociones, Acción, Pensamientos y Palabras</em>) y conversen la respuesta. 3) Ubiquen las 5 cartas en <strong>Pasado · Presente · Futuro</strong> para definir el Plan de Continuidad.</p>' +
+    '<label class="field">Horizonte del equipo (Nómbralo y aduéñate)<input data-sp-theme maxlength="260" value="' + logrosEsc(sp.theme || '') + '"' +
+    (editable ? '' : ' disabled') + ' placeholder="Ej. Nuestra comunicación y acuerdos después del coaching"></label>' +
+    '<div class="logros-deck-grid">' + logrosSuperpowers.map(power => {
+      const card = sp.cards?.[power.id] || { cardIndex: 0, drawn: false, answer: '', slot: '' };
+      const question = power.cards[card.cardIndex] || power.cards[0];
+      return '<article class="logros-power-card" style="--power-accent:' + power.accent + ';--power-tint:' + power.tint + '">' +
+        '<div class="logros-power-head"><h4 class="logros-power-title">' + logrosEsc(power.name) + '</h4>' +
+        (editable ? '<button class="button logros-mini" type="button" data-sp-draw="' + power.id + '">' + (card.drawn ? 'Otra carta ↻' : 'Sacar carta ✦') + '</button>' : '') +
+        '</div><p class="small muted" style="margin:0">' + logrosEsc(power.summary) + '</p>' +
+        (card.drawn
+          ? '<div class="logros-power-question">«' + logrosEsc(question) + '» <span class="small muted">(' + (card.cardIndex + 1) + '/' + power.cards.length + ')</span></div>' +
+            '<textarea data-sp-answer="' + power.id + '" rows="2" maxlength="800"' + (editable ? '' : ' disabled') +
+            ' placeholder="Respuesta o acuerdo del equipo…">' + logrosEsc(card.answer || '') + '</textarea>' +
+            '<div class="logros-slot-pills" role="group" aria-label="Línea de tiempo para ' + logrosEsc(power.name) + '">' +
+            logrosTimelineSlots.map(([slotId, slotTitle]) =>
+              '<button type="button" class="logros-slot-pill' + (card.slot === slotId ? ' active' : '') + '" data-sp-slot="' + power.id + '" data-sp-val="' + slotId + '"' +
+              (editable ? '' : ' disabled') + '>' + logrosEsc(slotTitle.split('·')[0].trim()) + '</button>').join('') + '</div>'
+          : '<p class="small" style="margin:.35rem 0 0">Pulsa <strong>Sacar carta</strong> para revelar una pregunta poderosa de este mazo.</p>') +
+        '</article>';
+    }).join('') + '</div>' +
+    '<h4>Línea de tiempo (Pasado · Presente · Futuro)</h4>' +
+    '<div class="logros-timeline">' + logrosTimelineSlots.map(([slotId, slotTitle, slotDesc]) => {
+      const items = logrosSuperpowers.filter(p => sp.cards?.[p.id]?.slot === slotId);
+      return '<div class="logros-timeline-col"><h4>' + logrosEsc(slotTitle) + '</h4><p class="small muted" style="margin:0">' + logrosEsc(slotDesc) + '</p>' +
+        (items.length ? items.map(p => {
+          const c = sp.cards[p.id];
+          return '<div class="logros-timeline-item" style="--power-accent:' + p.accent + ';--power-tint:' + p.tint + '"><strong>' +
+            logrosEsc(p.name) + '</strong>: ' + logrosEsc(c.answer || p.cards[c.cardIndex]) + '</div>';
+        }).join('') : '<p class="small muted" style="margin-top:.5rem">Sin cartas ubicadas aún.</p>') + '</div>';
+    }).join('') + '</div>' +
+    (placedOrder.length >= 2 ? '<p class="small"><strong>Secuencia elegida por el equipo:</strong> ' + placedOrder.map(logrosEsc).join(' → ') + '</p>' : '') +
+    '<label class="field">Plan de continuidad del equipo<textarea data-sp-plan rows="3" maxlength="1500"' + (editable ? '' : ' disabled') +
+    ' placeholder="¿Qué rituales, hábitos y acuerdos sostendremos tras el cierre?">' + logrosEsc(sp.continuityPlan || '') + '</textarea></label>' +
+    (editable ? '<div class="actions logros-actions"><button class="button primary" type="button" data-sp-save>Guardar tablero de los 5 Superpoderes</button></div>' : '') +
+    '</div>';
+}
+
+function logrosSageBoardHtml(board, sabSummary, { editable = true } = {}) {
+  const antidotes = Array.isArray(board?.sageAntidotes) && board.sageAntidotes.length
+    ? board.sageAntidotes
+    : [{ saboteurId: sabSummary?.ranking?.[0]?.id || 'evasor', sagePowerId: 'explorar', teamAction: '' }];
+  const maxSab = Math.max(1, ...(sabSummary?.ranking || []).map(r => r.count));
+  const bars = (sabSummary?.ranking || []).length
+    ? '<div class="logros-bars">' + sabSummary.ranking.map(item => {
+      const info = logrosSaboteurs.find(s => s.id === item.id);
+      const pct = Math.round((item.count / maxSab) * 100);
+      return '<div class="logros-bar-row"><span class="logros-bar-label">' + logrosEsc(info?.name || item.id) + '</span>' +
+        '<span class="logros-bar-track"><span class="logros-bar-fill" style="width:' + pct + '%;background:#ae8541"></span></span>' +
+        '<span class="logros-bar-value">' + item.count + '</span></div>';
+    }).join('') + '</div>'
+    : '<p class="small muted">Aún no hay registros en el radar de saboteadores del equipo.</p>';
+
+  return '<div data-logros-sage-root>' +
+    '<h3>Radar de Saboteadores y 5 Poderes del Sabio</h3>' +
+    bars +
+    '<label class="field">Señal amable anti-saboteador del equipo<input data-sage-signal maxlength="260" value="' + logrosEsc(board?.saboteurSignal || '') + '"' +
+    (editable ? '' : ' disabled') + ' placeholder="Ej. «Modo Sabio: pausa de 30 segundos»"></label>' +
+    '<h4>Matriz Saboteador → Poder del Sabio</h4>' +
+    '<p class="small muted">Emparejen los saboteadores dominantes con los 5 Poderes del Sabio (<em>Empatizar, Explorar, Innovar, Navegar, Activar</em>).</p>' +
+    antidotes.map((item, idx) => {
+      const sage = logrosSagePowers.find(p => p.id === item.sagePowerId) || logrosSagePowers[0];
+      return '<div class="logros-antidote-row" data-antidote-idx="' + idx + '"><div class="logros-form-grid">' +
+        '<label class="field">Saboteador<select data-ant-sab="' + idx + '"' + (editable ? '' : ' disabled') + '>' +
+        logrosSaboteurs.map(s => '<option value="' + s.id + '"' + (s.id === item.saboteurId ? ' selected' : '') + '>' + logrosEsc(s.name) + '</option>').join('') +
+        '</select></label>' +
+        '<label class="field">Poder del Sabio<select data-ant-sage="' + idx + '"' + (editable ? '' : ' disabled') + '>' +
+        logrosSagePowers.map(p => '<option value="' + p.id + '"' + (p.id === item.sagePowerId ? ' selected' : '') + '>' + logrosEsc(p.name + ' · ' + p.game) + '</option>').join('') +
+        '</select></label></div>' +
+        '<p class="small muted" style="margin:0">' + logrosEsc(sage.when + ' ' + sage.actionHint) + '</p>' +
+        '<label class="field">Cómo lo aplicaremos en el equipo<input data-ant-action="' + idx + '" maxlength="450" value="' + logrosEsc(item.teamAction || '') + '"' +
+        (editable ? '' : ' disabled') + ' placeholder="Acción concreta para neutralizar este saboteador"></label>' +
+        (editable ? '<div><button class="button logros-mini" type="button" data-ant-remove="' + idx + '">Quitar</button></div>' : '') +
+        '</div>';
+    }).join('') +
+    (editable ? '<div class="actions logros-actions"><button class="button" type="button" data-ant-add>+ Agregar antídoto</button>' +
+      '<button class="button primary" type="button" data-sage-save>Guardar acuerdos del Sabio</button></div>' : '') +
+    '</div>';
+}
+
+function readBoardDraftFromContainer(container, currentBoard) {
+  const next = structuredClone(currentBoard || logrosEmptyBoard());
+  const sig = container.querySelector('[data-sage-signal]');
+  if (sig) next.saboteurSignal = sig.value.trim();
+  const antRows = [...container.querySelectorAll('[data-antidote-idx]')];
+  if (antRows.length) {
+    next.sageAntidotes = antRows.map(row => {
+      const idx = row.dataset.antidoteIdx;
+      return {
+        saboteurId: container.querySelector('[data-ant-sab="' + idx + '"]')?.value || 'evasor',
+        sagePowerId: container.querySelector('[data-ant-sage="' + idx + '"]')?.value || 'explorar',
+        teamAction: (container.querySelector('[data-ant-action="' + idx + '"]')?.value || '').trim(),
+      };
+    });
+  }
+  const theme = container.querySelector('[data-sp-theme]');
+  if (theme) next.superpowers.theme = theme.value.trim();
+  const plan = container.querySelector('[data-sp-plan]');
+  if (plan) next.superpowers.continuityPlan = plan.value.trim();
+  container.querySelectorAll('[data-sp-answer]').forEach(area => {
+    const id = area.dataset.spAnswer;
+    if (next.superpowers.cards[id]) next.superpowers.cards[id].answer = area.value.trim();
+  });
+  return next;
+}
+
+// ---------------------------------------------------------------------------
+// Generación de PDFs con membrete oficial Paola Andrea Peña + Rueda comparativa
+// ---------------------------------------------------------------------------
 async function logrosPdfLibrary() {
   if (window.jspdf?.jsPDF) return window.jspdf.jsPDF;
   await new Promise((resolve, reject) => {
@@ -176,20 +437,34 @@ async function logrosPdfLibrary() {
   return window.jspdf.jsPDF;
 }
 
-function logrosPdfWriter(pdf, runningTitle) {
+function logrosPdfWriter(pdf, runningSubtitle) {
   const pageWidth = pdf.internal.pageSize.getWidth();
   const pageHeight = pdf.internal.pageSize.getHeight();
   const margin = 18;
   const width = pageWidth - margin * 2;
   const green = '#103e35';
+  const dark = '#19352e';
   const muted = '#455951';
-  const gold = '#855f29';
-  let y = margin;
+  const gold = '#ae8541';
+  let y = 34;
+
   const mark = () => {
-    pdf.setFont('helvetica', 'bold').setFontSize(8).setTextColor('#ae8541');
-    pdf.text(runningTitle, margin, 11);
-    pdf.setDrawColor('#d9cfbf').setLineWidth(.25).line(margin, 13.5, pageWidth - margin, 13.5);
-    y = 24;
+    const xy = (px, py) => [margin + px * 0.23, 8.5 + py * 0.23];
+    for (const { color, line, paths } of logrosBrandLogo) {
+      const curve = pts => ({ op: 'c', c: [...xy(...pts.slice(2, 4)), ...xy(...pts.slice(4, 6)), ...xy(...pts.slice(6, 8))] });
+      const start = pts => ({ op: 'm', c: xy(...pts.slice(0, 2)) });
+      pdf.setDrawColor(color).setFillColor(color).setLineWidth(0.55);
+      if (line) pdf.path(paths.flatMap(pts => [start(pts), curve(pts)])).stroke();
+      else pdf.path([start(paths[0]), ...paths.map(curve), { op: 'h' }]).fill();
+    }
+    pdf.setFont('helvetica', 'bold').setFontSize(12.5).setTextColor(dark);
+    pdf.text(logrosBrandTitle, margin + 14.5, 14.5);
+    pdf.setFont('helvetica', 'normal').setFontSize(7.2).setTextColor(muted);
+    pdf.text(logrosBrandSubtitle.split('').join(' '), margin + 14.5, 19.3);
+    pdf.setFont('helvetica', 'normal').setFontSize(8).setTextColor(gold);
+    pdf.text(runningSubtitle, pageWidth - margin, 19.3, { align: 'right' });
+    pdf.setDrawColor(gold).setLineWidth(0.3).line(margin, 23.5, pageWidth - margin, 23.5);
+    y = 33;
   };
   const ensure = space => {
     if (y + space > pageHeight - 17) {
@@ -197,10 +472,10 @@ function logrosPdfWriter(pdf, runningTitle) {
       mark();
     }
   };
-  const write = (value, { size = 10, bold = false, italic = false, color = green, indent = 0, gap = 2 } = {}) => {
+  const write = (value, { size = 10, bold = false, italic = false, color = dark, indent = 0, gap = 2 } = {}) => {
     const style = bold ? 'bold' : italic ? 'italic' : 'normal';
     const lines = pdf.splitTextToSize(String(value ?? ''), width - indent);
-    const height = size * 0.48;
+    const height = size * 0.46;
     for (const line of lines) {
       ensure(height + 1);
       pdf.setFont('helvetica', style).setFontSize(size).setTextColor(color);
@@ -210,49 +485,123 @@ function logrosPdfWriter(pdf, runningTitle) {
     y += gap;
   };
   const heading = value => {
-    ensure(13);
+    ensure(14);
     y += 2;
-    write(value, { size: 12.5, bold: true, gap: 1.5 });
+    pdf.setFillColor('#f7f4ee').roundedRect(margin, y - 4.4, width, 7.8, 1.4, 1.4, 'F');
+    pdf.setFont('helvetica', 'bold').setFontSize(11.5).setTextColor(green);
+    pdf.text(value, margin + 3, y + 0.8);
+    y += 7.2;
   };
   const labelValue = (label, value) => {
-    write(label, { size: 9.5, bold: true, gap: 0.5 });
-    write(value === undefined || value === null || value === '' ? '-' : String(value), { size: 10, color: muted, gap: 2.5 });
+    write(label, { size: 9.4, bold: true, color: green, gap: 0.4 });
+    write(value === undefined || value === null || value === '' ? '-' : String(value), { size: 9.8, color: muted, gap: 2.3 });
   };
   const divider = () => {
     ensure(7);
-    pdf.setDrawColor('#e7e0d5').setLineWidth(.25).line(margin, y, margin + width, y);
+    pdf.setDrawColor('#e7e0d5').setLineWidth(0.25).line(margin, y, margin + width, y);
     y += 4;
+  };
+  const drawWheel = comparison => {
+    const rows = comparison?.rows || [];
+    if (!rows.length) return;
+    ensure(92);
+    const cx = pageWidth / 2;
+    const cy = y + 38;
+    const radius = 27;
+    const total = rows.length;
+    const pointAt = (i, v) => {
+      const a = -Math.PI / 2 + (i * Math.PI * 2) / total;
+      const r = (radius * v) / 10;
+      return [cx + Math.cos(a) * r, cy + Math.sin(a) * r];
+    };
+    for (const level of [2, 4, 6, 8, 10]) {
+      const pts = rows.map((_, i) => pointAt(i, level));
+      pdf.setDrawColor(level === 10 ? '#b7a68d' : '#e5dccd').setLineWidth(level === 10 ? 0.35 : 0.2);
+      for (let i = 0; i < pts.length; i++) {
+        const next = pts[(i + 1) % pts.length];
+        pdf.line(pts[i][0], pts[i][1], next[0], next[1]);
+      }
+    }
+    pdf.setFont('helvetica', 'normal').setFontSize(7).setTextColor(dark);
+    for (let i = 0; i < total; i++) {
+      const outer = pointAt(i, 10);
+      pdf.setDrawColor('#d8ccb9').setLineWidth(0.2).line(cx, cy, outer[0], outer[1]);
+      const a = -Math.PI / 2 + (i * Math.PI * 2) / total;
+      const lx = cx + Math.cos(a) * (radius + 6);
+      const ly = cy + Math.sin(a) * (radius + 5);
+      const align = Math.cos(a) > 0.2 ? 'left' : Math.cos(a) < -0.2 ? 'right' : 'center';
+      const label = rows[i].name.length > 26 ? rows[i].name.slice(0, 25) + '…' : rows[i].name;
+      pdf.text(label, lx, ly + 1, { align });
+    }
+    const initPts = rows.map((r, i) => (typeof r.initial === 'number' ? pointAt(i, r.initial) : null));
+    if (initPts.every(Boolean)) {
+      pdf.setDrawColor(gold).setLineWidth(0.75);
+      if (typeof pdf.setLineDashPattern === 'function') pdf.setLineDashPattern([1.5, 1.2], 0);
+      for (let i = 0; i < initPts.length; i++) {
+        const next = initPts[(i + 1) % initPts.length];
+        pdf.line(initPts[i][0], initPts[i][1], next[0], next[1]);
+      }
+      if (typeof pdf.setLineDashPattern === 'function') pdf.setLineDashPattern([], 0);
+      pdf.setFillColor(gold);
+      for (const [px, py] of initPts) pdf.circle(px, py, 0.9, 'F');
+    }
+    const curPts = rows.map((r, i) => (typeof r.current === 'number' ? pointAt(i, r.current) : null));
+    if (curPts.every(Boolean)) {
+      pdf.setDrawColor(green).setLineWidth(0.9);
+      for (let i = 0; i < curPts.length; i++) {
+        const next = curPts[(i + 1) % curPts.length];
+        pdf.line(curPts[i][0], curPts[i][1], next[0], next[1]);
+      }
+      pdf.setFillColor(green);
+      for (const [px, py] of curPts) pdf.circle(px, py, 1.05, 'F');
+    }
+    pdf.setFillColor('#ffffff').setDrawColor(green).setLineWidth(0.3).circle(cx, cy, 7.2, 'FD');
+    pdf.setFont('helvetica', 'bold').setFontSize(8.2).setTextColor(green);
+    const val = comparison.currentAverage !== null ? logrosFormatScore(comparison.currentAverage) : logrosFormatScore(comparison.initialAverage);
+    pdf.text(val, cx, cy + 1, { align: 'center' });
+    pdf.setFont('helvetica', 'normal').setFontSize(5.4).setTextColor(muted);
+    pdf.text(comparison.currentAverage !== null ? 'CIERRE' : 'INICIAL', cx, cy + 3.8, { align: 'center' });
+    y = cy + radius + 13;
+    pdf.setFont('helvetica', 'normal').setFontSize(8).setTextColor(muted);
+    pdf.setFillColor(gold).rect(margin, y - 2.3, 4, 2, 'F');
+    pdf.text('Rueda inicial (' + logrosFormatScore(comparison.initialAverage) + ')', margin + 6, y);
+    pdf.setFillColor(green).rect(margin + 58, y - 2.3, 4, 2, 'F');
+    pdf.text('Cierre (' + logrosFormatScore(comparison.currentAverage) + ' · ' + (comparison.voterCount || 0) + ' votos)', margin + 64, y);
+    if (comparison.deltaAverage !== null) {
+      pdf.setFont('helvetica', 'bold').setTextColor(green);
+      pdf.text('Variación: ' + logrosFormatDelta(comparison.deltaAverage), pageWidth - margin, y, { align: 'right' });
+    }
+    y += 6.5;
   };
   const finish = () => {
     const total = pdf.getNumberOfPages();
     for (let page = 1; page <= total; page++) {
       pdf.setPage(page);
-      pdf.setFont('helvetica', 'normal').setFontSize(8.5).setTextColor(muted);
-      pdf.text('Coaching · Sesión de logros · Confidencial', margin, pageHeight - 9);
+      pdf.setFont('helvetica', 'normal').setFontSize(8.4).setTextColor(muted);
+      pdf.text(logrosBrandTitle + ' · Sesión de logros · Confidencial', margin, pageHeight - 9);
       pdf.text(page + ' / ' + total, pageWidth - margin, pageHeight - 9, { align: 'right' });
     }
   };
   mark();
-  return { write, heading, labelValue, divider, finish, muted };
+  return { write, heading, labelValue, divider, drawWheel, finish, muted, green, gold };
 }
 
 function logrosObservadorPdf(Pdf, { session, observation, draftLabel = '' }) {
   const data = logrosNormalizeData(observation.data);
   const pdf = new Pdf({ format: 'a4', unit: 'mm', compress: true });
-  const writer = logrosPdfWriter(pdf, 'Coaching · Sesión de logros · El Cliente en el rol de Observador');
+  const writer = logrosPdfWriter(pdf, 'El Cliente en el rol de Observador');
   const { muted } = writer;
-  writer.write('EL CLIENTE EN EL ROL DE OBSERVADOR', { size: 17, bold: true, gap: 2 });
+  writer.write('El Cliente en el rol de Observador', { size: 17, bold: true, color: writer.green, gap: 2 });
   if (draftLabel) writer.write(draftLabel, { size: 9.5, bold: true, color: '#855f29', gap: 3 });
   writer.labelValue('Organización', session.organization);
-  writer.labelValue('Coach', session.coachName || '-');
+  writer.labelValue('Equipo', session.teamName);
+  writer.labelValue('Coach', session.coachName || logrosBrandTitle);
   writer.labelValue('Fecha', logrosFormatDate(session.sessionDate));
   if (session.leaderName) writer.labelValue('Líder de equipo', session.leaderName);
   writer.labelValue('Integrante', observation.name);
   writer.divider();
   writer.write('Estimado cliente: para mí como coach es importante establecer un alto nivel de confiabilidad con usted. ' +
     'Le invito a evaluar de forma constructiva su experiencia de coaching; le agradezco su claridad y honestidad.', { color: muted });
-  writer.write('Nota metodológica: en sus propias palabras, responda cuál es su percepción de los siguientes enunciados o preguntas.',
-    { color: muted, italic: true, size: 9.5, gap: 3 });
   writer.heading('Nivel de satisfacción con el proceso de coaching');
   writer.write(logrosSatisfactionLabel(data.satisfaction), { gap: 3 });
   writer.heading('Factores de observación');
@@ -267,56 +616,103 @@ function logrosObservadorPdf(Pdf, { session, observation, draftLabel = '' }) {
   return pdf;
 }
 
-function logrosInformePdf(Pdf, session) {
+function logrosInformePdf(Pdf, session, { includeObserver = true } = {}) {
   const pdf = new Pdf({ format: 'a4', unit: 'mm', compress: true });
-  const writer = logrosPdfWriter(pdf, 'Coaching · Sesión de logros · Informe de cierre');
-  const { muted } = writer;
+  const writer = logrosPdfWriter(pdf, includeObserver ? 'Informe consolidado (Coach)' : 'Informe de cierre del equipo');
+  const { muted, green } = writer;
   const summary = session.summary;
   const submitted = session.observations.filter(observation => observation.submittedAt);
-  const drafts = session.observations.filter(observation => !observation.submittedAt).length;
-  writer.write('INFORME DE CIERRE · SESIÓN DE LOGROS', { size: 17, bold: true, gap: 1.5 });
-  writer.write('Coaching de Equipos · Verificación de logros y cierre del proceso', { size: 10, color: muted, gap: 4 });
+  const comp = session.wheelComparison || logrosComputeWheelComparison(session.wheelBaseline, []);
+  const board = session.board || logrosEmptyBoard();
+  const sp = board.superpowers || logrosEmptyBoard().superpowers;
+
+  writer.write('Informe de Cierre · Sesión de Logros', { size: 17.5, bold: true, color: green, gap: 1.5 });
+  writer.write('Coaching de Equipos · Verificación de logros, Rueda comparativa y plan de continuidad', { size: 9.8, color: muted, gap: 4 });
   writer.labelValue('Organización', session.organization);
   writer.labelValue('Equipo', session.teamName);
-  writer.labelValue('Coach', session.coachName || '-');
+  writer.labelValue('Coach', session.coachName || logrosBrandTitle);
   if (session.leaderName) writer.labelValue('Líder de equipo', session.leaderName);
   writer.labelValue('Fecha de la sesión', logrosFormatDate(session.sessionDate));
   writer.labelValue('Código de la sesión', session.code);
-  writer.labelValue('Estado', session.archived ? 'Archivada' : session.enabled ? 'Abierta' : 'Cerrada');
   writer.divider();
-  writer.heading('Resumen de resultados');
-  writer.labelValue('Formatos enviados', summary.submitted + ' de ' + summary.members);
-  for (const [key, label] of logrosSatisfaction) {
-    const count = summary.satisfaction[key] || 0;
-    const percent = summary.submitted ? Math.round(count * 100 / summary.submitted) : 0;
-    writer.labelValue(label, count + ' (' + percent + '%)');
+
+  // 1. Evolución Rueda de Equipos
+  writer.heading('1. Evolución de la Rueda de Equipos (Antes vs. Después)');
+  writer.drawWheel(comp);
+  for (const row of comp.rows) {
+    writer.write(row.name + ': Inicial ' + logrosFormatScore(row.initial) + ' → Cierre ' + logrosFormatScore(row.current) +
+      ' (' + logrosFormatDelta(row.delta) + ')', { size: 9, color: muted, indent: 2, gap: 1.2 });
   }
-  if (drafts) writer.labelValue('Borradores sin enviar', String(drafts));
-  writer.heading('Repaso y avances del proceso');
-  if (!session.notes.length) writer.write('Sin notas registradas.', { color: muted });
+  if (session.strengthsSummary?.length) {
+    writer.write('Fortalezas más activadas por el equipo: ' +
+      session.strengthsSummary.slice(0, 8).map(item => item.name + ' (' + item.count + ')').join(' · '),
+      { bold: true, color: green, size: 9.4, gap: 2.5 });
+  }
+
+  // 2. Saboteadores y Poderes del Sabio
+  writer.heading('2. Saboteadores y 5 Poderes del Sabio');
+  if (session.saboteurSummary?.ranking?.length) {
+    writer.write('Saboteadores más reportados: ' + session.saboteurSummary.ranking.map(item => {
+      const info = logrosSaboteurs.find(s => s.id === item.id);
+      return (info?.name || item.id) + ' (' + item.count + ')';
+    }).join(' · '), { bold: true, size: 9.4, gap: 1.5 });
+  } else {
+    writer.write('Sin registros de saboteadores aún.', { color: muted, size: 9.2 });
+  }
+  if (board.saboteurSignal) writer.labelValue('Señal amable anti-saboteador del equipo', board.saboteurSignal);
+  for (const item of board.sageAntidotes || []) {
+    const sab = logrosSaboteurs.find(s => s.id === item.saboteurId)?.name || item.saboteurId;
+    const sage = logrosSagePowers.find(p => p.id === item.sagePowerId);
+    writer.write(sab + ' → ' + (sage ? sage.name + ' (' + sage.game + ')' : item.sagePowerId), { bold: true, size: 9.2, indent: 2, gap: 0.5 });
+    if (item.teamAction) writer.write(item.teamAction, { size: 9, color: muted, indent: 4, gap: 1.8 });
+  }
+
+  // 3. Juego de los 5 Superpoderes
+  writer.heading('3. Juego de los Cinco Superpoderes y Plan de Continuidad');
+  if (sp.theme) writer.labelValue('Horizonte asumido por el equipo', sp.theme);
+  for (const [slotId, slotTitle] of logrosTimelineSlots) {
+    const placed = logrosSuperpowers.filter(p => sp.cards?.[p.id]?.slot === slotId);
+    if (!placed.length) continue;
+    writer.write(slotTitle, { bold: true, color: green, size: 9.8, gap: 1 });
+    for (const p of placed) {
+      const c = sp.cards[p.id];
+      writer.write(p.name + ': ' + (p.cards[c.cardIndex] || p.cards[0]), { bold: true, size: 9, indent: 2, gap: 0.4 });
+      writer.write(c.answer || 'Sin respuesta registrada.', { size: 9, color: muted, indent: 4, gap: 1.6 });
+    }
+  }
+  if (sp.continuityPlan) writer.labelValue('Plan de continuidad del equipo', sp.continuityPlan);
+
+  // 4. Repaso, avances y cierre
+  writer.heading('4. Repaso, avances y acto de cierre');
   for (const [kind, label] of logrosNoteKinds) {
     const notes = session.notes.filter(note => note.kind === kind);
     if (!notes.length) continue;
     writer.write(label, { bold: true, gap: 1 });
-    for (const note of notes) writer.write('- ' + note.note, { color: muted, indent: 2, gap: 1.5 });
-    writer.write('', { gap: 1 });
+    for (const note of notes) writer.write('- ' + note.note, { color: muted, indent: 2, gap: 1.4 });
   }
-  writer.heading('Cierre del proceso');
   writer.labelValue('Motivación y retroalimentación', session.closing.feedback);
   writer.labelValue('Gratitud', session.closing.gratitude);
   writer.labelValue('Compromiso', session.closing.commitment);
-  writer.heading('Formatos «El Cliente en el rol de Observador»');
-  if (!submitted.length) writer.write('Aún no hay formatos enviados.', { color: muted });
-  submitted.forEach((observation, index) => {
-    const data = logrosNormalizeData(observation.data);
-    writer.write((index + 1) + '. ' + observation.name + (observation.source === 'paper' ? ' (registrado en papel)' : ''),
-      { size: 11.5, bold: true, gap: 1.5 });
-    writer.labelValue('Nivel de satisfacción', logrosSatisfactionLabel(data.satisfaction));
-    for (const [key, label] of logrosFactors) writer.labelValue(label, data[key]);
-    for (const [key, label] of logrosOpen) writer.labelValue(label, data[key]);
-    writer.write('Enviado: ' + logrosFormatDateTime(observation.submittedAt), { size: 8.5, color: muted, gap: 3 });
-    if (index < submitted.length - 1) writer.divider();
-  });
+
+  // 5. Observador (solo en versión completa del coach)
+  if (includeObserver) {
+    writer.heading('5. Formatos «El Cliente en el rol de Observador» (Privado Coach)');
+    writer.labelValue('Formatos enviados', summary.submitted + ' de ' + summary.members);
+    for (const [key, label] of logrosSatisfaction) {
+      const count = summary.satisfaction[key] || 0;
+      const percent = summary.submitted ? Math.round(count * 100 / summary.submitted) : 0;
+      writer.write(label + ': ' + count + ' (' + percent + '%)', { size: 9, color: muted, indent: 2, gap: 1 });
+    }
+    submitted.forEach((observation, index) => {
+      const data = logrosNormalizeData(observation.data);
+      writer.divider();
+      writer.write((index + 1) + '. ' + observation.name + (observation.source === 'paper' ? ' (registrado en papel)' : ''),
+        { size: 11, bold: true, color: green, gap: 1.5 });
+      writer.labelValue('Nivel de satisfacción', logrosSatisfactionLabel(data.satisfaction));
+      for (const [key, label] of logrosFactors) writer.labelValue(label, data[key]);
+      for (const [key, label] of logrosOpen) writer.labelValue(label, data[key]);
+    });
+  }
   writer.finish();
   return pdf;
 }
@@ -326,10 +722,10 @@ async function logrosDownloadObservador(session, observation, draftLabel = '') {
   const pdf = logrosObservadorPdf(Pdf, { session, observation, draftLabel });
   pdf.save(logrosFileName(session.teamName + '-' + observation.name, '-observador.pdf'));
 }
-async function logrosDownloadInforme(session) {
+async function logrosDownloadInforme(session, { includeObserver = true } = {}) {
   const Pdf = await logrosPdfLibrary();
-  const pdf = logrosInformePdf(Pdf, session);
-  pdf.save(logrosFileName(session.teamName, '-informe-logros.pdf'));
+  const pdf = logrosInformePdf(Pdf, session, { includeObserver });
+  pdf.save(logrosFileName(session.teamName, includeObserver ? '-informe-logros-coach.pdf' : '-informe-logros-equipo.pdf'));
 }
 
 function logrosSetStatus(element, message = '', error = false) {
@@ -342,23 +738,27 @@ function logrosSetStatus(element, message = '', error = false) {
 // ---------------------------------------------------------------------------
 // Participante: /logros-del-equipo?codigo=LOG-...
 // ---------------------------------------------------------------------------
-function logrosParticipantIntroHtml(access) {
+function logrosParticipantIntroHtml(access, context) {
   return '<section class="panel logros-intro">' +
-    '<p class="logros-eyebrow">Sesión de logros · El Cliente en el rol de Observador</p>' +
+    '<p class="logros-eyebrow">Sesión de logros · Cierre de Coaching de Equipos</p>' +
     '<h2>' + logrosEsc(access.teamName) + '</h2>' +
     '<dl class="logros-meta">' +
     '<div><dt>Organización</dt><dd>' + logrosEsc(access.organization) + '</dd></div>' +
-    '<div><dt>Coach</dt><dd>' + logrosEsc(access.coachName || '-') + '</dd></div>' +
+    '<div><dt>Coach</dt><dd>' + logrosEsc(access.coachName || logrosBrandTitle) + '</dd></div>' +
     '<div><dt>Fecha</dt><dd>' + logrosEsc(logrosFormatDate(access.sessionDate)) + '</dd></div>' +
     (access.leaderName ? '<div><dt>Líder de equipo</dt><dd>' + logrosEsc(access.leaderName) + '</dd></div>' : '') +
-    '</dl></section>';
+    '</dl>' +
+    (context?.retos?.focus ? '<p class="small" style="margin:.6rem 0 0"><strong>Foco del proceso:</strong> ' + logrosEsc(context.retos.focus) +
+      (context.retos.smartGoal ? ' · <strong>Meta:</strong> ' + logrosEsc(context.retos.smartGoal) : '') + '</p>' : '') +
+    (context?.reinvencion?.bridgeToLogros ? '<p class="small muted" style="margin:.25rem 0 0"><strong>Puente desde Reinvención:</strong> ' + logrosEsc(context.reinvencion.bridgeToLogros) + '</p>' : '') +
+    '</section>';
 }
 
 function logrosParticipantFormHtml(own) {
   return '<section class="panel">' +
-    '<h3>Tu formato de observador</h3>' +
+    '<h3>Tu formato «El Cliente en el rol de Observador» (Privado)</h3>' +
     '<p>Tu coach te invita a evaluar de forma constructiva tu experiencia de coaching. Responde con tus propias palabras; ' +
-    'tu formato se guarda para el informe final del proceso y solo lo consulta tu coach.</p>' +
+    '<strong>este formato es estrictamente confidencial y solo lo consulta tu coach.</strong></p>' +
     '<p class="small muted">Los campos marcados con * son obligatorios para enviar. Puedes guardar un borrador y volver después desde este mismo dispositivo.</p>' +
     '<form id="logros-participant-form" novalidate>' +
     '<label class="field" for="logros-participant-name"><span>Tu nombre completo *</span>' +
@@ -385,6 +785,314 @@ function logrosParticipantSentHtml(own) {
     '</div>' +
     '<div class="logros-sent-detail">' + logrosObserverReadHtml(own.data) + '</div>' +
     '</section>';
+}
+
+function mountParticipantWorkspace(root, { access, initialOwn, initialActivity, onSaveObserver, onSaveActivity, onSaveBoard, onRefresh }) {
+  const baseline = initialActivity?.wheelBaseline?.length
+    ? initialActivity.wheelBaseline
+    : logrosDefaultWheelFactors.map(name => ({ name, score: null }));
+  const ownContrib = initialActivity?.ownContribution || { strengths: { used: [], note: '' }, wheelScores: [], saboteurs: { criticArea: '', criticNote: '', accomplices: [], triggerNote: '' } };
+  const state = {
+    tab: 'rueda',
+    own: initialOwn || { name: '', data: logrosBlankData(), submittedAt: null },
+    editingObserver: !initialOwn?.submittedAt,
+    activity: initialActivity || { wheelBaseline: baseline, context: {}, board: logrosEmptyBoard(), wheelComparison: logrosComputeWheelComparison(baseline, []), strengthsSummary: [], saboteurSummary: { responded: 0, ranking: [] } },
+    draftName: initialOwn?.name || '',
+    draftStrengths: [...(ownContrib.strengths?.used || [])],
+    draftStrengthNote: ownContrib.strengths?.note || '',
+    draftWheel: baseline.map((f, idx) => {
+      const existing = (ownContrib.wheelScores || []).find(item => item.name === f.name) || ownContrib.wheelScores?.[idx];
+      return { name: f.name, score: existing?.score ?? Math.round(f.score || 7) };
+    }),
+    draftCriticArea: ownContrib.saboteurs?.criticArea || '',
+    draftCriticNote: ownContrib.saboteurs?.criticNote || '',
+    draftAccomplices: [...(ownContrib.saboteurs?.accomplices || [])],
+    draftTriggerNote: ownContrib.saboteurs?.triggerNote || '',
+    statusMsg: '',
+    statusErr: false,
+    busy: false,
+  };
+
+  function render() {
+    const tabsHtml = '<div class="tabs logros-tabs" role="tablist" aria-label="Etapas de la sesión de logros">' +
+      logrosParticipantTabs.map(([id, label]) =>
+        '<button class="tab' + (state.tab === id ? ' active' : '') + '" type="button" role="tab" aria-selected="' +
+        (state.tab === id ? 'true' : 'false') + '" data-p-tab="' + id + '">' + logrosEsc(label) + '</button>').join('') + '</div>';
+    const statusHtml = '<p class="logros-status' + (state.statusErr ? ' error' : '') + '" role="status" data-p-status' + (state.statusMsg ? '' : ' hidden') + '>' + logrosEsc(state.statusMsg) + '</p>';
+    const roster = state.activity.context?.members || [];
+    let body = '';
+
+    if (state.tab === 'rueda') {
+      const comp = state.activity.wheelComparison || logrosComputeWheelComparison(baseline, []);
+      body = '<div class="logros-wheel-layout">' +
+        '<section class="panel"><h3>Fortalezas en acción y nueva calificación de la Rueda</h3>' +
+        '<p class="small muted">Revisa qué fortalezas pusiste en acción durante el proceso y califica del 1 al 10 cómo ves hoy al equipo en cada área de la Rueda.</p>' +
+        '<form id="logros-activity-wheel-form" novalidate>' +
+        '<label class="field">Tu nombre *<input name="name" maxlength="100" required list="logros-roster-dl" value="' + logrosEsc(state.draftName) + '" placeholder="Escribe tu nombre"></label>' +
+        '<datalist id="logros-roster-dl">' + roster.map(m => '<option value="' + logrosEsc(m.name) + '"></option>').join('') + '</datalist>' +
+        '<label class="field">Fortalezas que activaste en este proceso (hasta 5)</label>' +
+        '<div class="logros-chip-grid">' + allStrengths.map(name => {
+          const checked = state.draftStrengths.includes(name);
+          return '<label class="logros-chip"><input type="checkbox" name="strength" value="' + logrosEsc(name) + '"' + (checked ? ' checked' : '') + '> ' + logrosEsc(name) + '</label>';
+        }).join('') + '</div>' +
+        '<label class="field">¿Cómo se notaron tus fortalezas en el equipo?<textarea name="strengthNote" rows="2" maxlength="700">' + logrosEsc(state.draftStrengthNote) + '</textarea></label>' +
+        '<h4 style="margin:.9rem 0 .4rem">Nueva calificación de la Rueda (1 a 10)</h4>' +
+        state.draftWheel.map((item, idx) => {
+          const initRow = comp.rows?.[idx];
+          return '<div class="logros-slider-row"><label class="logros-slider-label" for="pw-' + idx + '">' + logrosEsc(item.name) +
+            '<small>Inicial: ' + logrosEsc(logrosFormatScore(initRow?.initial)) + '</small></label>' +
+            '<input id="pw-' + idx + '" type="range" min="1" max="10" step="1" name="wheel_' + idx + '" value="' + item.score + '">' +
+            '<span class="logros-slider-val" data-pw-val="' + idx + '">' + item.score + '</span></div>';
+        }).join('') +
+        '<div class="actions logros-actions"><button class="button primary" type="submit">Guardar fortalezas y nueva Rueda</button></div>' +
+        '</form></section>' +
+        '<section class="panel"><h3>Evolución de la Rueda del Equipo</h3>' +
+        logrosWheelSummaryHtml(comp, state.activity.context?.wheelNote || '') +
+        (state.activity.strengthsSummary?.length
+          ? '<p class="small" style="margin-top:.8rem"><strong>Fortalezas más activadas:</strong> ' +
+            state.activity.strengthsSummary.slice(0, 6).map(s => '<span class="logros-pill ok">' + logrosEsc(s.name) + ' (' + s.count + ')</span>').join(' ') + '</p>'
+          : '') +
+        '</section></div>';
+    } else if (state.tab === 'saboteadores') {
+      body = '<div class="logros-wheel-layout">' +
+        '<section class="panel"><h3>Tus Saboteadores en este proceso</h3>' +
+        '<p class="small muted">Identificar al Crítico y a los saboteadores cómplices en grupo desactiva la culpa y activa la mente sabia del equipo.</p>' +
+        '<form id="logros-activity-sab-form" novalidate>' +
+        '<label class="field">Tu nombre *<input name="name" maxlength="100" required value="' + logrosEsc(state.draftName) + '"></label>' +
+        '<label class="field">¿Dónde apareció más El Crítico?<select name="criticArea"><option value="">Selecciona…</option>' +
+        logrosCriticAreas.map(([id, lbl]) => '<option value="' + id + '"' + (state.draftCriticArea === id ? ' selected' : '') + '>' + logrosEsc(lbl) + '</option>').join('') +
+        '</select></label>' +
+        '<label class="field">¿Qué suele decir El Crítico?<input name="criticNote" maxlength="500" value="' + logrosEsc(state.draftCriticNote) + '" placeholder="Ej. «Si no está perfecto mejor no lo comparto»."></label>' +
+        '<label class="field">Elige 1 o 2 saboteadores cómplices principales</label>' +
+        '<div class="logros-sab-grid">' + logrosSaboteurs.map(s => {
+          const checked = state.draftAccomplices.includes(s.id);
+          return '<label class="logros-sab-card"><div><input type="checkbox" name="accomplice" value="' + s.id + '"' + (checked ? ' checked' : '') + '> <strong>' + logrosEsc(s.name) + '</strong></div>' +
+            '<span>' + logrosEsc(s.tagline) + '</span><span style="color:#103e35">' + logrosEsc(s.teamSign) + '</span></label>';
+        }).join('') + '</div>' +
+        '<label class="field">¿En qué momento del equipo suele aparecer?<textarea name="triggerNote" rows="2" maxlength="500">' + logrosEsc(state.draftTriggerNote) + '</textarea></label>' +
+        '<div class="actions logros-actions"><button class="button primary" type="submit">Guardar mis saboteadores</button></div>' +
+        '</form></section>' +
+        '<section class="panel">' + logrosSageBoardHtml(state.activity.board, state.activity.saboteurSummary, { editable: true }) + '</section></div>';
+    } else if (state.tab === 'superpoderes') {
+      body = '<section class="panel">' + logrosSuperpowersBoardHtml(state.activity.board, { editable: true }) + '</section>';
+    } else {
+      body = state.editingObserver
+        ? logrosParticipantFormHtml({ ...state.own, name: state.own.name || state.draftName })
+        : logrosParticipantSentHtml(state.own);
+    }
+
+    root.innerHTML = '<section class="logros logros-participant">' +
+      logrosParticipantIntroHtml(access, state.activity.context) +
+      tabsHtml + statusHtml + body + '</section>';
+
+    bindEvents();
+    if (state.tab === 'rueda') {
+      const canvas = root.querySelector('[data-logros-wheel-canvas]');
+      logrosDrawComparativeWheel(canvas, state.activity.wheelComparison);
+    }
+  }
+
+  function showToast(msg, err = false) {
+    state.statusMsg = msg;
+    state.statusErr = err;
+    const el = root.querySelector('[data-p-status]');
+    if (el) logrosSetStatus(el, msg, err);
+  }
+
+  function buildContributionPayload() {
+    return {
+      strengths: { used: state.draftStrengths, note: state.draftStrengthNote },
+      wheelScores: state.draftWheel,
+      saboteurs: {
+        criticArea: state.draftCriticArea,
+        criticNote: state.draftCriticNote,
+        accomplices: state.draftAccomplices,
+        triggerNote: state.draftTriggerNote,
+      },
+    };
+  }
+
+  function bindEvents() {
+    root.querySelectorAll('[data-p-tab]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.tab = btn.dataset.pTab;
+        state.statusMsg = '';
+        render();
+      });
+    });
+
+    // Tab 1: Strengths + New Wheel
+    const wheelForm = root.querySelector('#logros-activity-wheel-form');
+    if (wheelForm) {
+      wheelForm.elements.name?.addEventListener('change', () => {
+        state.draftName = wheelForm.elements.name.value.trim();
+        const match = (state.activity.context?.members || []).find(m => m.name.toLowerCase() === state.draftName.toLowerCase());
+        if (match && !state.draftStrengths.length && Array.isArray(match.strengths)) {
+          state.draftStrengths = match.strengths.slice(0, 5);
+          render();
+        }
+      });
+      wheelForm.querySelectorAll('[name="strength"]').forEach(cb => {
+        cb.addEventListener('change', () => {
+          const picked = [...wheelForm.querySelectorAll('[name="strength"]:checked')].map(el => el.value);
+          if (picked.length > 5) { cb.checked = false; showToast('Puedes marcar hasta 5 fortalezas en acción.', true); return; }
+          state.draftStrengths = picked;
+        });
+      });
+      state.draftWheel.forEach((item, idx) => {
+        const range = wheelForm.elements['wheel_' + idx];
+        const badge = wheelForm.querySelector('[data-pw-val="' + idx + '"]');
+        range?.addEventListener('input', () => {
+          item.score = Number(range.value);
+          if (badge) badge.textContent = String(item.score);
+        });
+      });
+      wheelForm.addEventListener('submit', async event => {
+        event.preventDefault();
+        state.draftName = wheelForm.elements.name.value.trim();
+        state.draftStrengthNote = wheelForm.elements.strengthNote.value.trim();
+        if (!state.draftName) { showToast('Escribe tu nombre antes de guardar.', true); return; }
+        try {
+          const updatedActivity = await onSaveActivity(state.draftName, buildContributionPayload());
+          if (updatedActivity) state.activity = updatedActivity;
+          state.own.name = state.own.name || state.draftName;
+          showToast('Fortalezas y nueva calificación de la Rueda guardadas.');
+          render();
+        } catch (error) { showToast(error.message, true); }
+      });
+    }
+
+    // Tab 2: Saboteurs + Sage Board
+    const sabForm = root.querySelector('#logros-activity-sab-form');
+    if (sabForm) {
+      sabForm.querySelectorAll('[name="accomplice"]').forEach(cb => {
+        cb.addEventListener('change', () => {
+          const picked = [...sabForm.querySelectorAll('[name="accomplice"]:checked')].map(el => el.value);
+          if (picked.length > 2) { cb.checked = false; showToast('Elige hasta 2 saboteadores cómplices principales.', true); return; }
+          state.draftAccomplices = picked;
+        });
+      });
+      sabForm.addEventListener('submit', async event => {
+        event.preventDefault();
+        state.draftName = sabForm.elements.name.value.trim();
+        state.draftCriticArea = sabForm.elements.criticArea.value;
+        state.draftCriticNote = sabForm.elements.criticNote.value.trim();
+        state.draftTriggerNote = sabForm.elements.triggerNote.value.trim();
+        if (!state.draftName) { showToast('Escribe tu nombre antes de guardar.', true); return; }
+        try {
+          const updatedActivity = await onSaveActivity(state.draftName, buildContributionPayload());
+          if (updatedActivity) state.activity = updatedActivity;
+          showToast('Radar de saboteadores actualizado.');
+          render();
+        } catch (error) { showToast(error.message, true); }
+      });
+    }
+
+    // Shared Sage board events
+    root.querySelector('[data-ant-add]')?.addEventListener('click', () => {
+      const next = readBoardDraftFromContainer(root, state.activity.board);
+      next.sageAntidotes = [...(next.sageAntidotes || []), { saboteurId: 'evasor', sagePowerId: 'activar', teamAction: '' }];
+      state.activity.board = next;
+      render();
+    });
+    root.querySelectorAll('[data-ant-remove]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const drop = Number(btn.dataset.antRemove);
+        const next = readBoardDraftFromContainer(root, state.activity.board);
+        next.sageAntidotes = (next.sageAntidotes || []).filter((_, i) => i !== drop);
+        state.activity.board = next;
+        render();
+      });
+    });
+    root.querySelector('[data-sage-save]')?.addEventListener('click', async () => {
+      const next = readBoardDraftFromContainer(root, state.activity.board);
+      try {
+        const updated = await onSaveBoard(next);
+        if (updated) state.activity = updated;
+        showToast('Acuerdos de Poderes del Sabio guardados.');
+        render();
+      } catch (error) { showToast(error.message, true); }
+    });
+
+    // Tab 3: Interactive 5 Superpowers game
+    root.querySelectorAll('[data-sp-draw]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.spDraw;
+        const power = logrosSuperpowers.find(p => p.id === id);
+        if (!power) return;
+        const next = readBoardDraftFromContainer(root, state.activity.board);
+        const cur = next.superpowers.cards[id] || { cardIndex: 0, drawn: false, answer: '', slot: '' };
+        let nextIdx = Math.floor(Math.random() * power.cards.length);
+        if (cur.drawn && power.cards.length > 1 && nextIdx === cur.cardIndex) nextIdx = (cur.cardIndex + 1) % power.cards.length;
+        next.superpowers.cards[id] = { ...cur, drawn: true, cardIndex: nextIdx };
+        state.activity.board = next;
+        render();
+      });
+    });
+    root.querySelectorAll('[data-sp-slot]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.spSlot;
+        const val = btn.dataset.spVal;
+        const next = readBoardDraftFromContainer(root, state.activity.board);
+        const cur = next.superpowers.cards[id];
+        if (cur) cur.slot = cur.slot === val ? '' : val;
+        state.activity.board = next;
+        render();
+      });
+    });
+    root.querySelector('[data-sp-save]')?.addEventListener('click', async () => {
+      const next = readBoardDraftFromContainer(root, state.activity.board);
+      try {
+        const updated = await onSaveBoard(next);
+        if (updated) state.activity = updated;
+        showToast('Tablero de los Cinco Superpoderes guardado.');
+        render();
+      } catch (error) { showToast(error.message, true); }
+    });
+
+    // Tab 4: Private Observer form (v119 exact flow)
+    const obsForm = root.querySelector('#logros-participant-form');
+    if (obsForm) {
+      const statusEl = obsForm.querySelector('[data-logros-participant-status]');
+      const errorEl = obsForm.querySelector('[data-logros-participant-error]');
+      obsForm.addEventListener('submit', async event => {
+        event.preventDefault();
+        if (state.busy) return;
+        const intent = event.submitter?.dataset.logrosIntent === 'submit' ? 'submit' : 'save';
+        const name = obsForm.elements['participant-name'].value.trim();
+        errorEl.hidden = true;
+        if (!name) { errorEl.textContent = 'Escribe tu nombre antes de guardar.'; errorEl.hidden = false; return; }
+        const data = logrosReadObserverForm(obsForm, 'participant');
+        state.busy = true;
+        obsForm.querySelectorAll('button[type="submit"]').forEach(b => { b.disabled = true; });
+        logrosSetStatus(statusEl, intent === 'submit' ? 'Enviando tu formato…' : 'Guardando borrador…');
+        try {
+          const res = await onSaveObserver({ action: intent, name, data });
+          state.draftName = name;
+          state.own = { name, data: res.data || data, submittedAt: res.submittedAt, updatedAt: res.updatedAt };
+          if (intent === 'submit') { state.editingObserver = false; render(); }
+          else logrosSetStatus(statusEl, 'Borrador guardado. Puedes continuar cuando quieras.');
+        } catch (error) {
+          errorEl.textContent = error.message;
+          errorEl.hidden = false;
+          logrosSetStatus(statusEl, '');
+        } finally {
+          state.busy = false;
+          if (root.isConnected) obsForm.querySelectorAll('button[type="submit"]').forEach(b => { b.disabled = false; });
+        }
+      });
+    }
+    root.querySelector('[data-logros-action="download-own"]')?.addEventListener('click', async () => {
+      try { await logrosDownloadObservador(access, state.own); }
+      catch (error) { showToast(error.message || 'No se pudo descargar el PDF.', true); }
+    });
+    root.querySelector('[data-logros-action="edit-own"]')?.addEventListener('click', () => {
+      state.editingObserver = true;
+      render();
+    });
+  }
+
+  render();
 }
 
 export async function openLogrosParticipant(root, { code }) {
@@ -416,85 +1124,37 @@ export async function openLogrosParticipant(root, { code }) {
     if (error.status === 410) { renderClosed(); return; }
     throw error;
   }
-  const state = {
+
+  mountParticipantWorkspace(root, {
     access,
-    key,
-    own: form.own,
-    editing: !form.own?.submittedAt,
-    busy: false,
-  };
-  const headerHtml = () => logrosParticipantIntroHtml(access);
-
-  const renderForm = () => {
-    const own = state.own || { name: '', data: logrosBlankData() };
-    root.innerHTML = '<section class="logros logros-participant">' + headerHtml() +
-      logrosParticipantFormHtml(own) + '</section>';
-    const formElement = root.querySelector('#logros-participant-form');
-    const statusElement = formElement.querySelector('[data-logros-participant-status]');
-    const errorElement = formElement.querySelector('[data-logros-participant-error]');
-    formElement.addEventListener('submit', async event => {
-      event.preventDefault();
-      if (state.busy) return;
-      const intent = event.submitter?.dataset.logrosIntent === 'submit' ? 'submit' : 'save';
-      const name = formElement.elements['participant-name'].value.trim();
-      const errorBox = errorElement;
-      errorBox.hidden = true;
-      if (!name) {
-        errorBox.textContent = 'Escribe tu nombre antes de guardar.';
-        errorBox.hidden = false;
-        formElement.elements['participant-name'].focus();
-        return;
-      }
-      const data = logrosReadObserverForm(formElement, 'participant');
-      state.busy = true;
-      formElement.querySelectorAll('button[type="submit"]').forEach(button => { button.disabled = true; });
-      logrosSetStatus(statusElement, intent === 'submit' ? 'Enviando tu formato…' : 'Guardando borrador…');
+    initialOwn: form.own,
+    initialActivity: form.activity,
+    onSaveObserver: async ({ action, name, data }) => {
       try {
-        const result = await logrosApiFetch('/api/logros-form', {
-          method: 'PUT', participantKey: state.key,
-          body: { code: access.code, action: intent, name, data },
+        return await logrosApiFetch('/api/logros-form', {
+          method: 'PUT', participantKey: key,
+          body: { code: access.code, action, name, data },
         });
-        state.own = { name, data, submittedAt: result.submittedAt, updatedAt: result.updatedAt };
-        if (intent === 'submit') {
-          state.editing = false;
-          renderSent();
-        } else {
-          logrosSetStatus(statusElement, 'Borrador guardado. Puedes continuar cuando quieras.');
-        }
       } catch (error) {
-        if (error.status === 410) { renderClosed(); return; }
-        errorBox.textContent = error.message;
-        errorBox.hidden = false;
-        logrosSetStatus(statusElement, '');
-      } finally {
-        state.busy = false;
-        if (root.isConnected) formElement.querySelectorAll('button[type="submit"]').forEach(button => { button.disabled = false; });
+        if (error.status === 410) renderClosed();
+        throw error;
       }
-    });
-  };
-
-  const renderSent = () => {
-    const own = state.own;
-    root.innerHTML = '<section class="logros logros-participant">' + headerHtml() +
-      logrosParticipantSentHtml(own) + '</section>';
-    const errorElement = root.querySelector('[data-logros-participant-error]');
-    root.querySelector('[data-logros-action="download-own"]').addEventListener('click', async () => {
-      errorElement.hidden = true;
-      try {
-        await logrosDownloadObservador(state.access, { name: own.name, data: own.data, submittedAt: own.submittedAt });
-      } catch (error) {
-        errorElement.textContent = error.message || 'No se pudo descargar el PDF.';
-        errorElement.hidden = false;
-      }
-    });
-    root.querySelector('[data-logros-action="edit-own"]').addEventListener('click', () => {
-      state.editing = true;
-      renderForm();
-    });
-  };
-
-  if (state.editing) renderForm();
-  else renderSent();
+    },
+    onSaveActivity: async (name, contribution) => {
+      const res = await logrosApiFetch('/api/logros-form', {
+        method: 'PUT', participantKey: key,
+        body: { code: access.code, action: 'activity', name, contribution },
+      });
+      return res.activity;
+    },
+    onSaveBoard: async board => {
+      const res = await logrosApiFetch('/api/logros-form', {
+        method: 'PUT', participantKey: key,
+        body: { code: access.code, action: 'board', board },
+      });
+      return res.activity;
+    },
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -509,13 +1169,25 @@ export async function setupCoachLogros(root, { html } = {}) {
 
 async function logrosCoachIndex(root) {
   let sessions = [];
+  let teams = [];
   let loadError = '';
   try {
-    const data = await logrosCoachFetch('/api/coach-logros');
-    sessions = Array.isArray(data.sessions) ? data.sessions : [];
+    const [logrosData, teamsData] = await Promise.all([
+      logrosCoachFetch('/api/coach-logros'),
+      logrosCoachFetch('/api/coach-teams').catch(() => ({ teams: [] })),
+    ]);
+    sessions = Array.isArray(logrosData.sessions) ? logrosData.sessions : [];
+    teams = Array.isArray(teamsData.teams) ? teamsData.teams : [];
   } catch (error) {
     loadError = error.message;
   }
+  const teamSelectHtml = teams.length
+    ? '<label class="field">Vincular a un equipo de trabajo (opcional)<select name="teamId"><option value="">Sin vincular (captura manual)</option>' +
+      teams.map(t => '<option value="' + logrosEsc(t.id) + '" data-org="' + logrosEsc(t.organization || t.name) +
+        '" data-name="' + logrosEsc(t.name) + '" data-leader="' + logrosEsc(t.leaderName || '') + '">' +
+        logrosEsc(t.name) + (t.organization ? ' · ' + logrosEsc(t.organization) : '') + '</option>').join('') +
+      '</select></label>'
+    : '';
   const statusPill = session => session.archived ? '<span class="logros-pill archived">Archivada</span>' :
     session.enabled ? '<span class="logros-pill ok">Abierta</span>' : '<span class="logros-pill">Cerrada</span>';
   const list = sessions.length
@@ -529,17 +1201,19 @@ async function logrosCoachIndex(root) {
     '<section class="panel">' +
     '<p class="logros-eyebrow">Coaching de Equipos · Sesión de cierre</p>' +
     '<h2>Sesión de logros</h2>' +
-    '<p>Verifica los logros y cierra el proceso: repaso de los aspectos relevantes, avances individuales y colectivos, ' +
-    'actividad vivencial, formato «El Cliente en el rol de Observador» y acto de cierre con gratitud y compromiso.</p>' +
-    '<div class="actions logros-actions"><button class="button primary" type="button" data-logros-action="show-create">Crear sesión de logros</button></div>' +
+    '<p>Verifica los logros y cierra el proceso: fortalezas en acción, nueva calificación comparativa de la Rueda, Saboteadores y Poderes del Sabio, ' +
+    'juego interactivo de los Cinco Superpoderes, formato privado «El Cliente en el rol de Observador» y acto de cierre.</p>' +
+    '<div class="actions logros-actions"><button class="button primary" type="button" data-logros-action="show-create">Crear sesión de logros</button>' +
+    '<a class="button" href="/coach?herramienta=equipos">Gestionar equipos de trabajo</a></div>' +
     '<form id="logros-create-form" class="logros-meta-form" hidden novalidate>' +
-    '<div class="logros-form-grid">' +
+    '<div class="logros-form-grid">' + teamSelectHtml +
     '<label class="field">Organización *<input name="organization" maxlength="120" required autocomplete="organization" placeholder="Ej. Empresa S.A.S."></label>' +
     '<label class="field">Equipo *<input name="teamName" maxlength="100" required autocomplete="off" placeholder="Ej. Equipo comercial"></label>' +
-    '<label class="field">Coach<input name="coachName" maxlength="100" autocomplete="name" placeholder="Nombre del coach"></label>' +
+    '<label class="field">Coach<input name="coachName" maxlength="100" autocomplete="name" value="' + logrosEsc(logrosBrandTitle) + '"></label>' +
     '<label class="field">Líder de equipo<input name="leaderName" maxlength="100" autocomplete="off" placeholder="Opcional"></label>' +
     '<label class="field">Fecha de la sesión *<input name="sessionDate" type="date" required value="' + logrosToday() + '"></label>' +
     '</div>' +
+    '<p class="small muted">Al elegir un equipo vinculado, la sesión hereda automáticamente su Rueda inicial, fortalezas y acuerdos previos.</p>' +
     '<p class="inline-error" role="alert" data-logros-create-error hidden></p>' +
     '<div class="actions logros-actions"><button class="button primary" type="submit">Generar código y enlace</button>' +
     '<button class="button" type="button" data-logros-action="hide-create">Cancelar</button></div></form>' +
@@ -549,9 +1223,17 @@ async function logrosCoachIndex(root) {
     '</section></section>';
   const createForm = root.querySelector('#logros-create-form');
   const createError = root.querySelector('[data-logros-create-error]');
+  createForm.elements.teamId?.addEventListener('change', event => {
+    const opt = event.target.selectedOptions[0];
+    if (opt?.dataset.name) {
+      createForm.elements.teamName.value = opt.dataset.name;
+      createForm.elements.organization.value = opt.dataset.org || opt.dataset.name;
+      if (opt.dataset.leader) createForm.elements.leaderName.value = opt.dataset.leader;
+    }
+  });
   root.querySelector('[data-logros-action="show-create"]').addEventListener('click', () => {
     createForm.hidden = false;
-    createForm.elements.organization.focus();
+    (createForm.elements.teamId || createForm.elements.organization).focus();
   });
   root.querySelector('[data-logros-action="hide-create"]').addEventListener('click', () => {
     createForm.hidden = true;
@@ -562,6 +1244,7 @@ async function logrosCoachIndex(root) {
     createError.hidden = true;
     const data = new FormData(createForm);
     const payload = {
+      teamId: String(data.get('teamId') || '').trim(),
       organization: String(data.get('organization') || '').trim(),
       teamName: String(data.get('teamName') || '').trim(),
       coachName: String(data.get('coachName') || '').trim(),
@@ -589,7 +1272,7 @@ async function logrosCoachIndex(root) {
 async function logrosCoachSession(root, id, { sample = false, detail: sampleDetail = null } = {}) {
   const state = {
     detail: null, tab: 'avances', busy: false, liveTimer: null, liveLoading: false,
-    createFormOpen: false, sample, sampleSequence: 0,
+    sample, sampleSequence: 0,
   };
   const shellHtml = detail => {
     const link = logrosParticipantLink(detail.code);
@@ -598,9 +1281,7 @@ async function logrosCoachSession(root, id, { sample = false, detail: sampleDeta
       (state.tab === key ? 'true' : 'false') + '" data-logros-tab="' + key + '">' + logrosEsc(label) + '</button>').join('');
     return '<section class="logros logros-coach" data-logros-coach>' +
       '<section class="panel logros-header">' +
-      (sample
-        ? ''
-        : '<p class="logros-back"><a href="' + logrosCoachPath + '">← Volver a Sesión de logros</a></p>') +
+      (sample ? '' : '<p class="logros-back"><a href="' + logrosCoachPath + '">← Volver a Sesión de logros</a></p>') +
       '<div class="logros-title-row"><div><p class="logros-eyebrow">Sesión de logros</p>' +
       '<h2 data-logros-title>' + logrosEsc(detail.teamName) + '</h2></div>' +
       '<div class="logros-title-actions">' +
@@ -644,8 +1325,7 @@ async function logrosCoachSession(root, id, { sample = false, detail: sampleDeta
       return;
     }
   }
-  const detail = state.detail;
-  root.innerHTML = shellHtml(detail);
+  root.innerHTML = shellHtml(state.detail);
   const panel = root.querySelector('#logros-tab-panel');
   const statusElement = root.querySelector('[data-logros-status]');
   const setStatus = (message, error = false) => logrosSetStatus(statusElement, message, error);
@@ -684,8 +1364,7 @@ async function logrosCoachSession(root, id, { sample = false, detail: sampleDeta
     const notes = current.notes.slice().sort((a, b) => a.createdAt - b.createdAt);
     panel.innerHTML = '<section class="panel">' +
       '<h3>Repaso y avances del proceso</h3>' +
-      '<p>Registra la dinámica inicial de repaso, los avances individuales y colectivos y la actividad vivencial de la sesión. ' +
-      'Estas notas alimentan el informe de cierre.</p>' +
+      '<p>Registra la dinámica inicial de repaso, los avances individuales y colectivos y la actividad vivencial de la sesión.</p>' +
       '<form data-logros-form="note" class="logros-note-form" novalidate>' +
       '<div class="logros-form-grid">' +
       '<label class="field">Tipo de avance<select name="kind">' + logrosNoteKinds.map(([key, label]) =>
@@ -703,6 +1382,37 @@ async function logrosCoachSession(root, id, { sample = false, detail: sampleDeta
       '</div></section>';
   };
 
+  const renderRuedaFortalezas = () => {
+    const current = state.detail;
+    const comp = current.wheelComparison || logrosComputeWheelComparison(current.wheelBaseline, []);
+    panel.innerHTML = '<section class="panel">' +
+      '<h3>Rueda Comparativa (Antes vs. Después) y Fortalezas en acción</h3>' +
+      logrosWheelSummaryHtml(comp, current.context?.wheelNote || '') +
+      '</section>' +
+      '<section class="panel"><h3>Fortalezas activadas por el equipo</h3>' +
+      (current.strengthsSummary?.length
+        ? '<p>' + current.strengthsSummary.map(s => '<span class="logros-pill ok">' + logrosEsc(s.name) + ' (' + s.count + ')</span>').join(' ') + '</p>'
+        : '<p class="muted">Aún no se han registrado fortalezas en acción desde los participantes.</p>') +
+      (current.contributions?.length
+        ? '<div class="logros-notes">' + current.contributions.map(c =>
+          '<article class="logros-note"><strong>' + logrosEsc(c.name) + '</strong>' +
+          (c.strengths?.used?.length ? '<p class="small">✦ ' + c.strengths.used.map(logrosEsc).join(' · ') + '</p>' : '') +
+          (c.strengths?.note ? '<p class="small muted">' + logrosEsc(c.strengths.note) + '</p>' : '') +
+          '</article>').join('') + '</div>'
+        : '') +
+      '</section>';
+    logrosDrawComparativeWheel(panel.querySelector('[data-logros-wheel-canvas]'), comp);
+  };
+
+  const renderSaboteadoresPoderes = () => {
+    const current = state.detail;
+    panel.innerHTML = '<section class="panel">' +
+      logrosSageBoardHtml(current.board, current.saboteurSummary, { editable: true }) +
+      '</section><section class="panel">' +
+      logrosSuperpowersBoardHtml(current.board, { editable: true }) +
+      '</section>';
+  };
+
   const renderObservador = () => {
     const current = state.detail;
     const submitted = current.summary.submitted;
@@ -710,7 +1420,7 @@ async function logrosCoachSession(root, id, { sample = false, detail: sampleDeta
     const observations = current.observations.slice().sort((a, b) => (b.submittedAt || 0) - (a.submittedAt || 0) || a.name.localeCompare(b.name, 'es'));
     panel.innerHTML = '<section class="panel">' +
       '<h3>El Cliente en el rol de Observador</h3>' +
-      '<p>Cada integrante diligencia su formato de observador. Aquí ves quién ya envió su formato y puedes registrar un formato diligenciado en papel.</p>' +
+      '<p>Cada integrante diligencia su formato de observador de forma privada. Aquí ves quién ya envió su formato y puedes registrar un formato diligenciado en papel.</p>' +
       '<p class="logros-count"><strong>' + submitted + '</strong> de <strong>' + total + '</strong> formatos enviados</p>' +
       '<div class="logros-observations">' +
       (observations.length ? observations.map(observation => {
@@ -737,6 +1447,7 @@ async function logrosCoachSession(root, id, { sample = false, detail: sampleDeta
   const renderVivo = () => {
     const current = state.detail;
     const summary = current.summary;
+    const comp = current.wheelComparison || logrosComputeWheelComparison(current.wheelBaseline, []);
     const submittedObs = current.observations.filter(observation => observation.submittedAt)
       .sort((a, b) => (b.submittedAt || 0) - (a.submittedAt || 0));
     const bars = logrosSatisfaction.map(([key, label]) => {
@@ -747,13 +1458,12 @@ async function logrosCoachSession(root, id, { sample = false, detail: sampleDeta
         '<span class="logros-bar-value">' + count + ' · ' + percent + '%</span></div>';
     }).join('');
     panel.innerHTML = '<section class="panel"><div class="logros-live-head"><div><h3>Resultados en vivo</h3>' +
-      '<p class="small muted">' + (sample
-        ? 'Vista de ejemplo.'
-        : 'Se actualiza automáticamente cada 5 segundos.') + '</p></div>' +
+      '<p class="small muted">' + (sample ? 'Vista de ejemplo.' : 'Se actualiza automáticamente cada 5 segundos.') + '</p></div>' +
       '<button class="button" type="button" data-logros-action="refresh-live"' + (state.liveLoading ? ' disabled' : '') + '>Actualizar</button></div>' +
       '<div class="logros-stats">' +
       '<article class="logros-stat"><span class="logros-stat-label">Formatos enviados</span><strong>' + summary.submitted + ' / ' + summary.members + '</strong></article>' +
       '<article class="logros-stat"><span class="logros-stat-label">Satisfacción</span><strong>' + (summary.submitted ? Math.round((summary.satisfaction.muy + summary.satisfaction.satisfecho) * 100 / summary.submitted) + '%' : '-') + '</strong><span class="logros-stat-note">Muy satisfecho o satisfecho</span></article>' +
+      '<article class="logros-stat"><span class="logros-stat-label">Rueda de cierre</span><strong>' + logrosEsc(logrosFormatScore(comp.currentAverage)) + '</strong><span class="logros-stat-note">Cambio: ' + logrosEsc(logrosFormatDelta(comp.deltaAverage)) + ' (' + (comp.voterCount || 0) + ' votos)</span></article>' +
       '</div>' +
       '<h4>Nivel de satisfacción</h4><div class="logros-bars">' + bars + '</div>' +
       '<h4>Participantes</h4>' +
@@ -784,21 +1494,22 @@ async function logrosCoachSession(root, id, { sample = false, detail: sampleDeta
     const current = state.detail;
     const submittedObs = current.observations.filter(observation => observation.submittedAt);
     panel.innerHTML = '<section class="panel">' +
-      '<h3>Informe de cierre</h3>' +
-      '<p>El informe consolidado reúne los datos de la sesión, el repaso y los avances, el cierre y los formatos de observador enviados. ' +
-      'También puedes descargar cada formato individual.</p>' +
+      '<h3>Informe de cierre (con marca Paola Andrea Peña)</h3>' +
+      '<p>Descarga el <strong>Informe para el equipo</strong> (con Rueda comparativa Antes vs. Después, fortalezas, Saboteadores/Sabio, 5 Superpoderes y cierre, sin exponer las evaluaciones privadas de Observador) o el <strong>Informe consolidado completo</strong> para la coach.</p>' +
       '<p class="inline-error" role="alert" data-logros-form-error hidden></p>' +
-      '<div class="actions logros-actions"><button class="button primary" type="button" data-logros-action="download-report">Descargar informe consolidado (PDF)</button></div>' +
-      '<h4>Formatos individuales</h4>' +
-      (submittedObs.length ? '<ul class="logros-pdf-list">' + submittedObs.map((observation, index) =>
+      '<div class="actions logros-actions">' +
+      '<button class="button primary" type="button" data-logros-action="download-report">Descargar informe consolidado Coach (PDF)</button>' +
+      '<button class="button" type="button" data-logros-action="download-team-report">Descargar informe para el equipo (PDF)</button>' +
+      '</div>' +
+      '<h4>Formatos individuales «El Cliente en el rol de Observador»</h4>' +
+      (submittedObs.length ? '<ul class="logros-pdf-list">' + submittedObs.map(observation =>
         '<li><span><strong>' + logrosEsc(observation.name) + '</strong><span class="logros-session-meta">' +
         logrosEsc(logrosSatisfactionLabel(observation.data.satisfaction)) + (observation.source === 'paper' ? ' · Papel' : '') +
         ' · ' + logrosEsc(logrosFormatDateTime(observation.submittedAt)) + '</span></span>' +
         '<button class="button" type="button" data-logros-action="download-one" data-observation-index="' + current.observations.indexOf(observation) + '">Descargar PDF</button></li>').join('') + '</ul>'
         : '<p class="muted">Aún no hay formatos enviados para descargar.</p>') +
       '</section>' +
-      (sample
-        ? ''
+      (sample ? ''
         : '<section class="panel logros-danger"><details><summary>Eliminar sesión de logros</summary>' +
           '<p>Esta acción borra la sesión, los formatos de los integrantes y las notas de avance. No se puede deshacer.</p>' +
           '<form data-logros-form="delete" novalidate><label class="field">Escribe ELIMINAR para confirmar<input name="confirm" maxlength="10" autocomplete="off" required></label>' +
@@ -809,47 +1520,29 @@ async function logrosCoachSession(root, id, { sample = false, detail: sampleDeta
   const paintTab = () => {
     paintTabs();
     if (state.tab === 'avances') renderAvances();
+    else if (state.tab === 'rueda') renderRuedaFortalezas();
+    else if (state.tab === 'saboteadores') renderSaboteadoresPoderes();
     else if (state.tab === 'observador') renderObservador();
     else if (state.tab === 'vivo') renderVivo();
     else if (state.tab === 'cierre') renderCierre();
     else renderInforme();
   };
 
-  const paint = () => {
-    paintHeader();
-    paintTab();
-  };
+  const paint = () => { paintHeader(); paintTab(); };
 
   const refreshDetail = async () => {
-    if (sample) {
-      logrosRefreshSummary(state.detail);
-      return;
-    }
+    if (sample) { logrosRefreshSummary(state.detail); return; }
     state.detail = await logrosCoachFetch('/api/coach-logros/' + encodeURIComponent(id));
   };
 
-  const stopLive = () => {
-    if (state.liveTimer) {
-      clearInterval(state.liveTimer);
-      state.liveTimer = null;
-    }
-  };
+  const stopLive = () => { if (state.liveTimer) { clearInterval(state.liveTimer); state.liveTimer = null; } };
   const startLive = () => {
     stopLive();
     state.liveTimer = setInterval(async () => {
       if (document.hidden || state.liveLoading || state.busy || state.tab !== 'vivo') return;
       state.liveLoading = true;
-      try {
-        await refreshDetail();
-        if (state.tab === 'vivo') {
-          paintHeader();
-          renderVivo();
-        }
-      } catch {
-        // Si la sesión se cierra o falla la red, se conserva el último resultado visible.
-      } finally {
-        state.liveLoading = false;
-      }
+      try { await refreshDetail(); if (state.tab === 'vivo') { paintHeader(); renderVivo(); } }
+      catch {} finally { state.liveLoading = false; }
     }, 5000);
   };
   const selectTab = tab => {
@@ -876,12 +1569,8 @@ async function logrosCoachSession(root, id, { sample = false, detail: sampleDeta
     } catch (error) {
       if (!sample && error.status === 401) throw error;
       const errorBox = panel.querySelector('[data-logros-form-error]');
-      if (errorBox) {
-        errorBox.textContent = error.message;
-        errorBox.hidden = false;
-      } else {
-        setStatus(error.message, true);
-      }
+      if (errorBox) { errorBox.textContent = error.message; errorBox.hidden = false; }
+      else setStatus(error.message, true);
       return false;
     } finally {
       state.busy = false;
@@ -889,12 +1578,67 @@ async function logrosCoachSession(root, id, { sample = false, detail: sampleDeta
     }
   };
 
+  const downloadSafely = async task => {
+    const errorBox = panel.querySelector('[data-logros-form-error]');
+    if (errorBox) errorBox.hidden = true;
+    try { await task(); }
+    catch (error) {
+      if (errorBox) { errorBox.textContent = error.message || 'No se pudo generar el PDF.'; errorBox.hidden = false; }
+      else setStatus(error.message || 'No se pudo generar el PDF.', true);
+    }
+  };
+
   root.addEventListener('click', async event => {
     const tabButton = event.target.closest('[data-logros-tab]');
-    if (tabButton) {
-      selectTab(tabButton.dataset.logrosTab);
+    if (tabButton) { selectTab(tabButton.dataset.logrosTab); return; }
+
+    // Interactive board actions inside Coach panel (Sabio & 5 Superpoderes)
+    const drawBtn = event.target.closest('[data-sp-draw]');
+    if (drawBtn) {
+      const powerId = drawBtn.dataset.spDraw;
+      const power = logrosSuperpowers.find(p => p.id === powerId);
+      if (power) {
+        const next = readBoardDraftFromContainer(panel, state.detail.board);
+        const cur = next.superpowers.cards[powerId] || { cardIndex: 0, drawn: false, answer: '', slot: '' };
+        let nextIdx = Math.floor(Math.random() * power.cards.length);
+        if (cur.drawn && power.cards.length > 1 && nextIdx === cur.cardIndex) nextIdx = (cur.cardIndex + 1) % power.cards.length;
+        next.superpowers.cards[powerId] = { ...cur, drawn: true, cardIndex: nextIdx };
+        state.detail.board = next;
+        paintTab();
+      }
       return;
     }
+    const slotBtn = event.target.closest('[data-sp-slot]');
+    if (slotBtn) {
+      const next = readBoardDraftFromContainer(panel, state.detail.board);
+      const cur = next.superpowers.cards[slotBtn.dataset.spSlot];
+      if (cur) cur.slot = cur.slot === slotBtn.dataset.spVal ? '' : slotBtn.dataset.spVal;
+      state.detail.board = next;
+      paintTab();
+      return;
+    }
+    if (event.target.closest('[data-ant-add]')) {
+      const next = readBoardDraftFromContainer(panel, state.detail.board);
+      next.sageAntidotes = [...(next.sageAntidotes || []), { saboteurId: 'evasor', sagePowerId: 'activar', teamAction: '' }];
+      state.detail.board = next;
+      paintTab();
+      return;
+    }
+    const remAnt = event.target.closest('[data-ant-remove]');
+    if (remAnt) {
+      const drop = Number(remAnt.dataset.antRemove);
+      const next = readBoardDraftFromContainer(panel, state.detail.board);
+      next.sageAntidotes = (next.sageAntidotes || []).filter((_, i) => i !== drop);
+      state.detail.board = next;
+      paintTab();
+      return;
+    }
+    if (event.target.closest('[data-sage-save]') || event.target.closest('[data-sp-save]')) {
+      const next = readBoardDraftFromContainer(panel, state.detail.board);
+      await mutate('PUT', { action: 'board', board: next }, 'Tablero del equipo guardado.');
+      return;
+    }
+
     const actionButton = event.target.closest('[data-logros-action]');
     if (!actionButton || actionButton.disabled) return;
     const action = actionButton.dataset.logrosAction;
@@ -905,8 +1649,7 @@ async function logrosCoachSession(root, id, { sample = false, detail: sampleDeta
         setStatus(action === 'copy-code' ? 'Código copiado.' : 'Enlace copiado.');
       } catch {
         const input = root.querySelector(action === 'copy-code' ? '[data-logros-code]' : '[data-logros-link]');
-        input.focus();
-        input.select();
+        input.focus(); input.select();
         setStatus('Copia manualmente el texto seleccionado.', true);
       }
     } else if (action === 'toggle-enabled') {
@@ -924,27 +1667,14 @@ async function logrosCoachSession(root, id, { sample = false, detail: sampleDeta
       try { await refreshDetail(); paintHeader(); renderVivo(); } catch (error) { setStatus(error.message, true); }
       finally { state.liveLoading = false; }
     } else if (action === 'download-report') {
-      await downloadSafely(() => logrosDownloadInforme(state.detail));
+      await downloadSafely(() => logrosDownloadInforme(state.detail, { includeObserver: true }));
+    } else if (action === 'download-team-report') {
+      await downloadSafely(() => logrosDownloadInforme(state.detail, { includeObserver: false }));
     } else if (action === 'download-one') {
       const observation = state.detail.observations[Number(actionButton.dataset.observationIndex)];
       if (observation) await downloadSafely(() => logrosDownloadObservador(state.detail, observation));
     }
   });
-
-  const downloadSafely = async task => {
-    const errorBox = panel.querySelector('[data-logros-form-error]');
-    if (errorBox) errorBox.hidden = true;
-    try {
-      await task();
-    } catch (error) {
-      if (errorBox) {
-        errorBox.textContent = error.message || 'No se pudo generar el PDF.';
-        errorBox.hidden = false;
-      } else {
-        setStatus(error.message || 'No se pudo generar el PDF.', true);
-      }
-    }
-  };
 
   root.addEventListener('submit', async event => {
     const form = event.target.closest('form[data-logros-form]');
@@ -954,10 +1684,8 @@ async function logrosCoachSession(root, id, { sample = false, detail: sampleDeta
     const errorBox = form.querySelector('[data-logros-form-error]');
     if (errorBox) errorBox.hidden = true;
     const fail = message => {
-      if (errorBox) {
-        errorBox.textContent = message;
-        errorBox.hidden = false;
-      } else setStatus(message, true);
+      if (errorBox) { errorBox.textContent = message; errorBox.hidden = false; }
+      else setStatus(message, true);
     };
     if (kind === 'meta') {
       const data = new FormData(form);
@@ -980,10 +1708,7 @@ async function logrosCoachSession(root, id, { sample = false, detail: sampleDeta
       const note = String(data.get('note') || '').trim();
       if (!note) { fail('Escribe el avance o la actividad que quieres registrar.'); return; }
       const ok = await mutate('PUT', { action: 'note-add', kind: kindValue, note }, 'Avance agregado.');
-      if (ok) {
-        const formAgain = panel.querySelector('form[data-logros-form="note"]');
-        formAgain?.elements.note?.focus();
-      }
+      if (ok) panel.querySelector('form[data-logros-form="note"]')?.elements.note?.focus();
     } else if (kind === 'paper') {
       const name = String(form.elements.paperName?.value || '').trim();
       if (!name) { fail('Escribe el nombre del integrante.'); return; }
@@ -1014,20 +1739,15 @@ async function logrosCoachSession(root, id, { sample = false, detail: sampleDeta
 }
 
 // ---------------------------------------------------------------------------
-// Explorador: /coach?explorar=logros (modo muestra, sin API ni escrituras)
+// Explorador: /coach?explorar=logros (100% en memoria, sin API ni localStorage)
 // ---------------------------------------------------------------------------
 function logrosValidateObserverData(input, strict = false) {
-  if (!input || typeof input !== 'object' || Array.isArray(input)) {
-    return { error: 'Revisa las respuestas del formato.' };
-  }
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return { error: 'Revisa las respuestas del formato.' };
   const data = logrosBlankData();
   const satisfaction = typeof input.satisfaction === 'string' ? input.satisfaction : '';
-  if (satisfaction && !logrosSatisfaction.some(([key]) => key === satisfaction)) {
-    return { error: 'Selecciona un nivel de satisfacción válido.' };
-  }
+  if (satisfaction && !logrosSatisfaction.some(([key]) => key === satisfaction)) return { error: 'Selecciona un nivel de satisfacción válido.' };
   data.satisfaction = satisfaction;
-  const textFields = [...logrosFactors, ...logrosOpen];
-  for (const [key, label] of textFields) {
+  for (const [key, label] of [...logrosFactors, ...logrosOpen]) {
     const value = input[key] ?? '';
     if (typeof value !== 'string') return { error: 'Revisa el campo «' + label + '».' };
     const text = value.replace(/\r\n?/g, '\n').trim();
@@ -1037,7 +1757,7 @@ function logrosValidateObserverData(input, strict = false) {
   data.declaration = input.declaration === true;
   if (strict) {
     if (!data.satisfaction) return { error: 'Selecciona tu nivel de satisfacción con el proceso.' };
-    for (const [key, label] of textFields) {
+    for (const [key, label] of [...logrosFactors, ...logrosOpen]) {
       if (!data[key]) return { error: 'Responde: ' + label + '.' };
     }
     if (!data.declaration) return { error: 'Marca la declaración para firmar y enviar tu formato.' };
@@ -1053,12 +1773,8 @@ function logrosValidateMeta(input) {
   const sessionDate = typeof input.sessionDate === 'string' ? input.sessionDate.trim() : '';
   if (!organization || organization.length > 120) return { error: 'Escribe la organización (hasta 120 caracteres).' };
   if (!teamName || teamName.length > 100) return { error: 'Escribe el nombre del equipo (hasta 100 caracteres).' };
-  if (coachName.length > 100) return { error: 'El nombre del coach admite hasta 100 caracteres.' };
-  if (leaderName.length > 100) return { error: 'El nombre del líder de equipo admite hasta 100 caracteres.' };
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(sessionDate) || !Number.isFinite(Date.parse(sessionDate)) ||
-      new Date(sessionDate).toISOString().slice(0, 10) !== sessionDate) {
-    return { error: 'Indica una fecha válida.' };
-  }
+  if (coachName.length > 100 || leaderName.length > 100) return { error: 'Nombre demasiado largo.' };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(sessionDate)) return { error: 'Indica una fecha válida.' };
   return { meta: { organization, teamName, coachName, leaderName, sessionDate } };
 }
 
@@ -1066,7 +1782,7 @@ const logrosSampleAccess = () => ({
   code: 'LOG-0000-0000-0000-0001',
   organization: 'Organización de ejemplo S.A.S.',
   teamName: 'Equipo de ejemplo',
-  coachName: 'Coach de ejemplo',
+  coachName: logrosBrandTitle,
   leaderName: 'Líder de ejemplo',
   sessionDate: '2026-12-10',
   open: true,
@@ -1076,15 +1792,15 @@ const logrosSampleAccess = () => ({
 function logrosSampleObserverData(overrides = {}) {
   return {
     satisfaction: 'muy',
-    confianza: 'Sí. El proceso fue claro y constante; el coach mantuvo confidencialidad y acompañamiento en cada encuentro.',
-    preguntas: 'Sí. Las preguntas me invitaron a revisar mis propias respuestas y a encontrar alternativas sin sentir juicio.',
-    respeto: 'Sí. Mi punto de vista fue escuchado y respetado en todo momento, incluso cuando expresé desacuerdos.',
-    escucha: 'Sí. El coach parafraseaba lo que decía y profundizaba en lo importante antes de proponer acciones.',
-    otrasPreguntas: '¿Qué espacio necesitaría para sostener los cambios sin depender del acompañamiento?',
-    diferente: 'Comenzaría antes con las conversaciones de equipo para alinear expectativas.',
-    mejor: 'La claridad de los acuerdos y la confianza para hablar de temas difíciles.',
-    resultados: 'Mejoramos la coordinación del equipo y definimos compromisos concretos con responsables y fechas.',
-    recomendaciones: 'Mantener encuentros breves de seguimiento después del cierre del proceso.',
+    confianza: 'Sí. El proceso fue claro y constante; se mantuvo confidencialidad y acompañamiento cercano en cada encuentro.',
+    preguntas: 'Sí. Las preguntas nos llevaron a revisar hábitos y acuerdos reales sin sentir juicio.',
+    respeto: 'Sí. La perspectiva de cada integrante fue escuchada y valorada.',
+    escucha: 'Sí. Las síntesis ayudaron a enfocar las conversaciones importantes del equipo.',
+    otrasPreguntas: '¿Qué ritual breve protegeremos cuando vuelva un pico de carga laboral?',
+    diferente: 'Empezaríamos antes con reportes breves y visibilidad semanal.',
+    mejor: 'La claridad de los acuerdos, la rueda comparativa y el juego de los cinco superpoderes.',
+    resultados: 'Mejor coordinación del equipo y compromisos concretos con seguimiento.',
+    recomendaciones: 'Realizar una sesión breve de refuerzo a los 60 días.',
     declaration: true,
     ...overrides,
   };
@@ -1092,74 +1808,98 @@ function logrosSampleObserverData(overrides = {}) {
 
 function logrosSampleDetail() {
   const base = Date.parse('2026-12-10T13:00:00Z');
+  const wheelBaseline = [
+    { name: 'Comunicación y resolución de conflictos', score: 6.75 },
+    { name: 'Trabajo en equipo', score: 7.75 },
+    { name: 'Liderazgo', score: 8.0 },
+    { name: 'Organización y proyección', score: 6.5 },
+    { name: 'Manejo del tiempo', score: 6.5 },
+    { name: 'Confianza', score: 8.25 },
+    { name: 'Propósito', score: 8.0 },
+    { name: 'Positividad', score: 7.5 },
+  ];
+  const sampleContribs = [
+    {
+      name: 'Ana Ejemplo',
+      strengths: { used: ['Liderazgo', 'Honestidad', 'Equidad'], note: 'Facilitó acuerdos semanales claros sin asumir tareas de otros.' },
+      wheelScores: wheelBaseline.map(f => ({ name: f.name, score: f.score < 7 ? 8 : 9 })),
+      saboteurs: { criticArea: 'self', criticNote: 'Exigencia alta', accomplices: ['controlador', 'hiperrealizador'], triggerNote: 'Al acercarse entregas' },
+    },
+    {
+      name: 'Carlos Ejemplo',
+      strengths: { used: ['Creatividad', 'Curiosidad', 'Trabajo en equipo'], note: 'Creó un formato sencillo para reportar avances y pedir ayuda a tiempo.' },
+      wheelScores: wheelBaseline.map(f => ({ name: f.name, score: f.score < 7 ? 8 : 8 })),
+      saboteurs: { criticArea: 'self', criticNote: 'Perfeccionismo', accomplices: ['insistente', 'evasor'], triggerNote: 'Al dudar sobre un borrador' },
+    },
+  ];
+  const board = {
+    saboteurSignal: '«Modo Sabio: pausa de 30 segundos» cuando aparezca prisa, perfeccionismo o silencio.',
+    sageAntidotes: [
+      { saboteurId: 'evasor', sagePowerId: 'explorar', teamAction: 'Preguntar con curiosidad qué frena la tarea antes de juzgar el retraso.' },
+      { saboteurId: 'controlador', sagePowerId: 'empatizar', teamAction: 'Validar la carga del equipo y acordar prioridades juntos antes de asumir tareas ajenas.' },
+    ],
+    superpowers: {
+      theme: 'Sostener nuestra comunicación y claridad de equipo después del coaching',
+      cards: {
+        intuicion: { cardIndex: 1, drawn: true, answer: 'Conversar a tiempo cuando cambia la capacidad real del equipo.', slot: 'presente' },
+        emociones: { cardIndex: 0, drawn: true, answer: 'Soltar la culpa ante los bloqueos y pedir ayuda temprano.', slot: 'pasado' },
+        accion: { cardIndex: 2, drawn: true, answer: 'Mantener el reporte semanal breve y la revisión en parejas.', slot: 'presente' },
+        pensamientos: { cardIndex: 4, drawn: true, answer: 'Pedir feedback temprano nos ahorra retrabajo y fortalece la confianza.', slot: 'futuro' },
+        palabras: { cardIndex: 0, drawn: true, answer: 'Claridad, confianza, propósito, constancia y cuidado.', slot: 'futuro' },
+      },
+      continuityPlan: 'Sostener la reunión breve semanal, usar la señal «Modo Sabio» y revisar la Rueda del equipo en 60 días.',
+    },
+  };
   return {
     id: '0'.repeat(32),
     code: 'LOG-0000-0000-0000-0001',
     organization: 'Organización de ejemplo S.A.S.',
     teamName: 'Equipo de ejemplo',
-    coachName: 'Coach de ejemplo',
+    coachName: logrosBrandTitle,
     leaderName: 'Líder de ejemplo',
     sessionDate: '2026-12-10',
     enabled: true,
     archived: false,
     createdAt: base - 86400000,
     updatedAt: base + 10800000,
+    wheelBaseline,
+    context: {
+      members: [
+        { name: 'Ana Ejemplo', role: 'Líder', strengths: ['Liderazgo', 'Honestidad', 'Equidad'] },
+        { name: 'Carlos Ejemplo', role: 'Integrante', strengths: ['Creatividad', 'Curiosidad', 'Trabajo en equipo'] },
+      ],
+      retos: { focus: 'Organización y proyección', smartGoal: 'Sostener una rutina semanal de seguimiento y visibilidad de bloqueos.' },
+      reinvencion: { bridgeToLogros: 'Revisar avances reales, recalificar la Rueda y acordar el plan de continuidad.' },
+      wheelNote: 'Datos de ejemplo en memoria para el Explorador.',
+    },
+    board,
+    wheelComparison: logrosComputeWheelComparison(wheelBaseline, sampleContribs),
+    strengthsSummary: logrosComputeStrengthsSummary(sampleContribs),
+    saboteurSummary: logrosComputeSaboteurSummary(sampleContribs),
+    contributions: sampleContribs,
     closing: {
-      feedback: 'Reconozco el compromiso del equipo y la constancia de cada integrante para convertir los acuerdos en acciones concretas. Los avances individuales se reflejaron en la coordinación colectiva.',
-      gratitude: 'Agradezco la confianza del equipo, la apertura para conversar sobre lo difícil y la disposición para escuchar y aportar.',
-      commitment: 'El equipo se compromete a sostener la reunión semanal de seguimiento, revisar los indicadores compartidos y acompañar la incorporación de nuevos integrantes.',
+      feedback: 'Reconozco el compromiso del equipo y la constancia para convertir acuerdos en hábitos visibles.',
+      gratitude: 'Agradezco la apertura para conversar con honestidad y apoyarse en momentos de alta carga.',
+      commitment: 'Sostener la reunión semanal de coordinación y revisar avances en parejas.',
     },
     notes: [
-      { id: '1'.repeat(32), kind: 'repaso', authorName: 'Coach', note: 'Se revisó la línea de tiempo del proceso, los objetivos iniciales y los momentos clave del acompañamiento.', createdAt: base + 600000, updatedAt: base + 600000 },
-      { id: '2'.repeat(32), kind: 'individual', authorName: 'Coach', note: 'Ana Ejemplo fortaleció su capacidad para delegar y Carlos Ejemplo mejoró el seguimiento de acuerdos con su equipo.', createdAt: base + 1200000, updatedAt: base + 1200000 },
-      { id: '3'.repeat(32), kind: 'colectivo', authorName: 'Coach', note: 'El equipo estableció una rutina semanal de coordinación y acordó indicadores compartidos para medir avances.', createdAt: base + 1800000, updatedAt: base + 1800000 },
-      { id: '4'.repeat(32), kind: 'vivencial', authorName: 'Coach', note: 'Dinámica «La línea de los logros»: cada integrante compartió un avance personal y reconoció el aporte de un compañero.', createdAt: base + 2400000, updatedAt: base + 2400000 },
+      { id: '1'.repeat(32), kind: 'repaso', authorName: 'Coach', note: 'Repaso del recorrido: Rueda inicial, acuerdos de Retos y ciclo PHVA.', createdAt: base + 600000, updatedAt: base + 600000 },
+      { id: '2'.repeat(32), kind: 'colectivo', authorName: 'Coach', note: 'El equipo consolidó su rutina semanal y mostró una mejora clara en Organización y proyección.', createdAt: base + 1200000, updatedAt: base + 1200000 },
     ],
     observations: [
-      {
-        id: 'a'.repeat(32), name: 'Ana Ejemplo', source: 'digital', savedAt: base + 5400000, submittedAt: base + 5400000,
-        data: logrosSampleObserverData(),
-      },
-      {
-        id: 'b'.repeat(32), name: 'Carlos Ejemplo', source: 'paper', savedAt: base + 7200000, submittedAt: base + 7200000,
-        data: logrosSampleObserverData({
-          satisfaction: 'satisfecho',
-          mejor: 'El acompañamiento cercano del coach y la constancia de las sesiones.',
-        }),
-      },
-      {
-        id: 'c'.repeat(32), name: 'María Ejemplo', source: 'digital', savedAt: base + 9000000, submittedAt: base + 9000000,
-        data: logrosSampleObserverData({
-          satisfaction: 'satisfecho',
-          confianza: 'Sí. Desde el inicio hubo acuerdos claros sobre el proceso y la confidencialidad.',
-        }),
-      },
-      {
-        id: 'd'.repeat(32), name: 'Laura Ejemplo', source: 'digital', savedAt: base + 10800000, submittedAt: null,
-        data: logrosSampleObserverData({
-          satisfaction: 'poco',
-          confianza: 'Respuesta en borrador de ejemplo: aún estoy ordenando mis ideas sobre este punto.',
-          preguntas: '', respeto: '', escucha: '',
-          otrasPreguntas: '', diferente: '', mejor: '', resultados: '', recomendaciones: '',
-          declaration: false,
-        }),
-      },
+      { id: 'a'.repeat(32), name: 'Ana Ejemplo', source: 'digital', savedAt: base + 5400000, submittedAt: base + 5400000, data: logrosSampleObserverData() },
+      { id: 'b'.repeat(32), name: 'Carlos Ejemplo', source: 'paper', savedAt: base + 7200000, submittedAt: base + 7200000, data: logrosSampleObserverData({ satisfaction: 'satisfecho' }) },
     ],
     summary: null,
   };
 }
 
 function logrosRefreshSummary(detail) {
-  const summary = {
-    members: detail.observations.length,
-    submitted: 0,
-    satisfaction: { muy: 0, satisfecho: 0, poco: 0, nada: 0 },
-  };
+  const summary = { members: detail.observations.length, submitted: 0, satisfaction: { muy: 0, satisfecho: 0, poco: 0, nada: 0 } };
   for (const observation of detail.observations) {
     if (!observation.submittedAt) continue;
     summary.submitted++;
-    const data = observation.data || {};
-    if (logrosSatisfaction.some(([key]) => key === data.satisfaction)) summary.satisfaction[data.satisfaction]++;
+    if (logrosSatisfaction.some(([key]) => key === observation.data?.satisfaction)) summary.satisfaction[observation.data.satisfaction]++;
   }
   detail.summary = summary;
   return summary;
@@ -1171,146 +1911,84 @@ function logrosApplySampleMutation(state, method, body) {
   const payload = body && typeof body === 'object' ? body : {};
   const action = payload.action;
   const now = Date.now();
-  if (action === 'enabled' || action === 'archive') {
-    if (typeof payload.value !== 'boolean') throw new Error('Indica el estado que quieres guardar.');
-    if (action === 'enabled') detail.enabled = payload.value;
-    else detail.archived = payload.value;
-  } else if (action === 'update') {
+  if (action === 'enabled') detail.enabled = Boolean(payload.value);
+  else if (action === 'archive') detail.archived = Boolean(payload.value);
+  else if (action === 'board' && payload.board) detail.board = structuredClone(payload.board);
+  else if (action === 'update') {
     const checked = logrosValidateMeta(payload);
     if (checked.error) throw new Error(checked.error);
     Object.assign(detail, checked.meta);
   } else if (action === 'closing') {
-    const closing = {};
-    for (const key of ['feedback', 'gratitude', 'commitment']) {
-      const value = payload[key] ?? '';
-      if (typeof value !== 'string' || value.length > logrosClosingLimit) {
-        throw new Error('Cada campo de cierre admite hasta ' + logrosClosingLimit + ' caracteres.');
-      }
-      closing[key] = value.replace(/\r\n?/g, '\n').trim();
-    }
-    detail.closing = closing;
+    detail.closing = { feedback: String(payload.feedback || ''), gratitude: String(payload.gratitude || ''), commitment: String(payload.commitment || '') };
   } else if (action === 'note-add') {
-    if (!logrosNoteKinds.some(([key]) => key === payload.kind)) throw new Error('Elige el tipo de nota de avance.');
-    if (typeof payload.note !== 'string' || payload.note.length > logrosNoteLimit || !payload.note.trim()) {
-      throw new Error('Escribe la nota (hasta ' + logrosNoteLimit + ' caracteres).');
-    }
-    detail.notes.push({
-      id: String(++state.sampleSequence).padStart(32, '0'),
-      kind: payload.kind,
-      authorName: 'Coach',
-      note: payload.note.replace(/\r\n?/g, '\n').trim(),
-      createdAt: now + state.sampleSequence,
-      updatedAt: now + state.sampleSequence,
-    });
+    if (!payload.note?.trim()) throw new Error('Escribe la nota.');
+    detail.notes.push({ id: String(++state.sampleSequence).padStart(32, '0'), kind: payload.kind, authorName: 'Coach', note: payload.note.trim(), createdAt: now, updatedAt: now });
   } else if (action === 'note-delete') {
     const index = detail.notes.findIndex(note => note.id === payload.noteId);
-    if (index < 0) throw new Error('No encontramos esa nota.');
-    detail.notes.splice(index, 1);
+    if (index >= 0) detail.notes.splice(index, 1);
   } else if (action === 'paper-observation') {
-    const name = typeof payload.name === 'string' ? payload.name.trim().replace(/\s+/g, ' ') : '';
-    if (!name || name.length > 100) throw new Error('Escribe el nombre del integrante (hasta 100 caracteres).');
     const checked = logrosValidateObserverData({ ...(payload.data || {}), declaration: true }, true);
     if (checked.error) throw new Error(checked.error);
-    detail.observations.push({
-      id: 'p' + String(++state.sampleSequence).padStart(31, '0'),
-      name,
-      source: 'paper',
-      savedAt: now,
-      submittedAt: now,
-      data: checked.data,
-    });
-  } else {
-    throw new Error('Esta acción no está disponible para la sesión de logros.');
+    detail.observations.push({ id: 'p' + String(++state.sampleSequence).padStart(31, '0'), name: payload.name, source: 'paper', savedAt: now, submittedAt: now, data: checked.data });
   }
   detail.updatedAt = now;
   logrosRefreshSummary(detail);
 }
 
-function logrosExplorarParticipante(root) {
+function logrosExplorarParticipante(root, sharedSample) {
   const access = logrosSampleAccess();
-  const state = {
-    own: {
-      name: 'Observador de ejemplo',
-      data: logrosSampleObserverData(),
-      submittedAt: null,
+  const sampleActivity = {
+    wheelBaseline: sharedSample.wheelBaseline,
+    context: sharedSample.context,
+    board: sharedSample.board,
+    wheelComparison: sharedSample.wheelComparison,
+    strengthsSummary: sharedSample.strengthsSummary,
+    saboteurSummary: sharedSample.saboteurSummary,
+    ownContribution: sharedSample.contributions[0],
+  };
+  mountParticipantWorkspace(root, {
+    access,
+    initialOwn: { name: 'Ana Ejemplo', data: logrosSampleObserverData(), submittedAt: null },
+    initialActivity: sampleActivity,
+    onSaveObserver: async ({ action, name, data }) => {
+      const checked = logrosValidateObserverData(data, action === 'submit');
+      if (checked.error) throw new Error(checked.error);
+      return { data: checked.data, submittedAt: action === 'submit' ? Date.now() : null, updatedAt: Date.now() };
     },
-    editing: true,
-  };
-  const renderForm = () => {
-    root.innerHTML = '<section class="logros logros-participant">' +
-      logrosParticipantIntroHtml(access) + logrosParticipantFormHtml(state.own) + '</section>';
-    const formElement = root.querySelector('#logros-participant-form');
-    const statusElement = formElement.querySelector('[data-logros-participant-status]');
-    const errorElement = formElement.querySelector('[data-logros-participant-error]');
-    const fail = message => {
-      errorElement.textContent = message;
-      errorElement.hidden = false;
-      logrosSetStatus(statusElement, '');
-    };
-    formElement.addEventListener('submit', event => {
-      event.preventDefault();
-      const intent = event.submitter?.dataset.logrosIntent === 'submit' ? 'submit' : 'save';
-      errorElement.hidden = true;
-      const name = formElement.elements['participant-name'].value.trim();
-      if (!name) {
-        fail('Escribe tu nombre antes de guardar.');
-        formElement.elements['participant-name'].focus();
-        return;
-      }
-      if (name.length > 100) {
-        fail('Escribe tu nombre (hasta 100 caracteres).');
-        formElement.elements['participant-name'].focus();
-        return;
-      }
-      const data = logrosReadObserverForm(formElement, 'participant');
-      const checked = logrosValidateObserverData(data, intent === 'submit');
-      if (checked.error) { fail(checked.error); return; }
-      state.own = {
-        name: name.replace(/\s+/g, ' '),
-        data: checked.data,
-        submittedAt: intent === 'submit' ? Date.now() : null,
+    onSaveActivity: async (name, contribution) => {
+      sharedSample.contributions[0] = { name, ...contribution };
+      sharedSample.wheelComparison = logrosComputeWheelComparison(sharedSample.wheelBaseline, sharedSample.contributions);
+      sharedSample.strengthsSummary = logrosComputeStrengthsSummary(sharedSample.contributions);
+      sharedSample.saboteurSummary = logrosComputeSaboteurSummary(sharedSample.contributions);
+      return {
+        ...sampleActivity,
+        wheelComparison: sharedSample.wheelComparison,
+        strengthsSummary: sharedSample.strengthsSummary,
+        saboteurSummary: sharedSample.saboteurSummary,
+        ownContribution: contribution,
       };
-      if (intent === 'submit') {
-        state.editing = false;
-        renderSent();
-      } else {
-        logrosSetStatus(statusElement, 'Borrador guardado. Puedes continuar cuando quieras.');
-      }
-    });
-  };
-  const renderSent = () => {
-    root.innerHTML = '<section class="logros logros-participant">' +
-      logrosParticipantIntroHtml(access) + logrosParticipantSentHtml(state.own) + '</section>';
-    const errorElement = root.querySelector('[data-logros-participant-error]');
-    root.querySelector('[data-logros-action="download-own"]').addEventListener('click', async () => {
-      errorElement.hidden = true;
-      try {
-        await logrosDownloadObservador(access, state.own);
-      } catch (error) {
-        errorElement.textContent = error.message || 'No se pudo descargar el PDF.';
-        errorElement.hidden = false;
-      }
-    });
-    root.querySelector('[data-logros-action="edit-own"]').addEventListener('click', () => {
-      state.editing = true;
-      renderForm();
-    });
-  };
-  if (state.editing) renderForm();
-  else renderSent();
+    },
+    onSaveBoard: async board => {
+      sharedSample.board = structuredClone(board);
+      sampleActivity.board = sharedSample.board;
+      return { ...sampleActivity, board: sharedSample.board };
+    },
+  });
 }
 
 export function explorarLogros(root) {
   root.classList.add('logros-explorer');
+  const sharedSample = logrosSampleDetail();
+  logrosRefreshSummary(sharedSample);
   const content = document.createElement('div');
   root.replaceChildren(content);
   explorerStages(content, [
-    ['participante', 'Formato del participante'],
+    ['participante', 'Vista del participante'],
     ['coach', 'Panel del coach'],
   ], stage => {
     const stageRoot = document.createElement('div');
     content.replaceChildren(stageRoot);
-    if (stage === 'participante') logrosExplorarParticipante(stageRoot);
-    else void logrosCoachSession(stageRoot, '0'.repeat(32), { sample: true });
+    if (stage === 'participante') logrosExplorarParticipante(stageRoot, sharedSample);
+    else void logrosCoachSession(stageRoot, '0'.repeat(32), { sample: true, detail: sharedSample });
   });
 }
