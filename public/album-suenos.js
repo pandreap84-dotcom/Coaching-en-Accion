@@ -104,7 +104,7 @@ function installEditor(state) {
     doc.save('album-de-los-suenos-' + state.year + '.pdf');
   };
   const script = document.createElement('script');
-  script.src = '/album-suenos-editor.js?v=' + encodeURIComponent(document.querySelector('link[href*="album-suenos.css"]')?.href.split('v=')[1] || '132');
+  script.src = '/album-suenos-editor.js?v=' + encodeURIComponent(document.querySelector('link[href*="album-suenos.css"]')?.href.split('v=')[1] || '133');
   script.onload = () => window.albumSuenosEditorReady();
   script.onerror = () => { root.innerHTML = '<section class="panel"><p class="inline-error">No pudimos cargar la interfaz del álbum.</p></section>'; };
   document.body.append(script);

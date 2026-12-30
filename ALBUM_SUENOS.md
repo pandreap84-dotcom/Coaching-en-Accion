@@ -1,6 +1,6 @@
 # Álbum de los Sueños · primera entrega
 
-La versión 132 incorpora el segmento independiente `/album-de-los-suenos`.
+La versión 133 incorpora el segmento independiente `/album-de-los-suenos` y su explorador visual completo en el panel privado del coach.
 
 ## Flujo implementado
 
@@ -24,6 +24,6 @@ La migración aditiva `drizzle/0036_album_suenos.sql` crea `album_suenos_albums`
 
 - El editor conserva fotos cargadas y SVG del banco de fotos en el JSON; debe vigilarse el límite práctico de tamaño de D1 para imágenes grandes.
 - La interfaz de coach consulta el JSON estructurado, pero todavía no genera una vista PDF del coach: el PDF/impresión completo está en la interfaz del participante.
-- El explorador visual de coach sigue siendo un recorrido local básico sin escrituras y no reproduce todavía las seis páginas completas.
+- El explorador visual del coach reutiliza las seis páginas reales dentro de un iframe `srcdoc`, con datos sintéticos en memoria, modo solo lectura y sin llamadas a API.
 - Revisar si el álbum debe vincularse posteriormente a `coaching_processes`; no se incorporó como cuarta modalidad para no alterar el contrato existente de Procesos.
 - Añadir pruebas automatizadas específicas y comprobación visual en navegador.

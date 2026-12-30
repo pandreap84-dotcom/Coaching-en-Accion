@@ -58,4 +58,48 @@ function renderDetail(root, data) {
 
 async function loadCoach(root, message = '') { const data = await albumCoachRequest(); renderList(root, data, message); }
 export async function setupCoachAlbum(root) { root.innerHTML = '<p class="muted">Cargando álbumes…</p>'; try { await loadCoach(root); } catch (error) { root.innerHTML = '<section class="panel"><p class="inline-error">' + esc(error.message) + '</p></section>'; } }
-export function exploreAlbum(root) { root.innerHTML = '<section class="panel album-shell"><p class="mini">Explorador · Datos ficticios</p><h2>Álbum de los Sueños</h2><p>El recorrido real permite elegir un año, guardar avances y finalizarlo. El explorador no crea accesos ni guarda datos.</p><label class="field">Año<input type="number" min="2020" max="2100" value="2027"></label><label class="field">Mis sueños<textarea placeholder="Ejemplo de contenido (no se guarda)"></textarea></label><p class="album-readonly">Esta vista es una demostración local; no llama a la API.</p></section>'; }
+export async function exploreAlbum(root) {
+  root.innerHTML = '<section class="album-explorer-shell"><div class="album-explorer-heading"><p class="mini">Explorador · Datos de ejemplo</p><h2>Álbum de los Sueños</h2><p>Recorrido visual de las seis páginas del álbum. Esta vista no crea accesos, no guarda cambios y no usa datos reales.</p></div><div class="album-explorer-loading" role="status">Cargando el álbum de ejemplo…</div></section>';
+  const frame = document.createElement('iframe');
+  frame.className = 'album-explorer-frame';
+  frame.title = 'Explorador del Álbum de los Sueños';
+  frame.setAttribute('sandbox', 'allow-scripts allow-same-origin');
+  try {
+    const response = await fetch('/album-de-los-suenos?codigo=__explorador__');
+    if (!response.ok) throw new Error('No pudimos cargar el diseño del álbum.');
+    let html = await response.text();
+    html = html.replace(/<script\s+type=["']module["'][^>]*src=["'][^"']*album-suenos\.js[^"']*["'][^>]*><\/script>/gi, '');
+    const example = {
+      selectedMode: 'familiar',
+      modes: {
+        familiar: {
+          title: '2027: Nuestro álbum de encuentros y sueños',
+          gratitude2026: 'Agradecemos las conversaciones, los abrazos y la valentía de empezar nuevos proyectos juntos.',
+          yearAnswer: 'Nos haría sentir más unidos celebrar una reunión mensual y acompañarnos en cada pequeño avance.',
+          letter: { body: 'Querida familia: al cerrar este año esperamos mirar atrás con paz, reconocer lo aprendido y celebrar que seguimos caminando juntos.', signature: 'Familia Silva Peña', sealed: true },
+          months: [{ text: 'Una cena sin pantallas y una conversación honesta.', done: true }, { text: 'Pendiente', done: false }],
+          challengeIdx: 1,
+        },
+        personal: {
+          title: '2027: Mi álbum de propósito y bienestar',
+          gratitude2026: 'Agradezco haber escuchado mis necesidades y haber dado espacio a proyectos con sentido.',
+          yearAnswer: 'Un hábito pequeño y constante me acercará a una vida más serena y coherente con mi propósito.',
+          letter: { body: 'Querida yo del futuro: espero que recuerdes que avanzar también puede ser lento, amable y significativo.', signature: 'Paola Andrea Peña', sealed: true },
+          months: [{ text: 'Reservé una mañana para descansar y escribir.', done: true }, { text: 'Reconocí un avance que antes no veía.', done: true }],
+          challengeIdx: 2,
+        },
+      },
+    };
+    const json = JSON.stringify(example).replace(/</g, '\\u003c');
+    const bootstrap = '<script>window.__ALBUM_SUENOS__={content:' + json + ',year:2027,readOnly:true};window.__ALBUM_SUENOS_SAVE=()=>Promise.resolve();window.__ALBUM_SUENOS_FINALIZE=()=>Promise.resolve();<\/script>' +
+      '<script src="/album-suenos-editor.js?v=133"><\/script><script>window.albumSuenosEditorReady();<\/script>';
+    html = html.replace('</body>', bootstrap + '</body>');
+    const base = '<base href="' + location.origin + '/">';
+    html = html.replace('</head>', base + '</head>');
+    frame.srcdoc = html;
+    const shell = root.querySelector('.album-explorer-shell');
+    shell.querySelector('.album-explorer-loading').replaceWith(frame);
+  } catch (error) {
+    root.querySelector('.album-explorer-loading').innerHTML = '<p class="inline-error">' + esc(error.message) + '</p>';
+  }
+}
