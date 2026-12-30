@@ -127,7 +127,28 @@ function modeSection(mode, label, modeKey, year) {
         '</article>';
       }).join('') +
     '</div>' +
-    '<h5>13. Hoja de Viajes</h5><dl class="album-detail-grid"><dt>Título</dt><dd>' + text(mode.travelPage?.title) + '</dd><dt>Fotos</dt><dd>' + text((mode.travelPage?.photos || []).map(photo => photo.caption || photo.src).join(', ') || (mode.travel?.picks || []).join(', ')) + '</dd><dt>Reflexión</dt><dd>' + text(mode.travelPage?.reflection || mode.travel?.notes) + '</dd><dt>Primer paso</dt><dd>' + text(mode.travelPage?.step) + '</dd><dt>Responsable / fecha</dt><dd>' + text(mode.travelPage?.owner) + '</dd></dl>' +
+    (() => {
+      const tp = mode.travelPage || {};
+      const tPhotos = Array.isArray(tp.photos) ? tp.photos : [];
+      const firstTravelPhoto = tPhotos.map(p => albumSafeImageUrl(p?.src)).find(Boolean) || '';
+      const tDests = Array.isArray(tp.destinations) ? tp.destinations : [];
+      const destText = tDests.length
+        ? tDests.map(d => (d.place ? d.place + ' (' + d.country + ')' : d.country) + (d.note ? ' — ' + d.note : '')).join('\n')
+        : '';
+      const captionsText = tPhotos.map(p => p?.caption).filter(Boolean).join(', ');
+      return '<h5>13. Hoja de Viajes y Mapamundi</h5>' +
+        '<div class="album-cover-preview">' +
+          (firstTravelPhoto ? '<img class="album-cover-thumb" src="' + esc(firstTravelPhoto) + '" alt="Hoja de Viajes">' : '') +
+          '<dl class="album-detail-grid">' +
+            '<dt>Título</dt><dd>' + text(tp.title) + '</dd>' +
+            '<dt>Destinos en el mapamundi (' + tDests.length + ')</dt><dd>' + text(destText || (mode.travel?.picks || []).join(', ')) + '</dd>' +
+            '<dt>Fotos (' + tPhotos.length + ')</dt><dd>' + text(captionsText || (tPhotos.length ? tPhotos.length + ' foto(s) adjunta(s)' : '')) + '</dd>' +
+            '<dt>Reflexión</dt><dd>' + text(tp.reflection || mode.travel?.notes) + '</dd>' +
+            '<dt>Primer paso</dt><dd>' + text(tp.step) + '</dd>' +
+            '<dt>Responsable / fecha</dt><dd>' + text(tp.owner) + '</dd>' +
+          '</dl>' +
+        '</div>';
+    })() +
     '<h5>14. Raspa y Gana Mensual (12 retos)</h5>' +
     '<div class="album-month-summary">' +
       ALBUM_MONTHS.map((monthName, idx) => {
@@ -489,8 +510,8 @@ export async function exploreAlbum(root) {
         '<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;">' +
           '<div>' +
             '<p class="mini">Explorador interactivo · Pruebas libres en memoria</p>' +
-            '<h2>Álbum de los Sueños (15 páginas)</h2>' +
-            '<p>Puedes probar todo libremente: escribir nombre, subir fotos o usar el banco curado, cambiar colores y puntajes 1–10, redactar la carta, llenar las 9 páginas de áreas, barajar y raspar los 12 retos y editar agradecimientos. No crea sesiones ni guarda datos en la base de datos.</p>' +
+            '<h2>Álbum de los Sueños</h2>' +
+            '<p>Puedes probar todo libremente: escribir nombre, subir fotos o elegir hasta 10 por hoja del banco de 255 imágenes, cambiar colores y puntajes 1–10, redactar y sellar la carta al futuro, llenar las 9 áreas, marcar países y lugares en el mapamundi interactivo, barajar y raspar los 12 retos y editar agradecimientos. No crea sesiones ni guarda datos en la base de datos.</p>' +
           '</div>' +
           '<button type="button" class="button" data-album-reset-demo>↺ Reiniciar ejemplo</button>' +
         '</div>' +

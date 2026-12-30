@@ -1,7 +1,7 @@
 {
   "name": "rueda-ejecutiva",
   "version": "1.1.0",
-  "siteVersion": 136,
+  "siteVersion": 137,
   "private": true,
   "type": "module",
   "scripts": {

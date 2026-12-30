@@ -86,7 +86,7 @@ const albumSafeAreaPages = rawPages => {
   const source = Array.isArray(rawPages) ? rawPages : [];
   return Array.from({ length: 9 }, (_, index) => {
     const item = source[index] && typeof source[index] === 'object' && !Array.isArray(source[index]) ? source[index] : {};
-    const photosSrc = Array.isArray(item.photos) ? item.photos.slice(0, 3) : [];
+    const photosSrc = Array.isArray(item.photos) ? item.photos.slice(0, 10) : [];
     const photos = photosSrc.map(p => {
       const obj = p && typeof p === 'object' ? p : {};
       return {
@@ -103,9 +103,31 @@ const albumSafeAreaPages = rawPages => {
     };
   });
 };
+
+const albumSafeTravelDestinations = rawList => {
+  const source = Array.isArray(rawList) ? rawList.slice(0, 20) : [];
+  return source.map(item => {
+    const obj = item && typeof item === 'object' && !Array.isArray(item) ? item : {};
+    const xNum = Number(obj.x);
+    const yNum = Number(obj.y);
+    const country = albumCleanText(obj.country, 80).trim();
+    const place = albumCleanText(obj.place, 120).trim();
+    if (!country && !place) return null;
+    return {
+      id: albumCleanText(obj.id, 40) || albumToken().slice(0, 12),
+      country: country || 'Destino',
+      place,
+      region: albumCleanText(obj.region, 60).trim(),
+      note: albumCleanText(obj.note, 200).trim(),
+      x: Number.isFinite(xNum) ? Math.max(2, Math.min(98, Math.round(xNum * 10) / 10)) : 50,
+      y: Number.isFinite(yNum) ? Math.max(4, Math.min(96, Math.round(yNum * 10) / 10)) : 50,
+    };
+  }).filter(Boolean);
+};
+
 const albumSafeTravelPage = rawPage => {
   const source = rawPage && typeof rawPage === 'object' && !Array.isArray(rawPage) ? rawPage : {};
-  const photos = (Array.isArray(source.photos) ? source.photos : []).slice(0, 3).map(photo => ({
+  const photos = (Array.isArray(source.photos) ? source.photos : []).slice(0, 10).map(photo => ({
     src: albumSafePhoto(photo?.src, 85000),
     caption: albumCleanText(photo?.caption, 120),
   })).filter(photo => photo.src || photo.caption);
@@ -115,6 +137,7 @@ const albumSafeTravelPage = rawPage => {
     step: albumCleanText(source.step, 500),
     owner: albumCleanText(source.owner, 160),
     photos,
+    destinations: albumSafeTravelDestinations(source.destinations),
   };
 };
 

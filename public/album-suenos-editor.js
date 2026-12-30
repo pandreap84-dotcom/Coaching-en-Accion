@@ -176,6 +176,8 @@ function defaultAreaPhoto(areaIdx) {
   return svgToDataUrl(item.svg);
 }
 
+const MAX_PHOTOS = 10;
+
 function defaultTravelPage(mode) {
   const fam = mode === 'familiar';
   const cats = window.ALBUM_SUENOS_PHOTOS?.categories || [];
@@ -192,10 +194,11 @@ function defaultTravelPage(mode) {
     step: '',
     owner: fam ? `Familia · ${albumYear}` : `Yo · ${albumYear}`,
     photos: (remote.length ? remote.slice(0, 2) : fallback),
+    destinations: [],
   };
 }
 
-function compressImageFile(file, maxDimension = 760, maxChars = 78000) {
+function compressImageFile(file, maxDimension = 720, maxChars = 68000) {
   return new Promise((resolve, reject) => {
     if (!file || !String(file.type || '').startsWith('image/')) {
       reject(new Error('Selecciona un archivo de imagen válido (JPG, PNG o WebP).'));
@@ -247,12 +250,13 @@ let albumYear = 2027;
 let currentPage = 1;
 let soundEnabled = true;
 let envelopeOpen = false;
-let bankTarget = null; // { kind: 'cover' } o { kind: 'area', areaIdx, photoIdx }
+let bankTarget = null; // { kind: 'cover' | 'area' | 'travel', areaIdx?, photoIdx?, append? }
 let bankFilter = 'all';
 let editingMonthIdx = null;
 let audioCtx = null;
 let participantName = '';
 let isDemoMode = false;
+let mapDraftPin = { country: 'Colombia', place: '', region: 'América del Sur', x: 29.4, y: 47.4 };
 
 function defaultAreaPages(mode) {
   const fam = mode === 'familiar';
@@ -283,8 +287,8 @@ function defaultData(mode) {
     coverPhoto: svgToDataUrl(PHOTO_BANK.find(p => p.id === 'soc-hogar').svg),
     wheelCurrent: [8, 7, 7, 8, 6, 7, 7, 7, 8],
     wheelExpected: [10, 9, 9, 10, 9, 9, 9, 9, 10],
-    colorCurrent: '#263F34',
-    colorExpected: '#B3904F',
+    colorCurrent: '#17493B',
+    colorExpected: '#C9963B',
     letter: {
       body: '',
       signature: '',
@@ -301,6 +305,27 @@ function defaultData(mode) {
 let appData = defaultData(currentMode);
 let albumSuenosContent = null;
 let albumSuenosReadOnly = false;
+
+function normalizeDestinations(rawList) {
+  const list = Array.isArray(rawList) ? rawList.slice(0, 20) : [];
+  return list.map(item => {
+    if (!item || typeof item !== 'object') return null;
+    const country = String(item.country || '').trim().slice(0, 80);
+    const place = String(item.place || '').trim().slice(0, 120);
+    if (!country && !place) return null;
+    const x = Number(item.x);
+    const y = Number(item.y);
+    return {
+      id: String(item.id || Math.random().toString(36).slice(2, 10)),
+      country: country || 'Destino',
+      place,
+      region: String(item.region || '').trim().slice(0, 60),
+      note: String(item.note || '').trim().slice(0, 200),
+      x: Number.isFinite(x) ? Math.max(2, Math.min(98, Math.round(x * 10) / 10)) : 50,
+      y: Number.isFinite(y) ? Math.max(4, Math.min(96, Math.round(y * 10) / 10)) : 50,
+    };
+  }).filter(Boolean);
+}
 
 function normalizeModeData(mode, raw) {
   const base = defaultData(mode);
@@ -324,7 +349,7 @@ function normalizeModeData(mode, raw) {
       ? src.areaPages[i]
       : null;
     if (!item) return def;
-    const photosSrc = Array.isArray(item.photos) ? item.photos.slice(0, 3) : [];
+    const photosSrc = Array.isArray(item.photos) ? item.photos.slice(0, MAX_PHOTOS) : [];
     const photos = photosSrc.map(p => ({
       src: safeImageUrl(p?.src) || defaultAreaPhoto(i),
       caption: typeof p?.caption === 'string' ? p.caption : '',
@@ -347,7 +372,7 @@ function normalizeModeData(mode, raw) {
     return item && window.ALBUM_SUENOS_PHOTOS?.baseUrl ? { src: window.ALBUM_SUENOS_PHOTOS.baseUrl.replace(/\/$/, '') + '/' + item.file, caption: item.title } : null;
   }).filter(Boolean) : [];
   const travelPhotosSource = Array.isArray(travelRaw.photos) ? travelRaw.photos : legacyTravelPhotos;
-  const travelPhotos = travelPhotosSource.slice(0, 3).map(photo => ({
+  const travelPhotos = travelPhotosSource.slice(0, MAX_PHOTOS).map(photo => ({
     src: safeImageUrl(photo?.src) || '',
     caption: typeof photo?.caption === 'string' ? photo.caption : '',
   })).filter(photo => photo.src);
@@ -357,6 +382,7 @@ function normalizeModeData(mode, raw) {
     step: typeof travelRaw.step === 'string' ? travelRaw.step : '',
     owner: typeof travelRaw.owner === 'string' ? travelRaw.owner : travelDefaults.owner,
     photos: travelPhotos.length ? travelPhotos : travelDefaults.photos,
+    destinations: normalizeDestinations(travelRaw.destinations),
   };
 
   const rawScratch = src.scratch && typeof src.scratch === 'object' ? src.scratch : {};
@@ -417,26 +443,140 @@ function normalizeAlbumContent(content) {
   };
 }
 
-function showToast(msg, isError = false) {
+// ========== SONIDOS Y MÚSICA (Web Audio API 100% offline) ==========
+function getAudioContext() {
+  if (!soundEnabled) return null;
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    return audioCtx;
+  } catch {
+    return null;
+  }
+}
+
+function playPaperSound() {
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  try {
+    const duration = 0.28;
+    const bufferSize = Math.floor(ctx.sampleRate * duration);
+    const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      const env = Math.sin((i / bufferSize) * Math.PI);
+      data[i] = (Math.random() * 2 - 1) * env * 0.14;
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(1050, ctx.currentTime);
+    filter.frequency.exponentialRampToValueAtTime(1950, ctx.currentTime + duration);
+    filter.Q.value = 0.85;
+    src.connect(filter);
+    filter.connect(ctx.destination);
+    src.start();
+  } catch {}
+}
+
+function playToneSequence(notes, { type = 'triangle', gainPeak = 0.14 } = {}) {
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  try {
+    const start = ctx.currentTime + 0.01;
+    notes.forEach(({ freq, at, dur, vol }) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, start + at);
+      const peak = (vol ?? 1) * gainPeak;
+      gain.gain.setValueAtTime(0.0001, start + at);
+      gain.gain.exponentialRampToValueAtTime(peak, start + at + 0.025);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + at + dur);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start + at);
+      osc.stop(start + at + dur + 0.03);
+    });
+  } catch {}
+}
+
+function playSaveMusic() {
+  // Melodía cálida arpegiada de guardado (Do - Mi - Sol - Si - Do alto)
+  playToneSequence([
+    { freq: 523.25, at: 0.00, dur: 0.34, vol: 0.9 },
+    { freq: 659.25, at: 0.09, dur: 0.36, vol: 0.95 },
+    { freq: 783.99, at: 0.18, dur: 0.42, vol: 1.0 },
+    { freq: 1046.50, at: 0.28, dur: 0.62, vol: 1.05 },
+  ], { type: 'triangle', gainPeak: 0.13 });
+}
+
+function playLetterSealMusic() {
+  // Acorde solemne y luminoso al sellar la Carta al Futuro
+  playToneSequence([
+    { freq: 349.23, at: 0.00, dur: 0.55, vol: 0.85 },
+    { freq: 440.00, at: 0.10, dur: 0.55, vol: 0.90 },
+    { freq: 523.25, at: 0.20, dur: 0.60, vol: 0.95 },
+    { freq: 659.25, at: 0.30, dur: 0.65, vol: 1.00 },
+    { freq: 783.99, at: 0.42, dur: 0.72, vol: 1.00 },
+    { freq: 1046.50, at: 0.54, dur: 0.95, vol: 1.10 },
+  ], { type: 'sine', gainPeak: 0.15 });
+}
+
+function playPinSound() {
+  playToneSequence([
+    { freq: 783.99, at: 0.00, dur: 0.22, vol: 0.8 },
+    { freq: 1174.66, at: 0.07, dur: 0.32, vol: 0.9 },
+  ], { type: 'sine', gainPeak: 0.11 });
+}
+
+function showToast(msg, options = false) {
   const toast = document.getElementById('toast');
   if (!toast) return;
-  document.getElementById('toast-msg').textContent = msg || '¡Guardado con éxito!';
-  toast.classList.toggle('is-error', Boolean(isError));
+  const opts = typeof options === 'boolean'
+    ? { isError: options }
+    : (options && typeof options === 'object' ? options : {});
+  const isError = Boolean(opts.isError);
+  const variant = opts.variant || (isError ? 'error' : 'default');
+  const iconEl = document.getElementById('toast-icon');
+  const msgEl = document.getElementById('toast-msg');
+  const subEl = document.getElementById('toast-sub');
+
+  if (msgEl) msgEl.textContent = msg || '¡Guardado con éxito!';
+  if (subEl) subEl.textContent = opts.sub || '';
+  if (iconEl) {
+    iconEl.textContent = isError ? '!' : (variant === 'letter' ? '🔒' : (variant === 'pin' ? '📍' : '✦'));
+  }
+
+  toast.classList.remove('is-error', 'is-letter');
+  if (isError) toast.classList.add('is-error');
+  else if (variant === 'letter') toast.classList.add('is-letter');
   toast.classList.add('show');
+
+  if (!isError) {
+    if (opts.sound === 'letter' || variant === 'letter') playLetterSealMusic();
+    else if (opts.sound === 'save' || variant === 'save') playSaveMusic();
+    else if (opts.sound === 'pin' || variant === 'pin') playPinSound();
+  }
+
   clearTimeout(window._tTimer);
-  window._tTimer = setTimeout(() => toast.classList.remove('show'), isError ? 4200 : 2600);
+  const duration = isError ? 4200 : (variant === 'letter' ? 3800 : 2700);
+  window._tTimer = setTimeout(() => toast.classList.remove('show'), duration);
 }
 window.showToast = showToast;
 
-function persist({ immediate = false, successMsg = '' } = {}) {
+function persist({ immediate = false, successMsg = '', toastOptions = null } = {}) {
   if (albumSuenosReadOnly || !albumSuenosContent) return Promise.resolve(false);
   albumSuenosContent.modes[currentMode] = appData;
   albumSuenosContent.selectedMode = currentMode;
   if (window.__ALBUM_SUENOS__) window.__ALBUM_SUENOS__.content = albumSuenosContent;
   clearTimeout(window._albumSaveTimer);
 
+  const opts = toastOptions || { variant: 'save', sound: 'save', sub: isDemoMode ? 'Vista de prueba en memoria' : 'Tus cambios están seguros en tu Álbum' };
+
   if (isDemoMode) {
-    if (immediate && successMsg) showToast(successMsg + ' (en memoria)');
+    if (immediate && successMsg) showToast(successMsg, opts);
     return Promise.resolve(true);
   }
 
@@ -445,7 +585,7 @@ function persist({ immediate = false, successMsg = '' } = {}) {
     try {
       const res = await window.__ALBUM_SUENOS_SAVE(albumSuenosContent, { explicit });
       if (res?.skipped) return false;
-      if (successMsg) showToast(successMsg);
+      if (successMsg) showToast(successMsg, opts);
       return true;
     } catch (error) {
       showToast(error?.message || 'No pudimos guardar los cambios. Intenta de nuevo.', true);
@@ -463,37 +603,11 @@ function saveWithToast(msg) {
   persist({ immediate: true, successMsg: msg || '¡Guardado con éxito!' });
 }
 
-// Sonido realista de cambio de página con Web Audio API
-function playPaperSound() {
-  if (!soundEnabled) return;
-  try {
-    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    if (audioCtx.state === 'suspended') audioCtx.resume();
-    const duration = 0.22;
-    const bufferSize = Math.floor(audioCtx.sampleRate * duration);
-    const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < bufferSize; i++) {
-      const env = Math.sin((i / bufferSize) * Math.PI);
-      data[i] = (Math.random() * 2 - 1) * env * 0.12;
-    }
-    const src = audioCtx.createBufferSource();
-    src.buffer = buffer;
-    const filter = audioCtx.createBiquadFilter();
-    filter.type = 'bandpass';
-    filter.frequency.value = 1400;
-    filter.Q.value = 0.9;
-    src.connect(filter);
-    filter.connect(audioCtx.destination);
-    src.start();
-  } catch {}
-}
-
 function toggleSound() {
   soundEnabled = !soundEnabled;
   document.getElementById('sound-icon').textContent = soundEnabled ? '🔊' : '🔇';
   document.getElementById('sound-label').textContent = soundEnabled ? 'Sonido: ON' : 'Sonido: OFF';
-  if (soundEnabled) playPaperSound();
+  if (soundEnabled) playSaveMusic();
 }
 
 function switchMode(mode) {
@@ -504,7 +618,7 @@ function switchMode(mode) {
   envelopeOpen = false;
   if (!albumSuenosReadOnly) persist();
   renderAll();
-  showToast(currentMode === 'personal' ? 'Modo Personal activo' : 'Modo Familiar activo');
+  showToast(currentMode === 'personal' ? 'Modo Personal activo' : 'Modo Familiar activo', { sub: 'Explora y personaliza tus sueños' });
 }
 
 function updateCoverCaption() {
@@ -535,11 +649,27 @@ function updateField(key, val) {
   persist();
 }
 
-// Navegación con volteo 3D entre las 15 páginas
+function triggerPageTurnAnimation(direction) {
+  const sheet = document.getElementById('page-turn-sheet');
+  if (!sheet) return;
+  sheet.classList.remove('anim-next', 'anim-prev');
+  void sheet.offsetWidth;
+  sheet.classList.add(direction === 'prev' ? 'anim-prev' : 'anim-next');
+  clearTimeout(window._sheetTimer);
+  window._sheetTimer = setTimeout(() => {
+    sheet.classList.remove('anim-next', 'anim-prev');
+  }, 750);
+}
+
+// Navegación con hoja física 3D que se levanta al pasar página
 function goToPage(n, dir) {
   const target = Math.max(1, Math.min(TOTAL_PAGES, Number(n) || 1));
+  const changed = target !== currentPage;
   const direction = dir || (target >= currentPage ? 'next' : 'prev');
-  if (target !== currentPage) playPaperSound();
+  if (changed) {
+    playPaperSound();
+    triggerPageTurnAnimation(direction);
+  }
   currentPage = target;
 
   for (let i = 1; i <= TOTAL_PAGES; i++) {
@@ -551,10 +681,16 @@ function goToPage(n, dir) {
     }
   }
 
-  document.getElementById('top-page-indicator').textContent = `Página ${target} / ${TOTAL_PAGES}`;
-  document.getElementById('footer-indicator').textContent = `Página ${target} de ${TOTAL_PAGES}`;
-  document.getElementById('btn-prev').disabled = target === 1;
-  document.getElementById('btn-next').disabled = target === TOTAL_PAGES;
+  document.getElementById('top-page-indicator').textContent = `Hoja ${target} / ${TOTAL_PAGES}`;
+  document.getElementById('footer-indicator').textContent = `Hoja ${target} de ${TOTAL_PAGES}`;
+  const isFirst = target === 1;
+  const isLast = target === TOTAL_PAGES;
+  document.getElementById('btn-prev').disabled = isFirst;
+  document.getElementById('btn-next').disabled = isLast;
+  const cornerPrev = document.getElementById('corner-prev');
+  const cornerNext = document.getElementById('corner-next');
+  if (cornerPrev) cornerPrev.disabled = isFirst;
+  if (cornerNext) cornerNext.disabled = isLast;
 
   document.querySelectorAll('.nav-pill').forEach(p => {
     p.classList.toggle('active', Number(p.dataset.page) === target);
@@ -879,7 +1015,15 @@ function sealLetter() {
   appData.letter.sealed = true;
   envelopeOpen = false;
   renderPage3();
-  persist({ immediate: true, successMsg: '¡Carta guardada y sellada!' });
+  persist({
+    immediate: true,
+    successMsg: '¡Carta guardada y sellada!',
+    toastOptions: {
+      variant: 'letter',
+      sound: 'letter',
+      sub: `Tu cápsula del tiempo quedó lacrada para abrir el 31 de diciembre de ${albumYear}`,
+    },
+  });
 }
 
 // ========== RENDER PÁGINAS 4 A 12 (9 PÁGINAS DE SUEÑOS POR ÁREA) ==========
@@ -902,16 +1046,16 @@ function renderAreaPages() {
     const pageNum = areaIdx + 4;
     const meta = AREA_META[areaIdx];
     const pageData = appData.areaPages[areaIdx] || defaultAreaPages(currentMode)[areaIdx];
-    const photos = Array.isArray(pageData.photos) && pageData.photos.length
+    const photos = (Array.isArray(pageData.photos) && pageData.photos.length
       ? pageData.photos
-      : [{ src: defaultAreaPhoto(areaIdx), caption: areaName }];
-    const canAddPhoto = !albumSuenosReadOnly && photos.length < 3;
+      : [{ src: defaultAreaPhoto(areaIdx), caption: areaName }]).slice(0, MAX_PHOTOS);
+    const canAddPhoto = !albumSuenosReadOnly && photos.length < MAX_PHOTOS;
 
     const photoCards = photos.map((photo, photoIdx) => {
       const imgSrc = safeImageUrl(photo.src) || defaultAreaPhoto(areaIdx);
       const editBar = albumSuenosReadOnly ? '' : `
         <div class="area-photo-actions">
-          <button type="button" class="mini-chip" onclick="triggerAreaPhotoUpload(${areaIdx},${photoIdx})">📷 Subir foto</button>
+          <button type="button" class="mini-chip" onclick="triggerAreaPhotoUpload(${areaIdx},${photoIdx})">📷 Subir</button>
           <input id="area-file-${areaIdx}-${photoIdx}" type="file" accept="image/*" style="display:none;" onchange="handleAreaPhotoFile(${areaIdx},${photoIdx},event)" />
           <button type="button" class="mini-chip" onclick="openPhotoBank({kind:'area',areaIdx:${areaIdx},photoIdx:${photoIdx}})">🖼️ Banco</button>
           ${photos.length > 1 ? `<button type="button" class="mini-chip danger-chip" onclick="removeAreaPhoto(${areaIdx},${photoIdx})">✕</button>` : ''}
@@ -921,7 +1065,7 @@ function renderAreaPages() {
           <div class="washi ${WASHI_CLS[(areaIdx + photoIdx) % 4]}"></div>
           <div class="area-polaroid">
             <div class="area-polaroid-img">
-              <img src="${htmlEsc(imgSrc)}" alt="${htmlEsc(photo.caption || areaName)}" />
+              <img src="${htmlEsc(imgSrc)}" alt="${htmlEsc(photo.caption || areaName)}" loading="lazy" />
             </div>
             <input type="text" class="area-photo-caption" maxlength="120" value="${htmlEsc(photo.caption || '')}" placeholder="Pie de foto o recuerdo..." oninput="updateAreaPhotoCaption(${areaIdx},${photoIdx},this.value)"${roAttr} />
             ${editBar}
@@ -930,10 +1074,10 @@ function renderAreaPages() {
     }).join('');
 
     return `
-      <section id="page-${pageNum}" class="book-page${currentPage === pageNum ? ' active' : ''}">
+      <section id="page-${pageNum}" class="book-page${currentPage === pageNum ? ' active' : ''}" data-theme="area-${areaIdx}">
         <div class="area-page-head">
           <div>
-            <p class="eyebrow">Página ${pageNum} de ${TOTAL_PAGES} · Área ${areaIdx + 1} de 9</p>
+            <p class="eyebrow">Área ${areaIdx + 1} de 9</p>
             <h2 class="page-title" style="margin-bottom:4px;">${meta.icon} ${htmlEsc(areaName)}</h2>
             <p class="muted" style="margin:0;">${htmlEsc(meta.tag)}</p>
           </div>
@@ -943,8 +1087,13 @@ function renderAreaPages() {
         <div class="area-spread">
           <div class="area-gallery-col">
             <div class="area-gallery-head">
-              <span class="field-label" style="margin:0;">Fotos e inspiración visual (${photos.length}/3)</span>
-              ${canAddPhoto ? `<button type="button" class="btn-light" style="padding:6px 12px; font-size:12px;" onclick="addAreaPhoto(${areaIdx})">+ Agregar foto</button>` : ''}
+              <span class="field-label" style="margin:0;">Fotos e inspiración visual (${photos.length}/${MAX_PHOTOS})</span>
+              ${canAddPhoto ? `
+                <div class="area-gallery-actions">
+                  <button type="button" class="btn-light" style="padding:6px 11px; font-size:11px;" onclick="openPhotoBank({kind:'area',areaIdx:${areaIdx},append:true})">🖼️ + Del banco</button>
+                  <button type="button" class="btn-light" style="padding:6px 11px; font-size:11px;" onclick="triggerAreaAppendUpload(${areaIdx})">📷 + Subir</button>
+                  <input id="area-append-file-${areaIdx}" type="file" accept="image/*" style="display:none;" onchange="handleAreaAppendFile(${areaIdx},event)" />
+                </div>` : ''}
             </div>
             <div class="area-photos-grid count-${photos.length}">
               ${photoCards}
@@ -957,7 +1106,7 @@ function renderAreaPages() {
               <input id="area-title-${areaIdx}" type="text" maxlength="140" value="${htmlEsc(pageData.title || '')}" placeholder="Escribe un título inspirador para esta área..." oninput="updateAreaField(${areaIdx},'title',this.value)"${roAttr} />
             </div>
 
-            <div class="field-card" style="background:#FFFFFF;">
+            <div class="field-card card-white">
               <label class="field-label" for="area-reflection-${areaIdx}">Espacio de escritura y reflexión</label>
               <p class="area-prompt">${htmlEsc(fam ? meta.promptFam : meta.promptPer)}</p>
               <textarea id="area-reflection-${areaIdx}" rows="6" maxlength="3000" placeholder="Escribe tus reflexiones, emociones, aprendizajes y cómo se verá este sueño hecho realidad..." oninput="updateAreaField(${areaIdx},'reflection',this.value)"${roAttr}>${htmlEsc(pageData.reflection || '')}</textarea>
@@ -973,14 +1122,307 @@ function renderAreaPages() {
                 <input id="area-owner-${areaIdx}" type="text" maxlength="160" value="${htmlEsc(pageData.owner || '')}" placeholder="Ej. Todos · Marzo ${albumYear}" oninput="updateAreaField(${areaIdx},'owner',this.value)"${roAttr} />
               </div>
             </div>
-
-            <div style="margin-top:12px;" data-album-edit-only="1">
-              <button type="button" class="btn-forest" onclick="saveWithToast('¡Área ${htmlEsc(areaName)} guardada!')">Guardar ${htmlEsc(areaName)}</button>
-            </div>
           </div>
+        </div>
+
+        <div class="save-cta-bar" data-album-edit-only="1">
+          <button type="button" class="btn-save-hero" onclick="saveWithToast('¡Área ${htmlEsc(areaName)} guardada con éxito!')">
+            <span>✦</span> Guardar ${htmlEsc(areaName)} <span>✦</span>
+          </button>
         </div>
       </section>`;
   }).join('');
+}
+
+// ========== MAPAMUNDI INTERACTIVO (HOJA DE VIAJES · PÁGINA 13) ==========
+// Coordenadas equirectangulares reales (x = (lon + 180) / 360 * 100, y = (90 - lat) / 180 * 100)
+const WORLD_COUNTRIES = [
+  { country: 'Colombia', region: 'América del Sur', x: 29.4, y: 47.4, hint: 'Cartagena, San Andrés, Eje Cafetero, Villa de Leyva' },
+  { country: 'México', region: 'América del Norte', x: 21.5, y: 36.9, hint: 'Cancún, Ciudad de México, Oaxaca' },
+  { country: 'Estados Unidos', region: 'América del Norte', x: 22.6, y: 27.9, hint: 'Nueva York, Orlando, California' },
+  { country: 'Canadá', region: 'América del Norte', x: 20.5, y: 18.8, hint: 'Banff, Vancouver, Toronto' },
+  { country: 'Costa Rica', region: 'Centroamérica', x: 26.6, y: 44.6, hint: 'Arenal, Manuel Antonio' },
+  { country: 'Panamá', region: 'Centroamérica', x: 27.8, y: 45.2, hint: 'Ciudad de Panamá, San Blas' },
+  { country: 'República Dominicana', region: 'Caribe', x: 30.5, y: 39.6, hint: 'Punta Cana, Samaná' },
+  { country: 'Cuba', region: 'Caribe', x: 28.4, y: 37.9, hint: 'La Habana, Varadero' },
+  { country: 'Ecuador', region: 'América del Sur', x: 28.2, y: 50.8, hint: 'Galápagos, Quito' },
+  { country: 'Perú', region: 'América del Sur', x: 29.2, y: 55.1, hint: 'Machu Picchu, Cusco, Lima' },
+  { country: 'Brasil', region: 'América del Sur', x: 35.6, y: 57.9, hint: 'Río de Janeiro, Iguazú' },
+  { country: 'Chile', region: 'América del Sur', x: 30.2, y: 69.5, hint: 'Patagonia, Atacama, Santiago' },
+  { country: 'Argentina', region: 'América del Sur', x: 32.3, y: 71.3, hint: 'Buenos Aires, Bariloche, Mendoza' },
+  { country: 'Uruguay', region: 'América del Sur', x: 34.4, y: 68.4, hint: 'Punta del Este, Colonia' },
+  { country: 'España', region: 'Europa', x: 49.0, y: 27.5, hint: 'Madrid, Barcelona, Sevilla' },
+  { country: 'Portugal', region: 'Europa', x: 47.7, y: 28.0, hint: 'Lisboa, Oporto, Algarve' },
+  { country: 'Francia', region: 'Europa', x: 50.6, y: 24.3, hint: 'París, Provenza, Costa Azul' },
+  { country: 'Reino Unido', region: 'Europa', x: 49.3, y: 20.6, hint: 'Londres, Edimburgo' },
+  { country: 'Italia', region: 'Europa', x: 53.5, y: 26.7, hint: 'Roma, Venecia, Toscana, Amalfi' },
+  { country: 'Suiza', region: 'Europa', x: 52.3, y: 23.9, hint: 'Alpes Suizos, Zúrich, Interlaken' },
+  { country: 'Alemania', region: 'Europa', x: 52.9, y: 21.5, hint: 'Berlín, Múnich, Selva Negra' },
+  { country: 'Países Bajos', region: 'Europa', x: 51.5, y: 20.9, hint: 'Ámsterdam, Rotterdam' },
+  { country: 'Grecia', region: 'Europa', x: 56.1, y: 28.3, hint: 'Santorini, Atenas, Mykonos' },
+  { country: 'Noruega', region: 'Europa', x: 52.4, y: 15.6, hint: 'Fiordos, Auroras Boreales' },
+  { country: 'Islandia', region: 'Europa', x: 44.7, y: 13.9, hint: 'Reikiavik, Auroras Boreales' },
+  { country: 'Turquía', region: 'Europa / Asia', x: 59.8, y: 28.4, hint: 'Estambul, Capadocia' },
+  { country: 'Marruecos', region: 'África', x: 48.0, y: 32.3, hint: 'Marrakech, Desierto del Sahara' },
+  { country: 'Egipto', region: 'África', x: 58.6, y: 35.1, hint: 'El Cairo, Pirámides, Río Nilo' },
+  { country: 'Kenia', region: 'África', x: 60.5, y: 50.2, hint: 'Safari Masái Mara' },
+  { country: 'Sudáfrica', region: 'África', x: 56.4, y: 66.8, hint: 'Ciudad del Cabo, Kruger' },
+  { country: 'Israel', region: 'Medio Oriente', x: 59.7, y: 32.5, hint: 'Jerusalén, Tel Aviv' },
+  { country: 'Jordania', region: 'Medio Oriente', x: 60.1, y: 32.9, hint: 'Petra, Wadi Rum' },
+  { country: 'Emiratos Árabes', region: 'Medio Oriente', x: 65.4, y: 36.0, hint: 'Dubái, Abu Dabi' },
+  { country: 'India', region: 'Asia', x: 71.9, y: 38.5, hint: 'Taj Mahal, Jaipur, Kerala' },
+  { country: 'Tailandia', region: 'Asia', x: 78.0, y: 41.2, hint: 'Bangkok, Phuket, Chiang Mai' },
+  { country: 'Vietnam', region: 'Asia', x: 79.9, y: 41.0, hint: 'Bahía de Ha Long, Hanói' },
+  { country: 'Indonesia', region: 'Asia', x: 81.9, y: 54.6, hint: 'Bali, Ubud' },
+  { country: 'China', region: 'Asia', x: 79.0, y: 30.2, hint: 'Pekín, Muralla China, Shanghái' },
+  { country: 'Corea del Sur', region: 'Asia', x: 85.5, y: 30.1, hint: 'Seúl, Busán, Jeju' },
+  { country: 'Japón', region: 'Asia', x: 88.4, y: 29.9, hint: 'Tokio, Kioto, Monte Fuji' },
+  { country: 'Australia', region: 'Oceanía', x: 87.2, y: 64.1, hint: 'Sídney, Gran Barrera de Coral' },
+  { country: 'Nueva Zelanda', region: 'Oceanía', x: 98.0, y: 72.8, hint: 'Queenstown, Auckland' },
+];
+
+const QUICK_WORLD_DESTINATIONS = [
+  { country: 'Colombia', place: 'Cartagena', x: 29.0, y: 44.2, region: 'América del Sur' },
+  { country: 'Colombia', place: 'San Andrés Islas', x: 27.3, y: 43.0, region: 'Caribe' },
+  { country: 'Colombia', place: 'Eje Cafetero', x: 29.0, y: 47.4, region: 'América del Sur' },
+  { country: 'Francia', place: 'París', x: 50.6, y: 24.3, region: 'Europa' },
+  { country: 'Italia', place: 'Roma y Toscana', x: 53.5, y: 26.7, region: 'Europa' },
+  { country: 'España', place: 'Madrid y Barcelona', x: 49.0, y: 27.5, region: 'Europa' },
+  { country: 'México', place: 'Riviera Maya', x: 25.8, y: 38.6, region: 'América del Norte' },
+  { country: 'Perú', place: 'Machu Picchu', x: 29.2, y: 55.1, region: 'América del Sur' },
+  { country: 'Japón', place: 'Tokio y Kioto', x: 88.4, y: 29.9, region: 'Asia' },
+];
+
+function worldMapSvgMarkup() {
+  return `
+    <svg class="world-map-svg" viewBox="0 0 1000 500" preserveAspectRatio="none" aria-hidden="true">
+      <!-- Cuadrícula meridiano / paralelos -->
+      <line class="world-map-grid" x1="0" y1="125" x2="1000" y2="125" />
+      <line class="world-map-grid" x1="0" y1="250" x2="1000" y2="250" />
+      <line class="world-map-grid" x1="0" y1="375" x2="1000" y2="375" />
+      <line class="world-map-grid" x1="250" y1="0" x2="250" y2="500" />
+      <line class="world-map-grid" x1="500" y1="0" x2="500" y2="500" />
+      <line class="world-map-grid" x1="750" y1="0" x2="750" y2="500" />
+
+      <!-- América del Norte -->
+      <path class="world-map-land" d="M 65 72 L 130 52 L 210 58 L 285 68 L 325 102 L 298 142 L 265 162 L 245 186 L 222 198 L 242 214 L 268 228 L 286 232 L 274 242 L 242 230 L 204 205 L 178 176 L 154 148 L 118 118 L 76 98 Z" />
+      <!-- Groenlandia -->
+      <path class="world-map-land" d="M 335 30 L 405 24 L 432 58 L 392 94 L 352 84 Z" />
+      <!-- Caribe -->
+      <path class="world-map-land" d="M 272 186 L 298 188 L 315 198 L 292 200 Z" />
+      <!-- América del Sur -->
+      <path class="world-map-land" d="M 284 228 L 320 226 L 362 246 L 404 276 L 402 316 L 372 356 L 344 398 L 322 444 L 304 446 L 296 392 L 282 332 L 272 280 L 276 248 Z" />
+      <!-- Colombia destacada en dorado -->
+      <path class="world-map-land is-colombia" d="M 282 225 L 304 225 L 312 242 L 304 256 L 286 254 L 278 242 Z" />
+
+      <!-- Europa -->
+      <path class="world-map-land" d="M 468 122 L 496 100 L 520 72 L 552 68 L 578 96 L 600 116 L 594 146 L 566 154 L 542 146 L 522 146 L 502 152 L 472 150 L 464 136 Z" />
+      <!-- Reino Unido e Islandia -->
+      <path class="world-map-land" d="M 478 94 L 496 92 L 500 114 L 480 114 Z" />
+      <path class="world-map-land" d="M 434 64 L 458 64 L 460 76 L 436 78 Z" />
+
+      <!-- África -->
+      <path class="world-map-land" d="M 468 164 L 520 158 L 572 164 L 610 186 L 634 226 L 626 276 L 604 330 L 576 376 L 548 378 L 526 332 L 510 278 L 476 246 L 454 206 Z" />
+      <!-- Madagascar -->
+      <path class="world-map-land" d="M 626 306 L 638 304 L 642 336 L 628 342 Z" />
+
+      <!-- Asia -->
+      <path class="world-map-land" d="M 594 92 L 664 62 L 758 58 L 856 68 L 932 88 L 908 134 L 870 156 L 850 186 L 822 216 L 788 228 L 764 208 L 740 228 L 714 218 L 692 184 L 656 196 L 626 184 L 598 156 Z" />
+      <!-- Japón -->
+      <path class="world-map-land" d="M 874 138 L 892 132 L 896 158 L 880 166 Z" />
+      <!-- Sudeste asiático / Indonesia -->
+      <path class="world-map-land" d="M 786 254 L 832 260 L 862 272 L 814 274 Z" />
+
+      <!-- Oceanía / Australia y Nueva Zelanda -->
+      <path class="world-map-land" d="M 812 304 L 868 294 L 916 318 L 920 364 L 880 384 L 832 372 L 808 342 Z" />
+      <path class="world-map-land" d="M 952 364 L 972 354 L 978 386 L 958 394 Z" />
+
+      <!-- Etiquetas sutiles de continentes -->
+      <g fill="#5B4B2E" font-size="11" font-family="Georgia, serif" font-style="italic" opacity="0.72" text-anchor="middle">
+        <text x="200" y="138">América del Norte</text>
+        <text x="342" y="318">América del Sur</text>
+        <text x="530" y="122">Europa</text>
+        <text x="546" y="256">África</text>
+        <text x="748" y="142">Asia</text>
+        <text x="868" y="344">Oceanía</text>
+      </g>
+    </svg>`;
+}
+
+function findNearestWorldCountry(xPct, yPct) {
+  let best = WORLD_COUNTRIES[0];
+  let bestDist = Infinity;
+  for (const item of WORLD_COUNTRIES) {
+    const dx = item.x - xPct;
+    const dy = item.y - yPct;
+    const d = dx * dx + dy * dy;
+    if (d < bestDist) { bestDist = d; best = item; }
+  }
+  return best;
+}
+
+function renderWorldMapPins() {
+  const host = document.getElementById('world-map-pins');
+  if (!host) return;
+  const destinations = Array.isArray(appData.travelPage?.destinations) ? appData.travelPage.destinations : [];
+  const savedPins = destinations.map((dest, idx) => `
+    <div class="map-pin" style="left:${dest.x}%; top:${dest.y}%;" title="${htmlEsc(dest.country + (dest.place ? ' · ' + dest.place : ''))}" onclick="event.stopPropagation(); focusMapDestination(${idx})">
+      <div class="map-pin-dot"></div>
+      <span class="map-pin-label">${htmlEsc(dest.place || dest.country)}</span>
+    </div>`).join('');
+  const previewPin = !albumSuenosReadOnly && mapDraftPin
+    ? `<div class="map-pin is-preview" style="left:${mapDraftPin.x}%; top:${mapDraftPin.y}%;" title="Selección actual en el mapa">
+         <div class="map-pin-dot"></div>
+         <span class="map-pin-label">${htmlEsc(mapDraftPin.place || mapDraftPin.country || 'Nuevo destino')}</span>
+       </div>`
+    : '';
+  host.innerHTML = savedPins + previewPin;
+}
+
+function handleWorldMapClick(event) {
+  if (albumSuenosReadOnly) return;
+  const stage = event.currentTarget;
+  const rect = stage.getBoundingClientRect();
+  const x = Math.max(2, Math.min(98, Math.round(((event.clientX - rect.left) / rect.width) * 1000) / 10));
+  const y = Math.max(4, Math.min(96, Math.round(((event.clientY - rect.top) / rect.height) * 1000) / 10));
+  const nearest = findNearestWorldCountry(x, y);
+  mapDraftPin = {
+    country: nearest.country,
+    region: nearest.region,
+    place: '',
+    x,
+    y,
+  };
+  const countrySelect = document.getElementById('world-country-select');
+  const countryInput = document.getElementById('world-country-input');
+  const placeInput = document.getElementById('world-place-input');
+  if (countrySelect) countrySelect.value = nearest.country;
+  if (countryInput) countryInput.value = nearest.country;
+  if (placeInput) {
+    placeInput.placeholder = nearest.hint ? `Ej. ${nearest.hint}` : 'Ciudad o lugar soñado...';
+    placeInput.focus();
+  }
+  playPinSound();
+  renderWorldMapPins();
+}
+
+function selectWorldCountry(countryName) {
+  if (albumSuenosReadOnly) return;
+  const found = WORLD_COUNTRIES.find(item => item.country === countryName);
+  if (!found) return;
+  mapDraftPin = {
+    country: found.country,
+    region: found.region,
+    place: document.getElementById('world-place-input')?.value?.trim() || '',
+    x: found.x,
+    y: found.y,
+  };
+  const countryInput = document.getElementById('world-country-input');
+  const placeInput = document.getElementById('world-place-input');
+  if (countryInput) countryInput.value = found.country;
+  if (placeInput) placeInput.placeholder = found.hint ? `Ej. ${found.hint}` : 'Ciudad o lugar soñado...';
+  playPinSound();
+  renderWorldMapPins();
+}
+
+function updateDraftCountryText(val) {
+  mapDraftPin.country = val;
+  renderWorldMapPins();
+}
+
+function updateDraftPlaceText(val) {
+  mapDraftPin.place = val;
+  renderWorldMapPins();
+}
+
+function addMapDestination() {
+  if (albumSuenosReadOnly) return;
+  appData.travelPage ||= defaultTravelPage(currentMode);
+  appData.travelPage.destinations ||= [];
+  if (appData.travelPage.destinations.length >= 20) {
+    showToast('Has alcanzado el máximo de 20 destinos en el mapa.', true);
+    return;
+  }
+  const country = (document.getElementById('world-country-input')?.value || mapDraftPin.country || '').trim();
+  const place = (document.getElementById('world-place-input')?.value || '').trim();
+  const note = (document.getElementById('world-note-input')?.value || '').trim();
+  if (!country && !place) {
+    showToast('Elige un país en el mapa o escribe el lugar que sueñas visitar.', true);
+    return;
+  }
+  const known = WORLD_COUNTRIES.find(c => c.country.toLowerCase() === country.toLowerCase());
+  const x = Number.isFinite(mapDraftPin.x) ? mapDraftPin.x : (known?.x ?? 50);
+  const y = Number.isFinite(mapDraftPin.y) ? mapDraftPin.y : (known?.y ?? 50);
+  appData.travelPage.destinations.push({
+    id: Math.random().toString(36).slice(2, 10),
+    country: country || 'Destino',
+    place,
+    region: known?.region || mapDraftPin.region || '',
+    note,
+    x,
+    y,
+  });
+  mapDraftPin.place = '';
+  renderTravelPage();
+  applyAlbumReadOnly();
+  persist({
+    immediate: true,
+    successMsg: `¡Destino agregado: ${place ? place + ', ' + country : country}!`,
+    toastOptions: { variant: 'pin', sound: 'pin', sub: 'Marcado en tu Mapamundi de los Sueños' },
+  });
+}
+
+function quickAddWorldDestination(idx) {
+  if (albumSuenosReadOnly) return;
+  const preset = QUICK_WORLD_DESTINATIONS[idx];
+  if (!preset) return;
+  appData.travelPage ||= defaultTravelPage(currentMode);
+  appData.travelPage.destinations ||= [];
+  if (appData.travelPage.destinations.length >= 20) {
+    showToast('Has alcanzado el máximo de 20 destinos en el mapa.', true);
+    return;
+  }
+  const duplicate = appData.travelPage.destinations.some(
+    d => d.country.toLowerCase() === preset.country.toLowerCase() && d.place.toLowerCase() === preset.place.toLowerCase()
+  );
+  if (duplicate) {
+    showToast(`${preset.place} ya está en tu mapamundi.`, { variant: 'pin', sound: 'pin' });
+    return;
+  }
+  appData.travelPage.destinations.push({
+    id: Math.random().toString(36).slice(2, 10),
+    country: preset.country,
+    place: preset.place,
+    region: preset.region,
+    note: '',
+    x: preset.x,
+    y: preset.y,
+  });
+  renderTravelPage();
+  applyAlbumReadOnly();
+  persist({
+    immediate: true,
+    successMsg: `¡${preset.place} (${preset.country}) marcado en el mapa!`,
+    toastOptions: { variant: 'pin', sound: 'pin', sub: 'Guardado en tu Hoja de Viajes' },
+  });
+}
+
+function removeMapDestination(idx) {
+  if (albumSuenosReadOnly || !appData.travelPage?.destinations) return;
+  appData.travelPage.destinations.splice(idx, 1);
+  renderTravelPage();
+  applyAlbumReadOnly();
+  persist();
+}
+
+function focusMapDestination(idx) {
+  const dest = appData.travelPage?.destinations?.[idx];
+  if (!dest) return;
+  showToast(`${dest.country}${dest.place ? ' · ' + dest.place : ''}`, {
+    variant: 'pin',
+    sound: 'pin',
+    sub: dest.note || 'Destino soñado en tu mapamundi',
+  });
 }
 
 function renderTravelPage() {
@@ -988,29 +1430,182 @@ function renderTravelPage() {
   if (!host) return;
   const fam = currentMode === 'familiar';
   const pageData = appData.travelPage || defaultTravelPage(currentMode);
-  const photos = Array.isArray(pageData.photos) && pageData.photos.length ? pageData.photos : defaultTravelPage(currentMode).photos;
+  const photos = (Array.isArray(pageData.photos) && pageData.photos.length
+    ? pageData.photos
+    : defaultTravelPage(currentMode).photos).slice(0, MAX_PHOTOS);
+  const destinations = Array.isArray(pageData.destinations) ? pageData.destinations : [];
   const roAttr = albumSuenosReadOnly ? ' readonly' : '';
-  const editBar = (photoIdx) => albumSuenosReadOnly ? '' : `<div class="area-photo-actions"><button type="button" class="mini-chip" onclick="triggerTravelPhotoUpload(${photoIdx})">📷 Subir foto</button><input id="travel-file-${photoIdx}" type="file" accept="image/*" style="display:none;" onchange="handleTravelPhotoFile(${photoIdx},event)" /><button type="button" class="mini-chip" onclick="openPhotoBank({kind:'travel',photoIdx:${photoIdx}})">🖼️ Banco</button>${photos.length > 1 ? `<button type="button" class="mini-chip danger-chip" onclick="removeTravelPhoto(${photoIdx})">✕</button>` : ''}</div>`;
-  const photoCards = photos.slice(0, 3).map((photo, photoIdx) => {
+
+  const editBar = photoIdx => albumSuenosReadOnly ? '' : `
+    <div class="area-photo-actions">
+      <button type="button" class="mini-chip" onclick="triggerTravelPhotoUpload(${photoIdx})">📷 Subir</button>
+      <input id="travel-file-${photoIdx}" type="file" accept="image/*" style="display:none;" onchange="handleTravelPhotoFile(${photoIdx},event)" />
+      <button type="button" class="mini-chip" onclick="openPhotoBank({kind:'travel',photoIdx:${photoIdx}})">🖼️ Banco</button>
+      ${photos.length > 1 ? `<button type="button" class="mini-chip danger-chip" onclick="removeTravelPhoto(${photoIdx})">✕</button>` : ''}
+    </div>`;
+
+  const photoCards = photos.map((photo, photoIdx) => {
     const imgSrc = safeImageUrl(photo.src) || defaultTravelPage(currentMode).photos[0].src;
-    return `<div class="area-photo-slot"><div class="washi ${WASHI_CLS[photoIdx % 4]}"></div><div class="area-polaroid"><div class="area-polaroid-img"><img src="${htmlEsc(imgSrc)}" alt="${htmlEsc(photo.caption || 'Viaje')}" loading="lazy" /></div><input type="text" class="area-photo-caption" maxlength="120" value="${htmlEsc(photo.caption || '')}" placeholder="Pie de foto o recuerdo..." oninput="updateTravelPhotoCaption(${photoIdx},this.value)"${roAttr} />${editBar(photoIdx)}</div></div>`;
+    return `
+      <div class="area-photo-slot">
+        <div class="washi ${WASHI_CLS[photoIdx % 4]}"></div>
+        <div class="area-polaroid">
+          <div class="area-polaroid-img">
+            <img src="${htmlEsc(imgSrc)}" alt="${htmlEsc(photo.caption || 'Viaje')}" loading="lazy" />
+          </div>
+          <input type="text" class="area-photo-caption" maxlength="120" value="${htmlEsc(photo.caption || '')}" placeholder="Pie de foto o destino..." oninput="updateTravelPhotoCaption(${photoIdx},this.value)"${roAttr} />
+          ${editBar(photoIdx)}
+        </div>
+      </div>`;
   }).join('');
-  const canAddPhoto = !albumSuenosReadOnly && photos.length < 3;
-  host.innerHTML = `<section id="page-13" class="book-page${currentPage === 13 ? ' active' : ''}"><div class="area-page-head"><div><p class="eyebrow">Página 13 de ${TOTAL_PAGES} · Hoja de Viajes</p><h2 class="page-title" style="margin-bottom:4px;">✈ Hoja de Viajes</h2><p class="muted" style="margin:0;">Destinos soñados, aventura y recuerdos</p></div><span class="area-score-pill">${photos.length}/3 fotos</span></div><div class="area-spread"><div class="area-gallery-col"><div class="area-gallery-head"><span class="field-label" style="margin:0;">Fotos e inspiración visual (${photos.length}/3)</span>${canAddPhoto ? '<button type="button" class="btn-light" style="padding:6px 12px;font-size:12px;" onclick="addTravelPhoto()">+ Agregar foto</button>' : ''}</div><div class="area-photos-grid count-${photos.length}">${photoCards}</div></div><div class="area-writing-col"><div class="field-card sage" style="margin-top:0;"><label class="field-label" for="travel-page-title">${fam ? 'Nuestro sueño de viajes' : 'Mi sueño de viajes'}</label><input id="travel-page-title" type="text" maxlength="140" value="${htmlEsc(pageData.title || '')}" oninput="updateTravelField('title',this.value)"${roAttr} /></div><div class="field-card" style="background:#FFFFFF;"><label class="field-label" for="travel-page-reflection">Espacio de escritura y reflexión</label><p class="area-prompt">${fam ? '¿Qué lugar de Colombia o del mundo sueñan con conocer y qué harían juntos allí?' : '¿Qué lugar de Colombia o del mundo sueñas conocer y cómo te imaginas ese viaje?'}</p><textarea id="travel-page-reflection" rows="6" maxlength="3000" placeholder="Escribe tus reflexiones, emociones y cómo se verá ese viaje..." oninput="updateTravelField('reflection',this.value)"${roAttr}>${htmlEsc(pageData.reflection || '')}</textarea></div><div class="area-plan-grid"><div class="field-card sky" style="margin-top:0;"><label class="field-label" for="travel-page-step">Primer paso concreto</label><input id="travel-page-step" type="text" maxlength="500" value="${htmlEsc(pageData.step || '')}" placeholder="¿Cuál será la primera acción?" oninput="updateTravelField('step',this.value)"${roAttr} /></div><div class="field-card terracotta" style="margin-top:0;"><label class="field-label" for="travel-page-owner">Responsable / Fecha</label><input id="travel-page-owner" type="text" maxlength="160" value="${htmlEsc(pageData.owner || '')}" placeholder="Ej. Todos · Marzo ${albumYear}" oninput="updateTravelField('owner',this.value)"${roAttr} /></div></div><div style="margin-top:12px;" data-album-edit-only="1"><button type="button" class="btn-forest" onclick="saveWithToast('¡Hoja de Viajes guardada!')">Guardar Hoja de Viajes</button></div></div></div></section>`;
+
+  const canAddPhoto = !albumSuenosReadOnly && photos.length < MAX_PHOTOS;
+  const countryOptions = WORLD_COUNTRIES.map(c =>
+    `<option value="${htmlEsc(c.country)}"${c.country === mapDraftPin.country ? ' selected' : ''}>${htmlEsc(c.country)} (${htmlEsc(c.region)})</option>`
+  ).join('');
+
+  const destPills = destinations.length
+    ? destinations.map((d, idx) => `
+      <span class="world-dest-pill">
+        <span>📍 <strong>${htmlEsc(d.country)}</strong>${d.place ? ' · ' + htmlEsc(d.place) : ''}${d.note ? ' <em>(' + htmlEsc(d.note) + ')</em>' : ''}</span>
+        ${albumSuenosReadOnly ? '' : `<button type="button" class="world-dest-remove" onclick="removeMapDestination(${idx})" title="Quitar destino">✕</button>`}
+      </span>`).join('')
+    : '<p class="muted" style="margin:6px 0 0;">Haz clic en cualquier punto del mapamundi o elige un país abajo para marcar tus destinos soñados.</p>';
+
+  host.innerHTML = `
+    <section id="page-13" class="book-page${currentPage === 13 ? ' active' : ''}" data-theme="viajes">
+      <div class="area-page-head">
+        <div>
+          <p class="eyebrow">Hoja de Viajes · Destinos Soñados</p>
+          <h2 class="page-title" style="margin-bottom:4px;">✈ Hoja de Viajes y Mapamundi</h2>
+          <p class="muted" style="margin:0;">Marca en el mapa los países y lugares que sueñas conocer, y arma tu galería con hasta ${MAX_PHOTOS} fotos.</p>
+        </div>
+        <span class="area-score-pill">📍 ${destinations.length} destino(s) · ${photos.length}/${MAX_PHOTOS} fotos</span>
+      </div>
+
+      <!-- MAPAMUNDI INTERACTIVO -->
+      <div class="world-map-card">
+        <div class="world-map-head">
+          <div>
+            <p class="eyebrow" style="margin:0;">Mapamundi Interactivo</p>
+            <h3 class="sub-title" style="margin:2px 0 0; font-size:22px;">¿A qué país y lugar quieres viajar en ${albumYear}?</h3>
+          </div>
+          <span class="muted" style="font-size:12px;">Haz clic en el mapa o elige un país para poner tu pin 📍</span>
+        </div>
+
+        <div id="world-map-stage" class="world-map-stage" onclick="handleWorldMapClick(event)" role="region" aria-label="Mapamundi interactivo para elegir destinos">
+          ${worldMapSvgMarkup()}
+          <div id="world-map-pins" class="world-map-pins"></div>
+        </div>
+
+        <div class="world-map-controls" data-album-edit-only="1">
+          <label class="field-label" style="margin:0;">Elegir país
+            <select id="world-country-select" onchange="selectWorldCountry(this.value)">
+              ${countryOptions}
+            </select>
+          </label>
+          <label class="field-label" style="margin:0;">País (o escribe otro)
+            <input id="world-country-input" type="text" maxlength="80" value="${htmlEsc(mapDraftPin.country || 'Colombia')}" placeholder="Ej. Colombia, Italia, Japón..." oninput="updateDraftCountryText(this.value)" />
+          </label>
+          <label class="field-label" style="margin:0;">Ciudad o lugar
+            <input id="world-place-input" type="text" maxlength="120" value="${htmlEsc(mapDraftPin.place || '')}" placeholder="Ej. Cartagena, París, Kioto..." oninput="updateDraftPlaceText(this.value)" />
+          </label>
+          <label class="field-label" style="margin:0;">¿Cuándo o con quién?
+            <input id="world-note-input" type="text" maxlength="200" placeholder="Ej. Vacaciones de julio" />
+          </label>
+          <button type="button" class="btn-gold" style="height:40px; justify-content:center;" onclick="addMapDestination()">📍 Agregar al mapa</button>
+        </div>
+
+        <div class="world-map-quick" data-album-edit-only="1">
+          <span class="muted" style="font-size:11px; font-weight:700; align-self:center;">Destinos rápidos:</span>
+          ${QUICK_WORLD_DESTINATIONS.map((item, idx) =>
+            `<button type="button" class="world-quick-chip" onclick="quickAddWorldDestination(${idx})">+ ${htmlEsc(item.place)}</button>`
+          ).join('')}
+        </div>
+
+        <div class="world-dest-list">${destPills}</div>
+      </div>
+
+      <!-- GALERÍA (HASTA 10 FOTOS) + REFLEXIÓN -->
+      <div class="area-spread">
+        <div class="area-gallery-col">
+          <div class="area-gallery-head">
+            <span class="field-label" style="margin:0;">Fotos e inspiración de viajes (${photos.length}/${MAX_PHOTOS})</span>
+            ${canAddPhoto ? `
+              <div class="area-gallery-actions">
+                <button type="button" class="btn-light" style="padding:6px 11px; font-size:11px;" onclick="openPhotoBank({kind:'travel',append:true})">🖼️ + Del banco</button>
+                <button type="button" class="btn-light" style="padding:6px 11px; font-size:11px;" onclick="triggerTravelAppendUpload()">📷 + Subir</button>
+                <input id="travel-append-file" type="file" accept="image/*" style="display:none;" onchange="handleTravelAppendFile(event)" />
+              </div>` : ''}
+          </div>
+          <div class="area-photos-grid count-${photos.length}">${photoCards}</div>
+        </div>
+
+        <div class="area-writing-col">
+          <div class="field-card sage" style="margin-top:0;">
+            <label class="field-label" for="travel-page-title">${fam ? 'Nuestro sueño de viajes' : 'Mi sueño de viajes'}</label>
+            <input id="travel-page-title" type="text" maxlength="140" value="${htmlEsc(pageData.title || '')}" oninput="updateTravelField('title',this.value)"${roAttr} />
+          </div>
+          <div class="field-card card-white">
+            <label class="field-label" for="travel-page-reflection">Espacio de escritura y reflexión</label>
+            <p class="area-prompt">${fam ? '¿Qué lugar de Colombia o del mundo sueñan con conocer y qué experiencias quieren vivir juntos allí?' : '¿Qué lugar de Colombia o del mundo sueñas conocer y cómo te imaginas ese viaje?'}</p>
+            <textarea id="travel-page-reflection" rows="6" maxlength="3000" placeholder="Escribe tus reflexiones, emociones y cómo se verá ese viaje..." oninput="updateTravelField('reflection',this.value)"${roAttr}>${htmlEsc(pageData.reflection || '')}</textarea>
+          </div>
+          <div class="area-plan-grid">
+            <div class="field-card sky" style="margin-top:0;">
+              <label class="field-label" for="travel-page-step">Primer paso concreto</label>
+              <input id="travel-page-step" type="text" maxlength="500" value="${htmlEsc(pageData.step || '')}" placeholder="¿Cuál será la primera acción?" oninput="updateTravelField('step',this.value)"${roAttr} />
+            </div>
+            <div class="field-card terracotta" style="margin-top:0;">
+              <label class="field-label" for="travel-page-owner">Responsable / Fecha</label>
+              <input id="travel-page-owner" type="text" maxlength="160" value="${htmlEsc(pageData.owner || '')}" placeholder="Ej. Todos · Julio ${albumYear}" oninput="updateTravelField('owner',this.value)"${roAttr} />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="save-cta-bar" data-album-edit-only="1">
+        <button type="button" class="btn-save-hero" onclick="saveWithToast('¡Hoja de Viajes guardada con éxito!')">
+          <span>✦</span> Guardar Hoja de Viajes <span>✦</span>
+        </button>
+      </div>
+    </section>`;
+
+  renderWorldMapPins();
 }
 
 function updateTravelField(field, value) { if (albumSuenosReadOnly) return; appData.travelPage ||= defaultTravelPage(currentMode); appData.travelPage[field] = value; persist(); }
 function updateTravelPhotoCaption(index, value) { if (albumSuenosReadOnly || !appData.travelPage?.photos?.[index]) return; appData.travelPage.photos[index].caption = value; persist(); }
 function triggerTravelPhotoUpload(index) { if (!albumSuenosReadOnly) document.getElementById('travel-file-' + index)?.click(); }
+function triggerTravelAppendUpload() { if (!albumSuenosReadOnly) document.getElementById('travel-append-file')?.click(); }
 async function handleTravelPhotoFile(index, event) {
   if (albumSuenosReadOnly) return;
   const file = event.target.files?.[0]; event.target.value = ''; if (!file) return;
-  try { const compressed = await compressImageFile(file, 680, 68000); appData.travelPage.photos[index].src = compressed; renderTravelPage(); applyAlbumReadOnly(); await persist({ immediate: true, successMsg: 'Foto guardada en Hoja de Viajes' }); } catch (error) { showToast(error?.message || 'No pudimos cargar la foto.', true); }
+  try {
+    showToast('Optimizando foto…');
+    const compressed = await compressImageFile(file, 680, 62000);
+    appData.travelPage.photos[index].src = compressed;
+    renderTravelPage(); applyAlbumReadOnly();
+    await persist({ immediate: true, successMsg: 'Foto guardada en Hoja de Viajes' });
+  } catch (error) { showToast(error?.message || 'No pudimos cargar la foto.', true); }
+}
+async function handleTravelAppendFile(event) {
+  if (albumSuenosReadOnly) return;
+  const file = event.target.files?.[0]; event.target.value = ''; if (!file) return;
+  appData.travelPage ||= defaultTravelPage(currentMode); appData.travelPage.photos ||= [];
+  if (appData.travelPage.photos.length >= MAX_PHOTOS) { showToast(`Puedes agregar hasta ${MAX_PHOTOS} fotos en esta hoja.`, true); return; }
+  try {
+    showToast('Optimizando foto…');
+    const compressed = await compressImageFile(file, 680, 62000);
+    appData.travelPage.photos.push({ src: compressed, caption: '' });
+    renderTravelPage(); applyAlbumReadOnly();
+    await persist({ immediate: true, successMsg: 'Nueva foto agregada en Hoja de Viajes' });
+  } catch (error) { showToast(error?.message || 'No pudimos cargar la foto.', true); }
 }
 function addTravelPhoto() {
   if (albumSuenosReadOnly) return;
   appData.travelPage ||= defaultTravelPage(currentMode); appData.travelPage.photos ||= [];
-  if (appData.travelPage.photos.length >= 3) return;
+  if (appData.travelPage.photos.length >= MAX_PHOTOS) return;
   const categories = (window.ALBUM_SUENOS_PHOTOS?.categories || []).filter(category => ['viajes-nacionales', 'viajes-internacionales'].includes(category.key));
   const items = categories.flatMap(category => category.items.map(item => ({ ...item, category: category.key })));
   const remote = items[appData.travelPage.photos.length % Math.max(1, items.length)];
@@ -1038,6 +1633,11 @@ function triggerAreaPhotoUpload(areaIdx, photoIdx) {
   document.getElementById(`area-file-${areaIdx}-${photoIdx}`)?.click();
 }
 
+function triggerAreaAppendUpload(areaIdx) {
+  if (albumSuenosReadOnly) return;
+  document.getElementById(`area-append-file-${areaIdx}`)?.click();
+}
+
 async function handleAreaPhotoFile(areaIdx, photoIdx, e) {
   if (albumSuenosReadOnly) return;
   const file = e.target.files?.[0];
@@ -1045,7 +1645,7 @@ async function handleAreaPhotoFile(areaIdx, photoIdx, e) {
   if (!file) return;
   try {
     showToast('Optimizando foto…');
-    const compressed = await compressImageFile(file, 680, 68000);
+    const compressed = await compressImageFile(file, 680, 62000);
     appData.areaPages[areaIdx].photos[photoIdx].src = compressed;
     renderAreaPages();
     applyAlbumReadOnly();
@@ -1055,10 +1655,32 @@ async function handleAreaPhotoFile(areaIdx, photoIdx, e) {
   }
 }
 
+async function handleAreaAppendFile(areaIdx, e) {
+  if (albumSuenosReadOnly) return;
+  const file = e.target.files?.[0];
+  e.target.value = '';
+  if (!file) return;
+  const list = appData.areaPages[areaIdx].photos;
+  if (list.length >= MAX_PHOTOS) {
+    showToast(`Puedes agregar hasta ${MAX_PHOTOS} fotos por área.`, true);
+    return;
+  }
+  try {
+    showToast('Optimizando foto…');
+    const compressed = await compressImageFile(file, 680, 62000);
+    list.push({ src: compressed, caption: '' });
+    renderAreaPages();
+    applyAlbumReadOnly();
+    await persist({ immediate: true, successMsg: 'Nueva foto agregada en ' + AREAS[areaIdx] });
+  } catch (error) {
+    showToast(error?.message || 'No pudimos cargar la foto.', true);
+  }
+}
+
 function addAreaPhoto(areaIdx) {
   if (albumSuenosReadOnly) return;
   const list = appData.areaPages[areaIdx].photos;
-  if (list.length >= 3) return;
+  if (list.length >= MAX_PHOTOS) return;
   const categoryKey = ['espiritual', 'personal', 'disfrute', 'social-familiar', 'finanzas', 'trabajo', 'pareja', 'salud', 'proposito'][areaIdx];
   const remote = window.ALBUM_SUENOS_PHOTOS?.categories?.find(category => category.key === categoryKey);
   const remoteItem = remote?.items?.[list.length % (remote?.items?.length || 1)];
@@ -1084,7 +1706,7 @@ function removeAreaPhoto(areaIdx, photoIdx) {
   persist();
 }
 
-// ========== BANCO DE FOTOS MODAL (18 ESCENAS POR ÁREA) ==========
+// ========== BANCO DE FOTOS MODAL (255 FOTOS REALES + 18 FALLBACK) ==========
 function openPhotoBank(target) {
   if (albumSuenosReadOnly) return;
   bankTarget = target === 'cover' ? { kind: 'cover' } : target;
@@ -1093,6 +1715,12 @@ function openPhotoBank(target) {
     : bankTarget?.kind === 'travel' ? 'viajes' : 'all';
   bankFilter = bankTarget?.kind === 'area' && !window.ALBUM_SUENOS_PHOTOS?.categories?.some(category => category.key === categoryKey)
     ? String(bankTarget.areaIdx) : categoryKey;
+  const titleEl = document.getElementById('photo-bank-title');
+  if (titleEl) {
+    titleEl.textContent = bankTarget?.append
+      ? 'Agregar una foto del banco (hasta 10 por hoja)'
+      : 'Elige una foto para tu Álbum';
+  }
   renderPhotoBankModal();
   document.getElementById('photo-bank-modal').classList.add('open');
 }
@@ -1104,8 +1732,8 @@ function setPhotoBankFilter(filterVal) {
 
 function renderPhotoBankModal() {
   const filtersEl = document.getElementById('photo-bank-filters');
+  const remoteCategories = window.ALBUM_SUENOS_PHOTOS?.categories || [];
   if (filtersEl) {
-    const remoteCategories = window.ALBUM_SUENOS_PHOTOS?.categories || [];
     const travelCount = remoteCategories.filter(category => category.key === 'viajes-nacionales' || category.key === 'viajes-internacionales').reduce((sum, item) => sum + item.items.length, 0);
     filtersEl.innerHTML = remoteCategories.length
       ? `<button type="button" class="bank-filter-pill ${bankFilter === 'all' ? 'active' : ''}" onclick="setPhotoBankFilter('all')">Todas (${remoteCategories.reduce((sum, item) => sum + item.items.length, 0)})</button><button type="button" class="bank-filter-pill ${bankFilter === 'viajes' ? 'active' : ''}" onclick="setPhotoBankFilter('viajes')">Viajes (${travelCount})</button>` + remoteCategories.map(category =>
@@ -1113,7 +1741,6 @@ function renderPhotoBankModal() {
       : `<button type="button" class="bank-filter-pill ${bankFilter === 'all' ? 'active' : ''}" onclick="setPhotoBankFilter('all')">Todas (18)</button>` + AREAS.map((area, idx) =>
         `<button type="button" class="bank-filter-pill ${bankFilter === String(idx) ? 'active' : ''}" onclick="setPhotoBankFilter('${idx}')">${htmlEsc(area)}</button>`).join('');
   }
-  const remoteCategories = window.ALBUM_SUENOS_PHOTOS?.categories || [];
   if (remoteCategories.length) {
     const categories = bankFilter === 'all' ? remoteCategories : bankFilter === 'viajes'
       ? remoteCategories.filter(category => category.key === 'viajes-nacionales' || category.key === 'viajes-internacionales')
@@ -1133,52 +1760,71 @@ function closePhotoBank() {
   document.getElementById('photo-bank-modal').classList.remove('open');
 }
 
+function applySelectedPhoto(url, title) {
+  if (bankTarget?.kind === 'cover') {
+    appData.coverPhoto = url;
+    renderPage1();
+    return true;
+  }
+  if (bankTarget?.kind === 'area') {
+    const list = appData.areaPages[bankTarget.areaIdx]?.photos;
+    if (!list) return false;
+    if (bankTarget.append) {
+      if (list.length >= MAX_PHOTOS) {
+        showToast(`Ya tienes ${MAX_PHOTOS} fotos en esta área.`, true);
+        return false;
+      }
+      list.push({ src: url, caption: title });
+    } else {
+      const slot = list[bankTarget.photoIdx];
+      if (slot) {
+        slot.src = url;
+        if (!slot.caption || AREAS.includes(slot.caption)) slot.caption = title;
+      }
+    }
+    renderAreaPages();
+    applyAlbumReadOnly();
+    return true;
+  }
+  if (bankTarget?.kind === 'travel') {
+    appData.travelPage ||= defaultTravelPage(currentMode);
+    appData.travelPage.photos ||= [];
+    const list = appData.travelPage.photos;
+    if (bankTarget.append) {
+      if (list.length >= MAX_PHOTOS) {
+        showToast(`Ya tienes ${MAX_PHOTOS} fotos en la Hoja de Viajes.`, true);
+        return false;
+      }
+      list.push({ src: url, caption: title });
+    } else {
+      const slot = list[bankTarget.photoIdx];
+      if (slot) {
+        slot.src = url;
+        if (!slot.caption) slot.caption = title;
+      }
+    }
+    renderTravelPage();
+    applyAlbumReadOnly();
+    return true;
+  }
+  return false;
+}
+
 function selectBankPhoto(id) {
   if (albumSuenosReadOnly) return;
   const item = PHOTO_BANK.find(x => x.id === id);
   if (!item) return;
-  const url = svgToDataUrl(item.svg);
-  if (bankTarget?.kind === 'cover') {
-    appData.coverPhoto = url;
-    renderPage1();
-  } else if (bankTarget?.kind === 'area') {
-    const slot = appData.areaPages[bankTarget.areaIdx]?.photos?.[bankTarget.photoIdx];
-    if (slot) {
-      slot.src = url;
-      if (!slot.caption || AREAS.includes(slot.caption)) slot.caption = item.name;
-    }
-    renderAreaPages();
-    applyAlbumReadOnly();
-  }
+  const ok = applySelectedPhoto(svgToDataUrl(item.svg), item.name);
   closePhotoBank();
-  persist({ immediate: true, successMsg: 'Foto seleccionada del banco' });
+  if (ok) persist({ immediate: true, successMsg: 'Foto agregada del banco' });
 }
 
 function selectRemoteBankPhoto(category, file, title) {
   if (albumSuenosReadOnly) return;
   const url = window.ALBUM_SUENOS_PHOTOS.baseUrl.replace(/\/$/, '') + '/' + file;
-  if (bankTarget?.kind === 'cover') {
-    appData.coverPhoto = url;
-    renderPage1();
-  } else if (bankTarget?.kind === 'area') {
-    const slot = appData.areaPages[bankTarget.areaIdx]?.photos?.[bankTarget.photoIdx];
-    if (slot) {
-      slot.src = url;
-      if (!slot.caption || slot.caption === AREAS[bankTarget.areaIdx]) slot.caption = title;
-    }
-    renderAreaPages();
-    applyAlbumReadOnly();
-  } else if (bankTarget?.kind === 'travel') {
-    const slot = appData.travelPage?.photos?.[bankTarget.photoIdx];
-    if (slot) {
-      slot.src = url;
-      if (!slot.caption) slot.caption = title;
-    }
-    renderTravelPage();
-    applyAlbumReadOnly();
-  }
+  const ok = applySelectedPhoto(url, title);
   closePhotoBank();
-  persist({ immediate: true, successMsg: 'Foto seleccionada del banco' });
+  if (ok) persist({ immediate: true, successMsg: 'Foto agregada del banco' });
 }
 
 // ========== PÁGINA 14: RASPA Y GANA MENSUAL (12 MESES BARAJABLES Y AL AZAR) ==========
@@ -1394,7 +2040,7 @@ function applyAlbumReadOnly() {
   document.querySelectorAll('.book-page input[type="text"], .book-page textarea').forEach(el => {
     el.readOnly = isRo;
   });
-  document.querySelectorAll('.book-page input[type="range"], .book-page input[type="color"], .book-page input[type="file"]').forEach(el => {
+  document.querySelectorAll('.book-page input[type="range"], .book-page input[type="color"], .book-page input[type="file"], .book-page select').forEach(el => {
     el.disabled = isRo;
   });
   document.querySelectorAll('.book-page button').forEach(button => {

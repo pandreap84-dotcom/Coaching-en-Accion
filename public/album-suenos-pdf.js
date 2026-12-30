@@ -156,15 +156,24 @@ function renderModeToPdf(writer, mode, modeKey, year, sectionOffset = 0) {
     });
   });
 
-  writer.sectionHeader(String(sectionOffset + 5), `Hoja de Viajes · ${label}`);
+  writer.sectionHeader(String(sectionOffset + 5), `Hoja de Viajes y Mapamundi · ${label}`);
   const travelPage = mode.travelPage && typeof mode.travelPage === 'object' ? mode.travelPage : {};
-  const travelPicks = Array.isArray(travelPage.photos) && travelPage.photos.length
-    ? travelPage.photos.map(photo => photo.caption || photo.src).filter(Boolean)
-    : (Array.isArray(mode.travel?.picks) ? mode.travel.picks : []);
+  const travelPhotos = Array.isArray(travelPage.photos) ? travelPage.photos : [];
+  const travelDests = Array.isArray(travelPage.destinations) ? travelPage.destinations : [];
+  const destLines = travelDests.map(d => {
+    const placeLabel = d.place ? `${d.place} (${d.country})` : d.country;
+    return d.note ? `• ${placeLabel} — ${d.note}` : `• ${placeLabel}`;
+  });
+  const legacyPicks = Array.isArray(mode.travel?.picks) ? mode.travel.picks : [];
+  const travelBody = destLines.length
+    ? destLines.join('\n')
+    : (legacyPicks.length ? legacyPicks.join('\n') : 'Aún no hay destinos marcados en el mapamundi.');
+  const photoCaptions = travelPhotos.map(p => p?.caption).filter(Boolean).join(', ');
   writer.drawCard({
-    title: travelPage.title || 'Destinos elegidos',
-    badge: `${travelPicks.length} seleccionado(s)`,
-    body: travelPicks.length ? travelPicks.join('\n') : 'Aún no hay destinos seleccionados.',
+    title: travelPage.title || 'Destinos soñados y mapamundi',
+    badge: `${travelDests.length} destino(s) · ${travelPhotos.length} foto(s)`,
+    meta: photoCaptions ? `Fotos: ${photoCaptions}` : '',
+    body: travelBody,
     lines: [
       { label: 'Reflexión', value: travelPage.reflection || mode.travel?.notes || 'Sin reflexión todavía.' },
       { label: 'Primer paso', value: travelPage.step || '—' },
@@ -249,8 +258,8 @@ export async function downloadAlbumSuenosPdf({
     subtitle: isDemo
       ? 'Demostración · Datos ficticios de ejemplo. Sin validez ni registro en base de datos.'
       : (includeBothModes
-         ? 'Informe completo con versiones Familiar y Personal (15 páginas).'
-         : (activeKey === 'personal' ? 'Edición Personal · 15 páginas' : 'Edición Familiar · 15 páginas')),
+         ? 'Informe completo con versiones Familiar y Personal.'
+         : (activeKey === 'personal' ? 'Edición Personal' : 'Edición Familiar')),
     metaPairs,
     kpis: [
       { label: 'Promedio rueda', value: wheelAvg === '—' ? '—' : `${wheelAvg}/10`, note: '9 áreas actuales' },
