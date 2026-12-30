@@ -53,9 +53,10 @@
       <button type="button" class="nav-pill" data-page="10" onclick="goToPage(10)">10. Pareja</button>
       <button type="button" class="nav-pill" data-page="11" onclick="goToPage(11)">11. Salud</button>
       <button type="button" class="nav-pill" data-page="12" onclick="goToPage(12)">12. Propósito</button>
-      <button type="button" class="nav-pill" data-page="13" onclick="goToPage(13)">13. Raspa y Gana</button>
-      <button type="button" class="nav-pill" data-page="14" onclick="goToPage(14)">14. Agradecimientos</button>
-      <span id="top-page-indicator" class="nav-indicator">Página 1 / 14</span>
+      <button type="button" class="nav-pill" data-page="13" onclick="goToPage(13)">13. Hoja de Viajes</button>
+      <button type="button" class="nav-pill" data-page="14" onclick="goToPage(14)">14. Raspa y Gana</button>
+      <button type="button" class="nav-pill" data-page="15" onclick="goToPage(15)">15. Agradecimientos</button>
+      <span id="top-page-indicator" class="nav-indicator">Página 1 / 15</span>
     </nav>
   </header>
 
@@ -222,10 +223,24 @@
           <!-- ========== PÁGINAS 4 A 12: 9 PÁGINAS DE SUEÑOS POR ÁREA ========== -->
           <div id="area-pages-host"></div>
 
-          <!-- ========== PÁGINA 13: RASPA Y GANA MENSUAL (12 MESES) ========== -->
+          <!-- ========== PÁGINA 13: HOJA DE VIAJES ========== -->
           <section id="page-13" class="book-page">
             <div style="text-align:center; max-width:760px; margin:0 auto;">
-              <p class="eyebrow">Página 13 · 12 Retos con Propósito (uno por cada mes)</p>
+              <p class="eyebrow">Página 13 · Destinos y recuerdos</p>
+              <h2 class="page-title">Hoja de Viajes</h2>
+              <p class="muted">Elige destinos nacionales e internacionales para inspirar tus próximos pasos.</p>
+            </div>
+            <div id="travel-national-grid" class="travel-photo-grid"></div>
+            <div id="travel-international-grid" class="travel-photo-grid"></div>
+            <label class="field-card sky travel-notes-label">Notas de viaje
+              <textarea id="travel-notes" rows="4" maxlength="3000" placeholder="Ideas, fechas y detalles que quieres recordar..." oninput="updateTravelNotes(this.value)"></textarea>
+            </label>
+          </section>
+
+          <!-- ========== PÁGINA 14: RASPA Y GANA MENSUAL (12 MESES) ========== -->
+          <section id="page-14" class="book-page">
+            <div style="text-align:center; max-width:760px; margin:0 auto;">
+              <p class="eyebrow">Página 14 · 12 Retos con Propósito (uno por cada mes)</p>
               <h2 class="page-title">Raspa y Gana Mensual 2027</h2>
               <p class="muted">Baraja los 12 retos, abre un mes al azar o elige el mes que desees y desliza tu dedo o mouse sobre la lámina dorada para descubrirlo.</p>
 
@@ -253,11 +268,11 @@
             </div>
           </section>
 
-          <!-- ========== PÁGINA 14: AGRADECIMIENTOS 2027 (CIERRE) ========== -->
-          <section id="page-14" class="book-page">
+          <!-- ========== PÁGINA 15: AGRADECIMIENTOS 2027 (CIERRE) ========== -->
+          <section id="page-15" class="book-page">
             <div style="display:flex; flex-wrap:wrap; align-items:flex-end; justify-content:space-between; gap:12px;">
               <div>
-                <p class="eyebrow">Página 14 · Cierre con Gratitud</p>
+                <p class="eyebrow">Página 15 · Cierre con Gratitud</p>
                 <h2 class="page-title" style="margin-bottom:4px;">Agradecimientos 2027</h2>
                 <p class="muted" style="margin:0;">Haz clic en cualquier mes para escribir tus agradecimientos reales y marcarlo con sello dorado.</p>
               </div>
@@ -272,7 +287,7 @@
         <!-- Barra inferior del libro -->
         <div class="book-footer">
           <button id="btn-prev" type="button" class="btn-forest" onclick="prevPage()">← Anterior</button>
-          <span id="footer-indicator" style="font-family:var(--serif); font-style:italic; font-weight:700; color:var(--forest); font-size:17px;">Página 1 de 14</span>
+          <span id="footer-indicator" style="font-family:var(--serif); font-style:italic; font-weight:700; color:var(--forest); font-size:17px;">Página 1 de 15</span>
           <button id="btn-next" type="button" class="btn-forest" onclick="nextPage()">Siguiente →</button>
         </div>
       </div>
@@ -321,6 +336,7 @@
 
 </div>
 
+<script src="/album-suenos-photos.js?v=__ASSET_VERSION__"></script>
 <script type="module" src="/album-suenos.js?v=__ASSET_VERSION__"></script>
 </body>
 </html>

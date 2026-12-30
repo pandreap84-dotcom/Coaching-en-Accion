@@ -51,6 +51,7 @@ for (const [path, file, type] of [
   ['/portada-floral.webp', 'portada-floral.webp', 'image/webp'],
   ['/album-de-los-suenos', 'album-suenos.html', 'text/html; charset=utf-8'],
   ['/album-suenos.js', 'album-suenos.js', 'text/javascript; charset=utf-8'],
+  ['/album-suenos-photos.js', 'album-suenos-photos.js', 'text/javascript; charset=utf-8'],
   ['/album-suenos-editor.js', 'album-suenos-editor.js', 'text/javascript; charset=utf-8'],
   ['/album-suenos-coach.js', 'album-suenos-coach.js', 'text/javascript; charset=utf-8'],
   ['/album-suenos-pdf.js', 'album-suenos-pdf.js', 'text/javascript; charset=utf-8'],

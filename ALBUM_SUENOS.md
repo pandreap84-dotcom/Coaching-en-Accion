@@ -1,20 +1,20 @@
 # Álbum de los Sueños (Versión 134)
 
-La versión 134 actualiza el segmento independiente `/album-de-los-suenos`, su panel de sesiones anuales para la coach y su explorador interactivo de 14 páginas.
+La versión 135 actualiza el segmento independiente `/album-de-los-suenos`, su panel de sesiones anuales, banco remoto de 255 fotos WebP y su explorador interactivo de 15 páginas.
 
 ## Flujo implementado
 
 - **Sesiones anuales compartibles:** la coach crea una sesión anual en `/coach?herramienta=album-suenos` (por ejemplo, *Álbum de los Sueños 2027*) y comparte un código `ALB-...` y enlace directo.
 - **Registro individual por persona o familia:** cada participante entra a la sesión del año, escribe su nombre o el de su familia en la portada y, al guardar, queda registrado con su propio álbum privado y su código personal `ANO-...` para retomarlo desde cualquier dispositivo.
-- **Libro interactivo de 14 páginas (Personal y Familiar):**
+- **Libro interactivo de 15 páginas (Personal y Familiar):**
   1. Portada y propósito (nombre editable, foto propia comprimida o banco curado, gratitud del año anterior y pregunta del año).
   2. Rueda de la Vida (9 áreas calificables del 1 al 10, colores personalizables y descarga PNG).
   3. Carta al Futuro (sobre interactivo editable y sellable).
   4–12. Nueve páginas de sueños — una por cada área (*Espiritualidad, Personal, Disfrute, Social/Familia, Finanzas, Trabajo, Pareja, Salud, Propósito/Sueños*) con galería de hasta 3 fotos por área, banco curado de 18 escenas con filtros por área y espacio de escritura y reflexión.
   13. Raspa y Gana Mensual: 12 tarjetas (Enero a Diciembre) con opción de barajar, abrir un mes al azar y raspar o revelar el reto.
   14. Agradecimientos: 12 meses editables con sello dorado.
-- **Explorador 100% interactivo en memoria (`/coach?explorar=album-suenos`):** reproduce las 14 páginas completas de forma editable en memoria (con botón *Reiniciar ejemplo* y PDF de demostración) sin crear sesiones ni escribir en D1.
-- **Panel de la coach:** lista sesiones anuales y las personas/familias registradas en cada una, con vista completa de las 14 páginas, descarga de PDF ejecutivo, reapertura de álbumes finalizados y eliminación segura con confirmación `ELIMINAR`.
+- **Explorador 100% interactivo en memoria (`/coach?explorar=album-suenos`):** reproduce las 15 páginas completas de forma editable en memoria, incluido el banco remoto y la Hoja de Viajes, sin crear sesiones ni escribir en D1.
+- **Panel de la coach:** lista sesiones anuales y las personas/familias registradas en cada una, con vista completa de las 15 páginas, descarga de PDF ejecutivo, reapertura de álbumes finalizados y eliminación segura con confirmación `ELIMINAR`.
 
 ## Persistencia (100% aditiva)
 

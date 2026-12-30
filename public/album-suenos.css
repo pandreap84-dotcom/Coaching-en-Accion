@@ -1155,6 +1155,10 @@
       max-width: 560px;
       margin: 0 auto 8px;
     }
+    .wheel-photo-bank-button{margin-top:8px;padding:6px 10px;font-size:11px}
+    .remote-bank-item{padding:0 0 8px;overflow:hidden}.remote-bank-item img{display:block;width:100%;aspect-ratio:3/2;object-fit:cover}.remote-bank-item span{display:block;padding:8px 8px 2px;font-weight:700}.remote-bank-item small{padding-bottom:0}.bank-filters{overflow-x:auto;flex-wrap:nowrap;scrollbar-width:thin;padding-bottom:4px}
+    .travel-photo-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:16px 0}.travel-section-title{grid-column:1/-1;font-family:var(--serif);font-size:24px;color:var(--forest);margin:8px 0 0}.travel-photo-card{border:1.5px solid var(--border);border-radius:16px;overflow:hidden;background:#fff;color:var(--forest);text-align:left;padding:0 0 9px;cursor:pointer;transition:transform .2s,border-color .2s}.travel-photo-card:hover{transform:translateY(-2px);border-color:var(--gold)}.travel-photo-card.selected{border:3px solid var(--gold);background:var(--sage)}.travel-photo-card img{display:block;width:100%;aspect-ratio:3/2;object-fit:cover}.travel-photo-card span,.travel-photo-card b{display:block;padding:7px 10px 0;font-size:12px}.travel-photo-card b{font-size:10px;color:var(--gold)}.travel-notes-label{display:block}.travel-notes-label textarea{margin-top:8px}
+    @media (max-width: 600px){.travel-photo-grid{grid-template-columns:1fr}.travel-section-title{font-size:21px}}
 
     @media print {
       .topbar, .book-footer, .app-footer, #toast, .modal-backdrop, [data-album-edit-only="1"], .area-photo-actions, .scratch-toolbar { display: none !important; }

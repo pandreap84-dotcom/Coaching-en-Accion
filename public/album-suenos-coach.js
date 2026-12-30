@@ -127,7 +127,8 @@ function modeSection(mode, label, modeKey, year) {
         '</article>';
       }).join('') +
     '</div>' +
-    '<h5>13. Raspa y Gana Mensual (12 retos)</h5>' +
+    '<h5>13. Hoja de Viajes</h5><dl class="album-detail-grid"><dt>Destinos elegidos</dt><dd>' + text((mode.travel?.picks || []).join(', ')) + '</dd><dt>Notas</dt><dd>' + text(mode.travel?.notes) + '</dd></dl>' +
+    '<h5>14. Raspa y Gana Mensual (12 retos)</h5>' +
     '<div class="album-month-summary">' +
       ALBUM_MONTHS.map((monthName, idx) => {
         const done = Boolean(scratchRevealed[idx]);
@@ -136,7 +137,7 @@ function modeSection(mode, label, modeKey, year) {
           (done ? esc(challenge) + ' · ✦' : '<em class="muted">Sin raspar</em>') + '</span>';
       }).join('') +
     '</div>' +
-    '<h5>14. Agradecimientos ' + esc(year) + '</h5>' +
+    '<h5>15. Agradecimientos ' + esc(year) + '</h5>' +
     '<div class="album-month-summary">' +
       ALBUM_MONTHS.map((monthName, index) => {
         const item = months[index] || { text: '', done: false };
@@ -488,7 +489,7 @@ export async function exploreAlbum(root) {
         '<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;">' +
           '<div>' +
             '<p class="mini">Explorador interactivo · Pruebas libres en memoria</p>' +
-            '<h2>Álbum de los Sueños (14 páginas)</h2>' +
+            '<h2>Álbum de los Sueños (15 páginas)</h2>' +
             '<p>Puedes probar todo libremente: escribir nombre, subir fotos o usar el banco curado, cambiar colores y puntajes 1–10, redactar la carta, llenar las 9 páginas de áreas, barajar y raspar los 12 retos y editar agradecimientos. No crea sesiones ni guarda datos en la base de datos.</p>' +
           '</div>' +
           '<button type="button" class="button" data-album-reset-demo>↺ Reiniciar ejemplo</button>' +

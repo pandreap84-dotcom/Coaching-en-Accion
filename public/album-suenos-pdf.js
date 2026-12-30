@@ -69,7 +69,7 @@ export function albumCodeFormat(value) {
 export function albumSafeImageUrl(value) {
   if (typeof value !== 'string') return '';
   const trimmed = value.trim();
-  return /^data:image\/(jpeg|jpg|png|webp|svg\+xml);(base64|charset=utf-8),/i.test(trimmed) ? trimmed : '';
+  return /^data:image\/(jpeg|jpg|png|webp|svg\+xml);(base64|charset=utf-8),/i.test(trimmed) || /^https:\/\/album-suenos-fotos\.pages\.dev\/[A-Za-z0-9._/-]+\.webp$/i.test(trimmed) ? trimmed : '';
 }
 
 function formatDateTime(ts) {
@@ -156,7 +156,16 @@ function renderModeToPdf(writer, mode, modeKey, year, sectionOffset = 0) {
     });
   });
 
-  writer.sectionHeader(String(sectionOffset + 5), `Raspa y Gana Mensual (12 meses) · ${label}`);
+  writer.sectionHeader(String(sectionOffset + 5), `Hoja de Viajes · ${label}`);
+  const travelPicks = Array.isArray(mode.travel?.picks) ? mode.travel.picks : [];
+  writer.drawCard({
+    title: 'Destinos elegidos',
+    badge: `${travelPicks.length} seleccionado(s)`,
+    body: travelPicks.length ? travelPicks.join('\n') : 'Aún no hay destinos seleccionados.',
+    lines: [{ label: 'Notas de viaje', value: mode.travel?.notes || 'Sin notas todavía.' }],
+  });
+
+  writer.sectionHeader(String(sectionOffset + 6), `Raspa y Gana Mensual (12 meses) · ${label}`);
   const scratch = mode.scratch || {};
   const order = Array.isArray(scratch.order) && scratch.order.length === 12
     ? scratch.order
@@ -174,7 +183,7 @@ function renderModeToPdf(writer, mode, modeKey, year, sectionOffset = 0) {
     ['left', 'left', 'center'],
   );
 
-  writer.sectionHeader(String(sectionOffset + 6), `Agradecimientos ${year} · ${label}`);
+  writer.sectionHeader(String(sectionOffset + 7), `Agradecimientos ${year} · ${label}`);
   const months = Array.isArray(mode.months) ? mode.months : [];
   const monthRows = ALBUM_MONTHS.map((name, index) => {
     const entry = months[index] || { text: '', done: false };
@@ -233,8 +242,8 @@ export async function downloadAlbumSuenosPdf({
     subtitle: isDemo
       ? 'Demostración · Datos ficticios de ejemplo. Sin validez ni registro en base de datos.'
       : (includeBothModes
-        ? 'Informe completo con versiones Familiar y Personal (14 páginas).'
-        : (activeKey === 'personal' ? 'Edición Personal · 14 páginas' : 'Edición Familiar · 14 páginas')),
+         ? 'Informe completo con versiones Familiar y Personal (15 páginas).'
+         : (activeKey === 'personal' ? 'Edición Personal · 15 páginas' : 'Edición Familiar · 15 páginas')),
     metaPairs,
     kpis: [
       { label: 'Promedio rueda', value: wheelAvg === '—' ? '—' : `${wheelAvg}/10`, note: '9 áreas actuales' },
@@ -246,7 +255,7 @@ export async function downloadAlbumSuenosPdf({
   if (includeBothModes) {
     renderModeToPdf(writer, modes.familiar || {}, 'familiar', yr, 0);
     writer.newPage();
-    renderModeToPdf(writer, modes.personal || {}, 'personal', yr, 6);
+    renderModeToPdf(writer, modes.personal || {}, 'personal', yr, 7);
   } else {
     renderModeToPdf(writer, activeMode, activeKey, yr, 0);
   }

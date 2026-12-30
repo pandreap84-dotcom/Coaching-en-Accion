@@ -7,6 +7,7 @@ const albumCodePattern = /^(?:alb|ano)[a-f0-9]{16}$/;
 const albumYear = value => Number.isInteger(value) && value >= 2020 && value <= 2100;
 const albumHexPattern = /^#[0-9a-f]{3}([0-9a-f]{3})?$/i;
 const albumImageDataPattern = /^data:image\/(jpeg|jpg|png|webp|svg\+xml);(base64|charset=utf-8),/i;
+const albumRemoteImagePattern = /^https:\/\/album-suenos-fotos\.pages\.dev\/[a-z0-9-]+\/[a-z0-9-]+\.webp$/;
 let albumSchemaReady = false;
 
 async function albumEnsureTables(db) {
@@ -56,7 +57,7 @@ const albumSafePhoto = (value, maxLength = 120000) => {
   if (typeof value !== 'string') return '';
   const trimmed = value.trim();
   if (!trimmed || trimmed.length > maxLength) return '';
-  return albumImageDataPattern.test(trimmed) ? trimmed : '';
+  return albumImageDataPattern.test(trimmed) || albumRemoteImagePattern.test(trimmed) ? trimmed : '';
 };
 
 const albumSafeWheel = (values, fallback) => {
@@ -107,6 +108,10 @@ const albumSanitizeMode = (raw, fallbackCurrent, fallbackExpected) => {
   const source = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
   const letterSource = source.letter && typeof source.letter === 'object' && !Array.isArray(source.letter) ? source.letter : {};
   const monthsSource = Array.isArray(source.months) ? source.months : [];
+  const travelSource = source.travel && typeof source.travel === 'object' && !Array.isArray(source.travel) ? source.travel : {};
+  const travelPicks = Array.isArray(travelSource.picks)
+    ? [...new Set(travelSource.picks.filter(item => typeof item === 'string' && /^(?:viajes-nacionales|viajes-internacionales)\/[a-z0-9-]+\.webp$/.test(item)).slice(0, 100))]
+    : [];
 
   return {
     ownerName: albumCleanText(source.ownerName, 120),
@@ -125,6 +130,10 @@ const albumSanitizeMode = (raw, fallbackCurrent, fallbackExpected) => {
     },
     areaPages: albumSafeAreaPages(source.areaPages),
     scratch: albumSafeScratch(source.scratch),
+    travel: {
+      picks: travelPicks,
+      notes: albumCleanText(travelSource.notes, 3000),
+    },
     months: Array.from({ length: 12 }, (_, index) => {
       const item = monthsSource[index] && typeof monthsSource[index] === 'object' ? monthsSource[index] : {};
       const text = albumCleanText(item.text, 1500);
