@@ -1,6 +1,6 @@
-# Álbum de los Sueños (Versión 134)
+# Álbum de los Sueños (Versión 136)
 
-La versión 135 actualiza el segmento independiente `/album-de-los-suenos`, su panel de sesiones anuales, banco remoto de 255 fotos WebP y su explorador interactivo de 15 páginas.
+La versión 136 actualiza el segmento independiente `/album-de-los-suenos`, su panel de sesiones anuales, banco remoto de 255 fotos WebP y su explorador interactivo de 15 páginas con Hoja de Viajes integrada al patrón de las áreas (misma estructura: fotos, título, reflexión, primer paso y responsable/fecha).
 
 ## Flujo implementado
 

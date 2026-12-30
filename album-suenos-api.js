@@ -103,6 +103,20 @@ const albumSafeAreaPages = rawPages => {
     };
   });
 };
+const albumSafeTravelPage = rawPage => {
+  const source = rawPage && typeof rawPage === 'object' && !Array.isArray(rawPage) ? rawPage : {};
+  const photos = (Array.isArray(source.photos) ? source.photos : []).slice(0, 3).map(photo => ({
+    src: albumSafePhoto(photo?.src, 85000),
+    caption: albumCleanText(photo?.caption, 120),
+  })).filter(photo => photo.src || photo.caption);
+  return {
+    title: albumCleanText(source.title, 140),
+    reflection: albumCleanText(source.reflection, 3000),
+    step: albumCleanText(source.step, 500),
+    owner: albumCleanText(source.owner, 160),
+    photos,
+  };
+};
 
 const albumSanitizeMode = (raw, fallbackCurrent, fallbackExpected) => {
   const source = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
@@ -129,6 +143,7 @@ const albumSanitizeMode = (raw, fallbackCurrent, fallbackExpected) => {
       sealed: Boolean(letterSource.sealed),
     },
     areaPages: albumSafeAreaPages(source.areaPages),
+    travelPage: albumSafeTravelPage(source.travelPage),
     scratch: albumSafeScratch(source.scratch),
     travel: {
       picks: travelPicks,

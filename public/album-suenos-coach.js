@@ -127,7 +127,7 @@ function modeSection(mode, label, modeKey, year) {
         '</article>';
       }).join('') +
     '</div>' +
-    '<h5>13. Hoja de Viajes</h5><dl class="album-detail-grid"><dt>Destinos elegidos</dt><dd>' + text((mode.travel?.picks || []).join(', ')) + '</dd><dt>Notas</dt><dd>' + text(mode.travel?.notes) + '</dd></dl>' +
+    '<h5>13. Hoja de Viajes</h5><dl class="album-detail-grid"><dt>Título</dt><dd>' + text(mode.travelPage?.title) + '</dd><dt>Fotos</dt><dd>' + text((mode.travelPage?.photos || []).map(photo => photo.caption || photo.src).join(', ') || (mode.travel?.picks || []).join(', ')) + '</dd><dt>Reflexión</dt><dd>' + text(mode.travelPage?.reflection || mode.travel?.notes) + '</dd><dt>Primer paso</dt><dd>' + text(mode.travelPage?.step) + '</dd><dt>Responsable / fecha</dt><dd>' + text(mode.travelPage?.owner) + '</dd></dl>' +
     '<h5>14. Raspa y Gana Mensual (12 retos)</h5>' +
     '<div class="album-month-summary">' +
       ALBUM_MONTHS.map((monthName, idx) => {

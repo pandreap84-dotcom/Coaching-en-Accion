@@ -176,6 +176,25 @@ function defaultAreaPhoto(areaIdx) {
   return svgToDataUrl(item.svg);
 }
 
+function defaultTravelPage(mode) {
+  const fam = mode === 'familiar';
+  const cats = window.ALBUM_SUENOS_PHOTOS?.categories || [];
+  const base = (window.ALBUM_SUENOS_PHOTOS?.baseUrl || '').replace(/\/$/, '');
+  const pick = (key) => {
+    const item = cats.find(c => c.key === key)?.items?.[0];
+    return item ? { src: base + '/' + item.file, caption: item.title } : null;
+  };
+  const remote = [pick('viajes-nacionales'), pick('viajes-internacionales')].filter(Boolean);
+  const fallback = [{ src: defaultAreaPhoto(2), caption: 'Inspiración de viaje' }];
+  return {
+    title: fam ? 'Nuestro sueño de viajes' : 'Mi sueño de viajes',
+    reflection: '',
+    step: '',
+    owner: fam ? `Familia · ${albumYear}` : `Yo · ${albumYear}`,
+    photos: (remote.length ? remote.slice(0, 2) : fallback),
+  };
+}
+
 function compressImageFile(file, maxDimension = 760, maxChars = 78000) {
   return new Promise((resolve, reject) => {
     if (!file || !String(file.type || '').startsWith('image/')) {
@@ -272,6 +291,7 @@ function defaultData(mode) {
       sealed: false,
     },
     areaPages: defaultAreaPages(mode),
+    travelPage: defaultTravelPage(mode),
     scratch: defaultScratch(),
     travel: { picks: [], notes: '' },
     months: MONTHS.map(() => ({ text: '', done: false })),
@@ -319,6 +339,26 @@ function normalizeModeData(mode, raw) {
     };
   });
 
+  const legacyTravel = src.travel && typeof src.travel === 'object' ? src.travel : {};
+  const travelRaw = src.travelPage && typeof src.travelPage === 'object' ? src.travelPage : {};
+  const travelDefaults = base.travelPage;
+  const legacyTravelPhotos = Array.isArray(legacyTravel.picks) ? legacyTravel.picks.map(file => {
+    const item = (window.ALBUM_SUENOS_PHOTOS?.categories || []).flatMap(category => category.items).find(photo => photo.file === file);
+    return item && window.ALBUM_SUENOS_PHOTOS?.baseUrl ? { src: window.ALBUM_SUENOS_PHOTOS.baseUrl.replace(/\/$/, '') + '/' + item.file, caption: item.title } : null;
+  }).filter(Boolean) : [];
+  const travelPhotosSource = Array.isArray(travelRaw.photos) ? travelRaw.photos : legacyTravelPhotos;
+  const travelPhotos = travelPhotosSource.slice(0, 3).map(photo => ({
+    src: safeImageUrl(photo?.src) || '',
+    caption: typeof photo?.caption === 'string' ? photo.caption : '',
+  })).filter(photo => photo.src);
+  const travelPage = {
+    title: typeof travelRaw.title === 'string' && travelRaw.title.trim() ? travelRaw.title : travelDefaults.title,
+    reflection: typeof travelRaw.reflection === 'string' ? travelRaw.reflection : (typeof legacyTravel.notes === 'string' ? legacyTravel.notes : ''),
+    step: typeof travelRaw.step === 'string' ? travelRaw.step : '',
+    owner: typeof travelRaw.owner === 'string' ? travelRaw.owner : travelDefaults.owner,
+    photos: travelPhotos.length ? travelPhotos : travelDefaults.photos,
+  };
+
   const rawScratch = src.scratch && typeof src.scratch === 'object' ? src.scratch : {};
   const rawOrder = Array.isArray(rawScratch.order) ? rawScratch.order.map(n => Math.trunc(Number(n))) : [];
   const validOrder = rawOrder.length === 12 &&
@@ -357,6 +397,7 @@ function normalizeModeData(mode, raw) {
       sealed: Boolean(letterSrc.sealed),
     },
     areaPages,
+    travelPage,
     scratch,
     travel: {
       picks: Array.isArray(travelSrc.picks) ? travelSrc.picks.filter(item => typeof item === 'string').slice(0, 100) : [],
@@ -942,6 +983,43 @@ function renderAreaPages() {
   }).join('');
 }
 
+function renderTravelPage() {
+  const host = document.getElementById('travel-page-host');
+  if (!host) return;
+  const fam = currentMode === 'familiar';
+  const pageData = appData.travelPage || defaultTravelPage(currentMode);
+  const photos = Array.isArray(pageData.photos) && pageData.photos.length ? pageData.photos : defaultTravelPage(currentMode).photos;
+  const roAttr = albumSuenosReadOnly ? ' readonly' : '';
+  const editBar = (photoIdx) => albumSuenosReadOnly ? '' : `<div class="area-photo-actions"><button type="button" class="mini-chip" onclick="triggerTravelPhotoUpload(${photoIdx})">📷 Subir foto</button><input id="travel-file-${photoIdx}" type="file" accept="image/*" style="display:none;" onchange="handleTravelPhotoFile(${photoIdx},event)" /><button type="button" class="mini-chip" onclick="openPhotoBank({kind:'travel',photoIdx:${photoIdx}})">🖼️ Banco</button>${photos.length > 1 ? `<button type="button" class="mini-chip danger-chip" onclick="removeTravelPhoto(${photoIdx})">✕</button>` : ''}</div>`;
+  const photoCards = photos.slice(0, 3).map((photo, photoIdx) => {
+    const imgSrc = safeImageUrl(photo.src) || defaultTravelPage(currentMode).photos[0].src;
+    return `<div class="area-photo-slot"><div class="washi ${WASHI_CLS[photoIdx % 4]}"></div><div class="area-polaroid"><div class="area-polaroid-img"><img src="${htmlEsc(imgSrc)}" alt="${htmlEsc(photo.caption || 'Viaje')}" loading="lazy" /></div><input type="text" class="area-photo-caption" maxlength="120" value="${htmlEsc(photo.caption || '')}" placeholder="Pie de foto o recuerdo..." oninput="updateTravelPhotoCaption(${photoIdx},this.value)"${roAttr} />${editBar(photoIdx)}</div></div>`;
+  }).join('');
+  const canAddPhoto = !albumSuenosReadOnly && photos.length < 3;
+  host.innerHTML = `<section id="page-13" class="book-page${currentPage === 13 ? ' active' : ''}"><div class="area-page-head"><div><p class="eyebrow">Página 13 de ${TOTAL_PAGES} · Hoja de Viajes</p><h2 class="page-title" style="margin-bottom:4px;">✈ Hoja de Viajes</h2><p class="muted" style="margin:0;">Destinos soñados, aventura y recuerdos</p></div><span class="area-score-pill">${photos.length}/3 fotos</span></div><div class="area-spread"><div class="area-gallery-col"><div class="area-gallery-head"><span class="field-label" style="margin:0;">Fotos e inspiración visual (${photos.length}/3)</span>${canAddPhoto ? '<button type="button" class="btn-light" style="padding:6px 12px;font-size:12px;" onclick="addTravelPhoto()">+ Agregar foto</button>' : ''}</div><div class="area-photos-grid count-${photos.length}">${photoCards}</div></div><div class="area-writing-col"><div class="field-card sage" style="margin-top:0;"><label class="field-label" for="travel-page-title">${fam ? 'Nuestro sueño de viajes' : 'Mi sueño de viajes'}</label><input id="travel-page-title" type="text" maxlength="140" value="${htmlEsc(pageData.title || '')}" oninput="updateTravelField('title',this.value)"${roAttr} /></div><div class="field-card" style="background:#FFFFFF;"><label class="field-label" for="travel-page-reflection">Espacio de escritura y reflexión</label><p class="area-prompt">${fam ? '¿Qué lugar de Colombia o del mundo sueñan con conocer y qué harían juntos allí?' : '¿Qué lugar de Colombia o del mundo sueñas conocer y cómo te imaginas ese viaje?'}</p><textarea id="travel-page-reflection" rows="6" maxlength="3000" placeholder="Escribe tus reflexiones, emociones y cómo se verá ese viaje..." oninput="updateTravelField('reflection',this.value)"${roAttr}>${htmlEsc(pageData.reflection || '')}</textarea></div><div class="area-plan-grid"><div class="field-card sky" style="margin-top:0;"><label class="field-label" for="travel-page-step">Primer paso concreto</label><input id="travel-page-step" type="text" maxlength="500" value="${htmlEsc(pageData.step || '')}" placeholder="¿Cuál será la primera acción?" oninput="updateTravelField('step',this.value)"${roAttr} /></div><div class="field-card terracotta" style="margin-top:0;"><label class="field-label" for="travel-page-owner">Responsable / Fecha</label><input id="travel-page-owner" type="text" maxlength="160" value="${htmlEsc(pageData.owner || '')}" placeholder="Ej. Todos · Marzo ${albumYear}" oninput="updateTravelField('owner',this.value)"${roAttr} /></div></div><div style="margin-top:12px;" data-album-edit-only="1"><button type="button" class="btn-forest" onclick="saveWithToast('¡Hoja de Viajes guardada!')">Guardar Hoja de Viajes</button></div></div></div></section>`;
+}
+
+function updateTravelField(field, value) { if (albumSuenosReadOnly) return; appData.travelPage ||= defaultTravelPage(currentMode); appData.travelPage[field] = value; persist(); }
+function updateTravelPhotoCaption(index, value) { if (albumSuenosReadOnly || !appData.travelPage?.photos?.[index]) return; appData.travelPage.photos[index].caption = value; persist(); }
+function triggerTravelPhotoUpload(index) { if (!albumSuenosReadOnly) document.getElementById('travel-file-' + index)?.click(); }
+async function handleTravelPhotoFile(index, event) {
+  if (albumSuenosReadOnly) return;
+  const file = event.target.files?.[0]; event.target.value = ''; if (!file) return;
+  try { const compressed = await compressImageFile(file, 680, 68000); appData.travelPage.photos[index].src = compressed; renderTravelPage(); applyAlbumReadOnly(); await persist({ immediate: true, successMsg: 'Foto guardada en Hoja de Viajes' }); } catch (error) { showToast(error?.message || 'No pudimos cargar la foto.', true); }
+}
+function addTravelPhoto() {
+  if (albumSuenosReadOnly) return;
+  appData.travelPage ||= defaultTravelPage(currentMode); appData.travelPage.photos ||= [];
+  if (appData.travelPage.photos.length >= 3) return;
+  const categories = (window.ALBUM_SUENOS_PHOTOS?.categories || []).filter(category => ['viajes-nacionales', 'viajes-internacionales'].includes(category.key));
+  const items = categories.flatMap(category => category.items.map(item => ({ ...item, category: category.key })));
+  const remote = items[appData.travelPage.photos.length % Math.max(1, items.length)];
+  if (remote && window.ALBUM_SUENOS_PHOTOS?.baseUrl) appData.travelPage.photos.push({ src: window.ALBUM_SUENOS_PHOTOS.baseUrl.replace(/\/$/, '') + '/' + remote.file, caption: remote.title });
+  else appData.travelPage.photos.push(defaultTravelPage(currentMode).photos[0]);
+  renderTravelPage(); applyAlbumReadOnly(); persist();
+}
+function removeTravelPhoto(index) { if (albumSuenosReadOnly || appData.travelPage.photos.length <= 1) return; appData.travelPage.photos.splice(index, 1); renderTravelPage(); applyAlbumReadOnly(); persist(); }
+
 function updateAreaField(areaIdx, field, val) {
   if (albumSuenosReadOnly) return;
   appData.areaPages[areaIdx][field] = val;
@@ -1012,7 +1090,7 @@ function openPhotoBank(target) {
   bankTarget = target === 'cover' ? { kind: 'cover' } : target;
   const categoryKey = bankTarget?.kind === 'area'
     ? ['espiritual', 'personal', 'disfrute', 'social-familiar', 'finanzas', 'trabajo', 'pareja', 'salud', 'proposito'][bankTarget.areaIdx]
-    : 'all';
+    : bankTarget?.kind === 'travel' ? 'viajes' : 'all';
   bankFilter = bankTarget?.kind === 'area' && !window.ALBUM_SUENOS_PHOTOS?.categories?.some(category => category.key === categoryKey)
     ? String(bankTarget.areaIdx) : categoryKey;
   renderPhotoBankModal();
@@ -1028,15 +1106,18 @@ function renderPhotoBankModal() {
   const filtersEl = document.getElementById('photo-bank-filters');
   if (filtersEl) {
     const remoteCategories = window.ALBUM_SUENOS_PHOTOS?.categories || [];
+    const travelCount = remoteCategories.filter(category => category.key === 'viajes-nacionales' || category.key === 'viajes-internacionales').reduce((sum, item) => sum + item.items.length, 0);
     filtersEl.innerHTML = remoteCategories.length
-      ? `<button type="button" class="bank-filter-pill ${bankFilter === 'all' ? 'active' : ''}" onclick="setPhotoBankFilter('all')">Todas (${remoteCategories.reduce((sum, item) => sum + item.items.length, 0)})</button>` + remoteCategories.map(category =>
+      ? `<button type="button" class="bank-filter-pill ${bankFilter === 'all' ? 'active' : ''}" onclick="setPhotoBankFilter('all')">Todas (${remoteCategories.reduce((sum, item) => sum + item.items.length, 0)})</button><button type="button" class="bank-filter-pill ${bankFilter === 'viajes' ? 'active' : ''}" onclick="setPhotoBankFilter('viajes')">Viajes (${travelCount})</button>` + remoteCategories.map(category =>
         `<button type="button" class="bank-filter-pill ${bankFilter === category.key ? 'active' : ''}" onclick="setPhotoBankFilter('${htmlEsc(category.key)}')">${htmlEsc(category.label)} (${category.count})</button>`).join('')
       : `<button type="button" class="bank-filter-pill ${bankFilter === 'all' ? 'active' : ''}" onclick="setPhotoBankFilter('all')">Todas (18)</button>` + AREAS.map((area, idx) =>
         `<button type="button" class="bank-filter-pill ${bankFilter === String(idx) ? 'active' : ''}" onclick="setPhotoBankFilter('${idx}')">${htmlEsc(area)}</button>`).join('');
   }
   const remoteCategories = window.ALBUM_SUENOS_PHOTOS?.categories || [];
   if (remoteCategories.length) {
-    const categories = bankFilter === 'all' ? remoteCategories : remoteCategories.filter(category => category.key === bankFilter);
+    const categories = bankFilter === 'all' ? remoteCategories : bankFilter === 'viajes'
+      ? remoteCategories.filter(category => category.key === 'viajes-nacionales' || category.key === 'viajes-internacionales')
+      : remoteCategories.filter(category => category.key === bankFilter);
     document.getElementById('photo-bank-grid').innerHTML = categories.flatMap(category => category.items.map(item => `
       <button type="button" class="bank-item remote-bank-item" onclick="selectRemoteBankPhoto('${htmlEsc(category.key)}','${htmlEsc(item.file)}','${htmlEsc(item.title)}')">
         <img src="${htmlEsc(window.ALBUM_SUENOS_PHOTOS.baseUrl.replace(/\/$/, '') + '/' + item.file)}" alt="${htmlEsc(item.title)}" loading="lazy" />
@@ -1086,6 +1167,14 @@ function selectRemoteBankPhoto(category, file, title) {
       if (!slot.caption || slot.caption === AREAS[bankTarget.areaIdx]) slot.caption = title;
     }
     renderAreaPages();
+    applyAlbumReadOnly();
+  } else if (bankTarget?.kind === 'travel') {
+    const slot = appData.travelPage?.photos?.[bankTarget.photoIdx];
+    if (slot) {
+      slot.src = url;
+      if (!slot.caption) slot.caption = title;
+    }
+    renderTravelPage();
     applyAlbumReadOnly();
   }
   closePhotoBank();
@@ -1254,40 +1343,6 @@ function coverActiveScratch() {
   persist();
 }
 
-// ========== PÁGINA 13: HOJA DE VIAJES ==========
-function renderTravel() {
-  const picks = Array.isArray(appData.travel?.picks) ? appData.travel.picks : [];
-  const renderCategory = (elementId, categoryKey, label) => {
-    const target = document.getElementById(elementId);
-    if (!target) return;
-    const category = window.ALBUM_SUENOS_PHOTOS?.categories?.find(item => item.key === categoryKey);
-    target.innerHTML = '<h3 class="travel-section-title">' + htmlEsc(label) + '</h3>' + (category?.items?.length ? category.items.map(item => {
-      const selected = picks.includes(item.file);
-      const disabled = albumSuenosReadOnly ? ' disabled' : '';
-      return '<button type="button" class="travel-photo-card' + (selected ? ' selected' : '') + '" onclick="toggleTravelPick(\'' + htmlEsc(item.file) + '\')"' + disabled + '><img src="' + htmlEsc(window.ALBUM_SUENOS_PHOTOS.baseUrl.replace(/\/$/, '') + '/' + item.file) + '" alt="' + htmlEsc(item.title) + '" loading="lazy"><span>' + htmlEsc(item.title) + '</span><b>' + (selected ? '✓ Elegido' : 'Elegir destino') + '</b></button>';
-    }).join('') : '<p class="muted">El banco de fotos no está disponible en esta vista.</p>');
-  };
-  renderCategory('travel-national-grid', 'viajes-nacionales', 'Viajes nacionales · Colombia');
-  renderCategory('travel-international-grid', 'viajes-internacionales', 'Viajes internacionales');
-  const notes = document.getElementById('travel-notes');
-  if (notes) { notes.value = appData.travel?.notes || ''; notes.readOnly = albumSuenosReadOnly; }
-}
-function toggleTravelPick(file) {
-  if (albumSuenosReadOnly) return;
-  appData.travel ||= { picks: [], notes: '' };
-  appData.travel.picks ||= [];
-  appData.travel.picks = appData.travel.picks.includes(file)
-    ? appData.travel.picks.filter(item => item !== file)
-    : [...appData.travel.picks, file];
-  persist(); renderTravel();
-}
-function updateTravelNotes(value) {
-  if (albumSuenosReadOnly) return;
-  appData.travel ||= { picks: [], notes: '' };
-  appData.travel.notes = value;
-  persist();
-}
-
 // ========== PÁGINA 15: AGRADECIMIENTOS ==========
 function renderMonths() {
   document.getElementById('months-grid').innerHTML = MONTHS.map((m, i) => {
@@ -1380,7 +1435,7 @@ function renderAll() {
   renderWheelUI();
   renderPage3();
   renderAreaPages();
-  renderTravel();
+  renderTravelPage();
   renderScratchPage();
   renderMonths();
   applyAlbumReadOnly();

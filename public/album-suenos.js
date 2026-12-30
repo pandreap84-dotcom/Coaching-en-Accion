@@ -294,7 +294,7 @@ function installEditor() {
     }
   };
 
-  const version = document.querySelector('link[href*="album-suenos.css"]')?.href.split('v=')[1] || '135';
+  const version = document.querySelector('link[href*="album-suenos.css"]')?.href.split('v=')[1] || '136';
   const script = document.createElement('script');
   script.src = '/album-suenos-editor.js?v=' + encodeURIComponent(version);
   script.onload = () => window.albumSuenosEditorReady();

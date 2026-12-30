@@ -157,12 +157,19 @@ function renderModeToPdf(writer, mode, modeKey, year, sectionOffset = 0) {
   });
 
   writer.sectionHeader(String(sectionOffset + 5), `Hoja de Viajes · ${label}`);
-  const travelPicks = Array.isArray(mode.travel?.picks) ? mode.travel.picks : [];
+  const travelPage = mode.travelPage && typeof mode.travelPage === 'object' ? mode.travelPage : {};
+  const travelPicks = Array.isArray(travelPage.photos) && travelPage.photos.length
+    ? travelPage.photos.map(photo => photo.caption || photo.src).filter(Boolean)
+    : (Array.isArray(mode.travel?.picks) ? mode.travel.picks : []);
   writer.drawCard({
-    title: 'Destinos elegidos',
+    title: travelPage.title || 'Destinos elegidos',
     badge: `${travelPicks.length} seleccionado(s)`,
     body: travelPicks.length ? travelPicks.join('\n') : 'Aún no hay destinos seleccionados.',
-    lines: [{ label: 'Notas de viaje', value: mode.travel?.notes || 'Sin notas todavía.' }],
+    lines: [
+      { label: 'Reflexión', value: travelPage.reflection || mode.travel?.notes || 'Sin reflexión todavía.' },
+      { label: 'Primer paso', value: travelPage.step || '—' },
+      { label: 'Responsable / fecha', value: travelPage.owner || '—' },
+    ],
   });
 
   writer.sectionHeader(String(sectionOffset + 6), `Raspa y Gana Mensual (12 meses) · ${label}`);
