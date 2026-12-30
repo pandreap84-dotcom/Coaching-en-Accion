@@ -9,6 +9,7 @@ import { reinvencionHandler } from './reinvencion-api.js';
 import { teamsApi, teamsLinkSession, teamsLogrosSnapshot } from './teams-api.js';
 import { logrosApi } from './logros-api.js';
 import { procesosApi } from './procesos-api.js';
+import { albumSuenosApi } from './album-suenos-api.js';
 
 const discCode = value => typeof value === 'string' ? value.replace(/[-\s]/g, '').toLowerCase() : '';
 const discCodePattern = /^[a-f0-9]{16}$/;
@@ -245,6 +246,19 @@ export async function api(request, db, settings = {}) {
       if (origin && origin !== url.origin) return failure('Solicitud no válida.', 403);
       const { code } = await body() ?? {};
       return await ingresoDestino(db, code) ?? await resolveSessionEntry(db, code);
+    }
+    if (path === '/api/album-suenos-access') {
+      const origin = request.headers.get('Origin');
+      if (origin && origin !== url.origin) return failure('Solicitud no válida.', 403);
+      return await albumSuenosApi({ request, url, method, db, coach: false });
+    }
+    if (path === '/api/album-suenos' || path === '/api/album-suenos/') {
+      const origin = request.headers.get('Origin');
+      if (method !== 'GET' && origin && origin !== url.origin) return failure('Solicitud no válida.', 403);
+      const participantRequest = Boolean(url.searchParams.get('codigo') || request.headers.get('X-Participant-Key'));
+      if (participantRequest) return await albumSuenosApi({ request, url, method, db, coach: false });
+      const coach = await hasCoachSession(request, db, settings);
+      return await albumSuenosApi({ request, url, method, db, coach });
     }
     if (path === '/api/life-intake' || path.startsWith('/api/life-intake/')) {
       return await ingresoApi(request, db, settings, () => hasCoachSession(request, db, settings));
@@ -1249,6 +1263,13 @@ async function resolveSessionEntry(db, rawCode) {
   const code = discCode(rawCode);
   const unavailable = () => failure('No encontramos una sesión activa con ese código. Revísalo o pide el enlace a tu coach.', 404);
   const ambiguous = () => failure('El código coincide con más de una sesión. Pide a tu coach el enlace directo.', 409);
+  if (/^(?:alb|ano)[a-f0-9]{16}$/.test(code)) {
+    const album = await db.first(`SELECT a.id, y.year FROM album_suenos_albums a
+      LEFT JOIN album_suenos_years y ON y.album_id = a.id AND y.year_code = ?
+      WHERE a.access_code = ? OR y.year_code = ?`, code, code, code);
+    if (!album) return unavailable();
+    return reply({ destination: '/album-de-los-suenos?codigo=' + encodeURIComponent(code) });
+  }
   const logros = logrosCode(code);
   if (logros) {
     const active = await db.first('SELECT id FROM logros_sessions WHERE access_code = ? AND enabled = 1 AND archived = 0', logros);

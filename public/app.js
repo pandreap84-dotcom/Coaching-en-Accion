@@ -1905,6 +1905,15 @@ function loadProcesosModule() {
   return import(module);
 }
 
+function loadAlbumModule() {
+  const module = new URL('./album-suenos-coach.js', import.meta.url);
+  module.search = new URL(import.meta.url).search;
+  if (!document.querySelector('[data-album-style]')) {
+    const style = document.createElement('link'); style.rel = 'stylesheet'; style.href = '/album-suenos.css' + module.search; style.dataset.albumStyle = ''; document.head.append(style);
+  }
+  return import(module);
+}
+
 const coachCategories = {
   vida: { title: 'Coaching de Vida', tools: [...Object.entries(lifeIntakeTools).map(([key, [title]]) =>
     [title, '/coach?herramienta=' + key, key]), ['Rueda de la Vida', coachLifeWheelPath, 'rueda-vida'], ['DAFO de vida', coachLifeDafoPath, 'dafo-vida'], ['Árbol de la Vida', '/coach?herramienta=arbol', 'arbol'], ['Test DISC', '/coach?herramienta=disc', 'disc'],
@@ -1921,6 +1930,7 @@ const coachCategories = {
     ['Comunicación y regulación emocional', '/coach?herramienta=comunicacion-ejecutiva', 'comunicacion-ejecutiva'],
     ['Conversaciones de liderazgo', '/coach?herramienta=sesion-ejecutiva', 'sesion-ejecutiva'],
   ] },
+  album: { title: 'Álbum de los Sueños', tools: [['Álbum de los Sueños', '/coach?herramienta=album-suenos', 'album-suenos']] },
   seleccion: { title: 'Procesos de selección', tools: [
     ['Test DISC para procesos de selección', '/coach?herramienta=disc-seleccion', 'disc-seleccion'],
   ] },
@@ -2002,6 +2012,9 @@ async function openCoachPractice(id) {
   } else if (id === 'logros') {
     const { explorarLogros } = await loadLogrosModule();
     explorarLogros(target);
+  } else if (id === 'album-suenos') {
+    const { exploreAlbum } = await loadAlbumModule();
+    exploreAlbum(target);
   }
   app.setAttribute('aria-busy', 'false');
 }
@@ -2031,7 +2044,8 @@ function coachHome(stagesByCategory) {
   const knownTools = new Map(tools.map(tool => [tool[2], tool]));
   const stages = category === 'seleccion' ?
     [{ id: 'seleccion', label: 'Pruebas de selección', tools: ['disc-seleccion'] }] : stagesByCategory[category];
-  const sections = stages.map(({ id, label, tools: stageTools }) => {
+  const safeStages = stages || [{ id: 'album', label: 'Álbum personal', tools: ['album-suenos'] }];
+  const sections = safeStages.map(({ id, label, tools: stageTools }) => {
     const entries = stageTools.map(toolId => knownTools.get(toolId)).filter(Boolean);
     return '<section class="panel stacked" id="etapa-' + html(id) + '" aria-labelledby="titulo-' + html(id) + '">' +
       '<h3 id="titulo-' + html(id) + '">' + html(label) + '</h3>' +
@@ -2383,6 +2397,10 @@ async function init() {
           const { setupCoachLogros } = await loadLogrosModule();
           app.innerHTML = coachNavigation('equipos', coachLogrosPath, 'Sesión de logros') + '<div id="coach-logros"></div>';
           await setupCoachLogros(app.querySelector('#coach-logros'), { html });
+        } else if (coachTool === 'album-suenos') {
+          const { setupCoachAlbum } = await loadAlbumModule();
+          app.innerHTML = coachNavigation('album', '/coach?herramienta=album-suenos', 'Álbum de los Sueños') + '<div id="coach-album"></div>';
+          await setupCoachAlbum(app.querySelector('#coach-album'));
         } else if (Object.hasOwn(lifeIntakeTools, coachTool)) {
           const [title, kind] = lifeIntakeTools[coachTool];
           const { abrirCoachIngreso } = await loadLifeIntakeModule();

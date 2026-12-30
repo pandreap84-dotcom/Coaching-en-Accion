@@ -43,4 +43,17 @@ export const catalogContent = {
       ['Sesión de logros', 'Cierren el proceso revisando sus fortalezas en acción, la evolución de su Rueda de Equipos, sus saboteadores y poderes del sabio, el juego de los Cinco Superpoderes y un acto de gratitud y compromiso.'],
     ],
   },
+  '/album-de-los-suenos': {
+    heading: 'Álbum de los Sueños',
+    title: 'Álbum de los Sueños | Paola Andrea Peña',
+    description: 'Un espacio personal para guardar tus sueños, elegir un año y convertirlos en un primer paso.',
+    intro: 'Crea tu álbum anual, escribe lo que sueñas y vuelve después para consultar cada año con su código.',
+    service: '/#contacto',
+    cta: 'Conoce el Álbum de los Sueños',
+    cards: [
+      ['Álbum personal por año', 'Tu coach crea un acceso individual. Dentro del álbum eliges el año, guardas avances y decides cuándo finalizarlo.'],
+      ['Consulta posterior', 'Al finalizar un año recibes un código anual para consultar ese álbum en modo lectura.'],
+      ['PDF para conservar', 'Descarga o imprime tu álbum cuando quieras mediante un PDF generado en tu navegador.'],
+    ],
+  },
 };

@@ -49,6 +49,11 @@ for (const [path, file, type] of [
   ['/jspdf.js', '../node_modules/jspdf/dist/jspdf.umd.min.js', 'text/javascript; charset=utf-8'],
   ['/consejo.webp', 'consejo.webp', 'image/webp'],
   ['/portada-floral.webp', 'portada-floral.webp', 'image/webp'],
+  ['/album-de-los-suenos', 'album-suenos.html', 'text/html; charset=utf-8'],
+  ['/album-suenos.js', 'album-suenos.js', 'text/javascript; charset=utf-8'],
+  ['/album-suenos-editor.js', 'album-suenos-editor.js', 'text/javascript; charset=utf-8'],
+  ['/album-suenos-coach.js', 'album-suenos-coach.js', 'text/javascript; charset=utf-8'],
+  ['/album-suenos.css', 'album-suenos.css', 'text/css; charset=utf-8'],
 ]) {
   const binary = type.startsWith('image/');
   let body;
@@ -70,6 +75,10 @@ for (const [path, file, type] of [
 for (const path of catalogPaths) {
   assets[path] = { body: await readSiteHtml('catalogo-modalidad.html', path), type: 'text/html; charset=utf-8' };
 }
+if (catalogPaths.includes('/album-de-los-suenos')) {
+  assets['/album-de-los-suenos-catalog'] = assets['/album-de-los-suenos'];
+  assets['/album-de-los-suenos'] = { body: await readSiteHtml('album-suenos.html'), type: 'text/html; charset=utf-8' };
+}
 await mkdir('dist/server', { recursive: true });
 await mkdir('dist/.openai', { recursive: true });
 try {
@@ -89,6 +98,7 @@ const logrosApi = withoutImports(await readFile('logros-api.js', 'utf8'));
 const procesosApiSrc = withoutImports(await readFile('procesos-api.js', 'utf8'));
 const seleccionApi = withoutImports(await readFile('seleccion-api.js', 'utf8'));
 const lifeGoalsApi = withoutImports(await readFile('vida-metas-api.js', 'utf8'));
+const albumSuenosApi = withoutImports(await readFile('album-suenos-api.js', 'utf8'));
 const intakePdf = withoutImports(assets['/vida-ingreso-pdf.js'].body);
 const intakeModel = assets['/vida-ingreso-model.js'].body;
 const pdfEngine = 'const jsPDF = (() => { const exports = {}; const module = { exports };\n' +
@@ -104,7 +114,9 @@ const api = (await readFile('api.js', 'utf8'))
   .replace("import { teamsApi, teamsLinkSession, teamsLogrosSnapshot } from './teams-api.js';", '')
   .replace("import { logrosApi } from './logros-api.js';", '')
   .replace("import { procesosApi } from './procesos-api.js';", '');
-await writeFile('dist/server/index.js', auth + '\n' + disc + '\n' + assets['/strengths.js'].body + '\n' + assets['/arbol-model.js'].body + '\n' + pdfEngine + intakeModel + '\n' + intakePdf + '\n' + firmaHelpers + '\n' + intakeApi + '\n' + reinvencionApi + '\n' + teamsApiSrc + '\n' + logrosApi + '\n' + procesosApiSrc + '\n' + seleccionApi + '\n' + lifeGoalsApi + '\n' + api + '\nconst assets = ' + JSON.stringify(assets) + ';\n' + `
+  
+const apiWithAlbum = api.replace("import { albumSuenosApi } from './album-suenos-api.js';", '');
+await writeFile('dist/server/index.js', auth + '\n' + disc + '\n' + assets['/strengths.js'].body + '\n' + assets['/arbol-model.js'].body + '\n' + pdfEngine + intakeModel + '\n' + intakePdf + '\n' + firmaHelpers + '\n' + intakeApi + '\n' + reinvencionApi + '\n' + teamsApiSrc + '\n' + logrosApi + '\n' + procesosApiSrc + '\n' + seleccionApi + '\n' + lifeGoalsApi + '\n' + albumSuenosApi + '\n' + apiWithAlbum + '\nconst assets = ' + JSON.stringify(assets) + ';\n' + `
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -140,7 +152,8 @@ export default {
     const assetPath = slashRoutes.includes(path) ? path.slice(0, -1) : path;
     const teamsActivity = assetPath === '/coaching-de-equipos' && url.searchParams.has('adn') && !url.searchParams.get('sesion');
     const legacyHome = path === '/' && (url.searchParams.get('sesion') || url.searchParams.has('adn'));
-    const asset = assets[legacyHome || teamsActivity || pageRoutes.includes(path) ? '/herramientas' : assetPath];
+    const albumCatalog = assetPath === '/album-de-los-suenos' && !url.searchParams.has('codigo');
+    const asset = assets[legacyHome || teamsActivity || pageRoutes.includes(path) ? '/herramientas' : albumCatalog ? '/album-de-los-suenos-catalog' : assetPath];
     if (!asset) return new Response('Página no encontrada.', { status: 404 });
     const body = asset.binary ? Uint8Array.from(atob(asset.body), character => character.charCodeAt(0)) : asset.body;
     return new Response(body, {

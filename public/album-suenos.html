@@ -1,0 +1,301 @@
+﻿<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="referrer" content="no-referrer" />
+  <title>Álbum de los Sueños</title>
+  <link rel="stylesheet" href="/album-suenos.css?v=__ASSET_VERSION__" />
+</head>
+<body>
+<div id="album-app">
+
+
+  <!-- ==================== BARRA SUPERIOR FIJA ==================== -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <svg class="brand-logo" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Logo Paola Andrea Peña">
+          <path d="M24 41C24 41 9 34 8 18C18 18 24 26 24 41Z" fill="#263F34"/>
+          <path d="M24 41C24 41 39 34 40 18C30 18 24 26 24 41Z" fill="#B3904F"/>
+          <path d="M24 43V12" stroke="#263F34" stroke-width="1.6" stroke-linecap="round" opacity="0.45"/>
+          <circle cx="24" cy="9" r="2.2" fill="#B3904F"/>
+        </svg>
+        <div>
+          <p class="brand-title">Paola Andrea Peña</p>
+          <p class="brand-sub">Coaching &amp; Desarrollo Humano</p>
+        </div>
+      </div>
+
+      <div class="topbar-controls">
+        <div class="mode-switch" role="group" aria-label="Modo del álbum">
+          <button id="btn-mode-personal" class="mode-btn" type="button" onclick="switchMode('personal')">Personal</button>
+          <button id="btn-mode-familiar" class="mode-btn" type="button" onclick="switchMode('familiar')">Familiar</button>
+        </div>
+        <button id="btn-sound" class="icon-btn" type="button" onclick="toggleSound()">
+          <span id="sound-icon">🔊</span>
+          <span id="sound-label">Sonido: ON</span>
+        </button>
+        <button class="icon-btn" type="button" onclick="window.print()">🖨️ Imprimir / PDF</button>
+        <button class="icon-btn" type="button" onclick="window.downloadAlbumPdf?.()">📄 Descargar PDF</button>
+      </div>
+    </div>
+
+    <nav class="page-nav-pills" aria-label="Navegación rápida de páginas">
+      <button type="button" class="nav-pill" data-page="1" onclick="goToPage(1)">1. Portada</button>
+      <button type="button" class="nav-pill" data-page="2" onclick="goToPage(2)">2. Rueda 2027</button>
+      <button type="button" class="nav-pill" data-page="3" onclick="goToPage(3)">3. Carta Futuro</button>
+      <button type="button" class="nav-pill" data-page="4" onclick="goToPage(4)">4. Polaroids</button>
+      <button type="button" class="nav-pill" data-page="5" onclick="goToPage(5)">5. Raspa y Gana</button>
+      <button type="button" class="nav-pill" data-page="6" onclick="goToPage(6)">6. Agradecimientos</button>
+      <span id="top-page-indicator" class="nav-indicator">Página 1 / 6</span>
+    </nav>
+  </header>
+
+  <!-- ==================== LIBRO EDITORIAL ==================== -->
+  <main class="main-wrap">
+    <div class="book-stage">
+      <div class="book-frame">
+        <div class="pages-viewport">
+
+          <!-- ========== PÁGINA 1: PORTADA & PROPÓSITO ========== -->
+          <section id="page-1" class="book-page active">
+            <div class="spread">
+              <div>
+                <div class="badge-tradition">
+                  <span class="badge-dot"></span>
+                  <span>Tradición de Fin de Año · Familia Silva Peña — queremos compartirla contigo</span>
+                </div>
+                <p class="eyebrow">Página 1 · Portada &amp; Propósito</p>
+                <h1 id="cover-title" class="page-title">2027: Nuestro Álbum de los Sueños</h1>
+                <input id="cover-title-input" type="text" placeholder="Personaliza el título de tu portada..." oninput="updateField('title', this.value)" />
+
+                <div class="quote-box">
+                  <p class="quote-text">“Con la certeza de un futuro lleno de bienestar, esperanza y propósito”</p>
+                  <p class="eyebrow" style="margin-top:6px;">Inspirado en Jeremías 29:11</p>
+                </div>
+
+                <div class="field-card sage">
+                  <label id="label-gratitude-2026" class="field-label" for="input-gratitude-2026">Gratitud por 2026</label>
+                  <textarea id="input-gratitude-2026" rows="3" placeholder="Escribe los momentos y aprendizajes que agradeces del 2026..." oninput="updateField('gratitude2026', this.value)"></textarea>
+                </div>
+
+                <div class="field-card sky">
+                  <label id="label-year-q" class="field-label" for="input-year-q">Pregunta para el año 2027</label>
+                  <p id="text-year-q" style="font-family:var(--serif); font-style:italic; color:var(--forest); font-size:17px; margin:0 0 8px;"></p>
+                  <textarea id="input-year-q" rows="2" placeholder="Escribe tu respuesta para el 2027..." oninput="updateField('yearAnswer', this.value)"></textarea>
+                </div>
+
+                <div style="margin-top:12px;">
+                  <button type="button" class="btn-forest" onclick="saveWithToast('¡Guardado con éxito!')">Guardar portada</button>
+                </div>
+              </div>
+
+              <div style="display:flex; flex-direction:column; align-items:center; justify-content:center; padding-top:14px;">
+                <div style="width:100%; max-width:310px;">
+                  <div class="washi washi-sand"></div>
+                  <div class="cover-polaroid">
+                    <div id="cover-photo-box" class="cover-photo-box"></div>
+                    <p id="cover-caption" style="font-family:var(--serif); font-style:italic; text-align:center; color:var(--forest); margin:12px 0 0; font-size:17px;">
+                      Familia Silva Peña · 31 dic 2026
+                    </p>
+                  </div>
+                </div>
+
+                <div style="display:flex; flex-wrap:wrap; justify-content:center; gap:8px; margin-top:18px;">
+                  <label class="btn-forest" style="cursor:pointer;">
+                    <span id="cover-upload-label">Subir foto familiar</span>
+                    <input type="file" accept="image/*" style="display:none;" onchange="handleCoverFile(event)" />
+                  </label>
+                  <button type="button" class="btn-light" onclick="openPhotoBank('cover')">Elegir del banco de fotos</button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- ========== PÁGINA 2: RUEDA DE LA VIDA 2027 ========== -->
+          <section id="page-2" class="book-page">
+            <div class="spread">
+              <div>
+                <p class="eyebrow">Página 2 · Diagnóstico &amp; Visión</p>
+                <h2 id="wheel-title" class="sub-title">Rueda de la Vida 2027</h2>
+
+                <div class="wheel-card">
+                  <canvas id="wheel-canvas" width="460" height="460" style="max-width:100%; height:auto;"></canvas>
+                </div>
+
+                <div class="opportunity-banner">
+                  <div>
+                    <div style="font-size:10px; font-weight:700; letter-spacing:0.12em; text-transform:uppercase; color:var(--forest); opacity:0.8;">
+                      Mayor oportunidad de crecimiento en 2027
+                    </div>
+                    <div id="opportunity-text" style="font-family:var(--serif); font-weight:700; font-size:19px; color:var(--forest);">—</div>
+                  </div>
+                  <span id="opportunity-badge" style="background:var(--forest); color:#FFFFFF; padding:5px 12px; border-radius:999px; font-size:12px; font-weight:700;">+0</span>
+                </div>
+
+                <div class="color-box-grid">
+                  <div class="color-card">
+                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                      <strong style="font-size:12px; color:var(--forest);">Nivel actual</strong>
+                      <input id="picker-current" type="color" value="#263F34" oninput="setWheelColor('current', this.value)" style="width:26px; height:26px; border:none; background:none; cursor:pointer;" />
+                    </div>
+                    <div id="swatches-current" class="swatches"></div>
+                  </div>
+                  <div class="color-card">
+                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                      <strong style="font-size:12px; color:var(--gold);">Nivel esperado</strong>
+                      <input id="picker-expected" type="color" value="#B3904F" oninput="setWheelColor('expected', this.value)" style="width:26px; height:26px; border:none; background:none; cursor:pointer;" />
+                    </div>
+                    <div id="swatches-expected" class="swatches"></div>
+                  </div>
+                </div>
+
+                <div style="display:flex; flex-wrap:wrap; gap:10px; margin-top:14px;">
+                  <button type="button" class="btn-forest" onclick="saveWithToast('¡Guardado con éxito!')">Guardar Rueda 2027</button>
+                  <button type="button" class="btn-light" onclick="downloadWheelPNG()">Descargar Rueda PNG</button>
+                </div>
+              </div>
+
+              <div>
+                <p id="wheel-desc" class="muted" style="margin-top:0;">
+                  Ajusten juntos cada área del 1 al 10: primero su nivel actual y luego el nivel esperado a corto y mediano plazo.
+                </p>
+                <div id="wheel-sliders" class="wheel-sliders"></div>
+              </div>
+            </div>
+          </section>
+
+          <!-- ========== PÁGINA 3: CARTA AL FUTURO (SOBRE LACRADO) ========== -->
+          <section id="page-3" class="book-page">
+            <div style="text-align:center; max-width:680px; margin:0 auto;">
+              <p class="eyebrow">Página 3 · Cápsula del Tiempo</p>
+              <h2 class="page-title">Carta al Futuro</h2>
+              <p class="muted">Toca el sello de lacre dorado para abrir el sobre editorial. Candado simbólico: <strong>Abrir el 31 de diciembre de 2027</strong>.</p>
+            </div>
+
+            <div id="envelope-wrap" class="envelope-wrap" onclick="toggleEnvelope()">
+              <div class="envelope">
+                <div class="envelope-flap"></div>
+                <div class="wax-seal">2027</div>
+                <p id="envelope-status" style="position:relative; z-index:4; font-family:var(--serif); font-style:italic; font-size:18px; color:var(--forest); margin:12px 0 0;">
+                  Toca el sello dorado para abrir la carta
+                </p>
+              </div>
+            </div>
+
+            <div id="letter-panel" class="letter-panel" style="display:none;">
+              <p id="letter-question" style="font-family:var(--serif); font-style:italic; font-size:20px; color:var(--forest); margin:0 0 12px;"></p>
+              <textarea id="letter-body" rows="6" placeholder="Escribe tu carta para el 31 de diciembre de 2027..." oninput="updateLetter('body', this.value)"></textarea>
+              <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin-top:12px;">
+                <input id="letter-sign" type="text" placeholder="Firma..." style="max-width:260px; font-family:var(--serif); font-style:italic;" oninput="updateLetter('signature', this.value)" />
+                <button type="button" class="btn-forest" onclick="sealLetter()">🔒 Guardar y sellar carta</button>
+              </div>
+              <p style="font-size:11px; color:var(--gold); font-weight:700; margin:12px 0 0;">
+                🔒 Candado simbólico: Abrir el 31 de diciembre de 2027
+              </p>
+            </div>
+          </section>
+
+          <!-- ========== PÁGINA 4: POLAROIDS REVERSIBLES ========== -->
+          <section id="page-4" class="book-page">
+            <div style="text-align:center; max-width:680px; margin:0 auto;">
+              <p class="eyebrow">Página 4 · Visualización de Sueños</p>
+              <h2 id="polaroids-title" class="page-title">Polaroids Reversibles 2027</h2>
+              <p class="muted">Haz clic en cualquier polaroid para girarla 3D y editar su propósito, primer paso y responsable o fecha.</p>
+            </div>
+            <div id="polaroids-grid" class="polaroids-grid"></div>
+          </section>
+
+          <!-- ========== PÁGINA 5: RASPA Y GANA ========== -->
+          <section id="page-5" class="book-page">
+            <div style="text-align:center; max-width:640px; margin:0 auto;">
+              <p class="eyebrow">Página 5 · Reto con Propósito</p>
+              <h2 class="page-title">Raspa y Gana: Reto de Enero</h2>
+              <p class="muted">Desliza el mouse o tu dedo sobre la lámina dorada para revelar el micro-reto de enero.</p>
+
+              <div class="scratch-box">
+                <div class="scratch-secret">
+                  <span class="eyebrow">Reto Descubierto</span>
+                  <p id="scratch-text" style="font-family:var(--serif); font-size:24px; font-weight:700; color:var(--forest); margin:6px 0 0; line-height:1.3;"></p>
+                </div>
+                <canvas id="scratch-canvas"></canvas>
+              </div>
+
+              <div style="display:flex; align-items:center; justify-content:center; gap:14px; flex-wrap:wrap; margin-top:10px;">
+                <button type="button" class="btn-forest" onclick="resetScratch(true)">Reiniciar reto</button>
+                <span id="scratch-pct" class="muted" style="font-weight:700;">Raspado: 0%</span>
+              </div>
+            </div>
+          </section>
+
+          <!-- ========== PÁGINA 6: AGRADECIMIENTOS 2027 (CIERRE) ========== -->
+          <section id="page-6" class="book-page">
+            <div style="display:flex; flex-wrap:wrap; align-items:flex-end; justify-content:space-between; gap:12px;">
+              <div>
+                <p class="eyebrow">Página 6 · Cierre con Gratitud</p>
+                <h2 class="page-title" style="margin-bottom:4px;">Agradecimientos 2027</h2>
+                <p class="muted" style="margin:0;">Haz clic en cualquier mes para escribir tus agradecimientos reales y marcarlo con sello dorado.</p>
+              </div>
+              <button type="button" class="btn-forest" onclick="window.print()">Imprimir / Guardar recuerdo</button>
+            </div>
+
+            <div id="months-grid" class="months-grid"></div>
+          </section>
+
+        </div>
+
+        <!-- Barra inferior del libro -->
+        <div class="book-footer">
+          <button id="btn-prev" type="button" class="btn-forest" onclick="prevPage()">← Anterior</button>
+          <span id="footer-indicator" style="font-family:var(--serif); font-style:italic; font-weight:700; color:var(--forest); font-size:17px;">Página 1 de 6</span>
+          <button id="btn-next" type="button" class="btn-forest" onclick="nextPage()">Siguiente →</button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer class="app-footer">
+    <strong>Paola Andrea Peña</strong> · Coaching &amp; Desarrollo Humano
+    <span style="color:var(--gold); margin:0 8px;">✦</span>
+    Certificación internacional LFPC · Herramientas prácticas · Acompañamiento humano · Versión __SITE_VERSION__
+  </footer>
+
+  <!-- ========== MODAL BANCO DE FOTOS ========== -->
+  <div id="photo-bank-modal" class="modal-backdrop" onclick="if(event.target===this) closePhotoBank()">
+    <div class="modal-box">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <div>
+          <p class="eyebrow" style="margin:0;">Banco de Fotos Curado</p>
+          <h3 class="sub-title" style="margin:0;">Elige una escena inspiradora</h3>
+        </div>
+        <button type="button" class="btn-light" onclick="closePhotoBank()">Cerrar</button>
+      </div>
+      <div id="photo-bank-grid" class="bank-grid"></div>
+    </div>
+  </div>
+
+  <!-- ========== MODAL EDITOR DE MES (AGRADECIMIENTOS) ========== -->
+  <div id="month-modal" class="modal-backdrop" onclick="if(event.target===this) closeMonthModal()">
+    <div class="modal-box" style="max-width:520px;">
+      <p class="eyebrow" style="margin:0;">Agradecimientos 2027</p>
+      <h3 id="month-modal-title" class="sub-title" style="margin-bottom:10px;">Enero</h3>
+      <textarea id="month-modal-text" rows="5" placeholder="Escribe lo que agradeces en este mes..."></textarea>
+      <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:14px;">
+        <button type="button" class="btn-light" onclick="closeMonthModal()">Cancelar</button>
+        <button type="button" class="btn-forest" onclick="saveMonthEntry()">Guardar con sello dorado</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast centrado -->
+  <div id="toast" role="status" aria-live="polite">
+    <span style="color:var(--gold-light); font-size:16px;">✦</span>
+    <span id="toast-msg">¡Guardado con éxito!</span>
+  </div>
+
+</div>
+
+<script type="module" src="/album-suenos.js?v=__ASSET_VERSION__"></script>
+</body>
+</html>
