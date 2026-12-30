@@ -53,7 +53,9 @@ for (const [path, file, type] of [
   ['/album-suenos.js', 'album-suenos.js', 'text/javascript; charset=utf-8'],
   ['/album-suenos-editor.js', 'album-suenos-editor.js', 'text/javascript; charset=utf-8'],
   ['/album-suenos-coach.js', 'album-suenos-coach.js', 'text/javascript; charset=utf-8'],
+  ['/album-suenos-pdf.js', 'album-suenos-pdf.js', 'text/javascript; charset=utf-8'],
   ['/album-suenos.css', 'album-suenos.css', 'text/css; charset=utf-8'],
+  ['/album-suenos-coach.css', 'album-suenos-coach.css', 'text/css; charset=utf-8'],
 ]) {
   const binary = type.startsWith('image/');
   let body;

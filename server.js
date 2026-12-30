@@ -191,7 +191,9 @@ types['/album-de-los-suenos/'] = types['/album-de-los-suenos'];
 types['/album-suenos.js'] = ['album-suenos.js', 'text/javascript; charset=utf-8'];
 types['/album-suenos-editor.js'] = ['album-suenos-editor.js', 'text/javascript; charset=utf-8'];
 types['/album-suenos-coach.js'] = ['album-suenos-coach.js', 'text/javascript; charset=utf-8'];
+types['/album-suenos-pdf.js'] = ['album-suenos-pdf.js', 'text/javascript; charset=utf-8'];
 types['/album-suenos.css'] = ['album-suenos.css', 'text/css; charset=utf-8'];
+types['/album-suenos-coach.css'] = ['album-suenos-coach.css', 'text/css; charset=utf-8'];
 for (const file of ['coaching-ui', 'procesos-coach', 'vida-ingreso', 'vida-ingreso-entry', 'vida-ingreso-model', 'vida-ingreso-pdf', 'firma-pad', 'explorador', 'rueda-vida', 'vida-panel', 'dafo-vida', 'arbol', 'arbol-model', 'arbol-ilustracion', 'arbol-pdf', 'arbol-coach', 'sesion-ejecutiva', 'comunicacion-ejecutiva', 'sesion-individual', 'reinvencion', 'reinvencion-contenido', 'logros', 'logros-model', 'equipos-coach', 'seleccion', 'vida-metas', 'seleccion-candidato']) {
   types['/' + file + '.js'] = [file + '.js', 'text/javascript; charset=utf-8'];
 }

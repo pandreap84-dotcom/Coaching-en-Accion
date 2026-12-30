@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
@@ -9,7 +9,6 @@
 </head>
 <body>
 <div id="album-app">
-
 
   <!-- ==================== BARRA SUPERIOR FIJA ==================== -->
   <header class="topbar">
@@ -86,7 +85,7 @@
                   <textarea id="input-year-q" rows="2" placeholder="Escribe tu respuesta para el 2027..." oninput="updateField('yearAnswer', this.value)"></textarea>
                 </div>
 
-                <div style="margin-top:12px;">
+                <div style="margin-top:12px;" data-album-edit-only="1">
                   <button type="button" class="btn-forest" onclick="saveWithToast('¡Guardado con éxito!')">Guardar portada</button>
                 </div>
               </div>
@@ -97,12 +96,12 @@
                   <div class="cover-polaroid">
                     <div id="cover-photo-box" class="cover-photo-box"></div>
                     <p id="cover-caption" style="font-family:var(--serif); font-style:italic; text-align:center; color:var(--forest); margin:12px 0 0; font-size:17px;">
-                      Familia Silva Peña · 31 dic 2026
+                      Nuestro propósito · 31 dic 2026
                     </p>
                   </div>
                 </div>
 
-                <div style="display:flex; flex-wrap:wrap; justify-content:center; gap:8px; margin-top:18px;">
+                <div style="display:flex; flex-wrap:wrap; justify-content:center; gap:8px; margin-top:18px;" data-album-edit-only="1">
                   <label class="btn-forest" style="cursor:pointer;">
                     <span id="cover-upload-label">Subir foto familiar</span>
                     <input type="file" accept="image/*" style="display:none;" onchange="handleCoverFile(event)" />
@@ -152,8 +151,8 @@
                 </div>
 
                 <div style="display:flex; flex-wrap:wrap; gap:10px; margin-top:14px;">
-                  <button type="button" class="btn-forest" onclick="saveWithToast('¡Guardado con éxito!')">Guardar Rueda 2027</button>
-                  <button type="button" class="btn-light" onclick="downloadWheelPNG()">Descargar Rueda PNG</button>
+                  <button type="button" class="btn-forest" data-album-edit-only="1" onclick="saveWithToast('¡Guardado con éxito!')">Guardar Rueda 2027</button>
+                  <button type="button" class="btn-light" data-album-keep-enabled="1" onclick="downloadWheelPNG()">Descargar Rueda PNG</button>
                 </div>
               </div>
 
@@ -189,7 +188,7 @@
               <textarea id="letter-body" rows="6" placeholder="Escribe tu carta para el 31 de diciembre de 2027..." oninput="updateLetter('body', this.value)"></textarea>
               <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin-top:12px;">
                 <input id="letter-sign" type="text" placeholder="Firma..." style="max-width:260px; font-family:var(--serif); font-style:italic;" oninput="updateLetter('signature', this.value)" />
-                <button type="button" class="btn-forest" onclick="sealLetter()">🔒 Guardar y sellar carta</button>
+                <button type="button" class="btn-forest" data-album-edit-only="1" onclick="sealLetter()">🔒 Guardar y sellar carta</button>
               </div>
               <p style="font-size:11px; color:var(--gold); font-weight:700; margin:12px 0 0;">
                 🔒 Candado simbólico: Abrir el 31 de diciembre de 2027
@@ -202,7 +201,7 @@
             <div style="text-align:center; max-width:680px; margin:0 auto;">
               <p class="eyebrow">Página 4 · Visualización de Sueños</p>
               <h2 id="polaroids-title" class="page-title">Polaroids Reversibles 2027</h2>
-              <p class="muted">Haz clic en cualquier polaroid para girarla 3D y editar su propósito, primer paso y responsable o fecha.</p>
+              <p class="muted">Haz clic en cualquier polaroid para girarla 3D y ver o editar su propósito, primer paso y responsable o fecha.</p>
             </div>
             <div id="polaroids-grid" class="polaroids-grid"></div>
           </section>
@@ -223,7 +222,7 @@
               </div>
 
               <div style="display:flex; align-items:center; justify-content:center; gap:14px; flex-wrap:wrap; margin-top:10px;">
-                <button type="button" class="btn-forest" onclick="resetScratch(true)">Reiniciar reto</button>
+                <button type="button" class="btn-forest" data-album-edit-only="1" onclick="resetScratch(true)">Reiniciar reto</button>
                 <span id="scratch-pct" class="muted" style="font-weight:700;">Raspado: 0%</span>
               </div>
             </div>
@@ -235,9 +234,9 @@
               <div>
                 <p class="eyebrow">Página 6 · Cierre con Gratitud</p>
                 <h2 class="page-title" style="margin-bottom:4px;">Agradecimientos 2027</h2>
-                <p class="muted" style="margin:0;">Haz clic en cualquier mes para escribir tus agradecimientos reales y marcarlo con sello dorado.</p>
+                <p class="muted" style="margin:0;">Haz clic en cualquier mes para consultar o escribir tus agradecimientos reales y marcarlo con sello dorado.</p>
               </div>
-              <button type="button" class="btn-forest" onclick="window.print()">Imprimir / Guardar recuerdo</button>
+              <button type="button" class="btn-forest" data-album-keep-enabled="1" onclick="window.print()">Imprimir / Guardar recuerdo</button>
             </div>
 
             <div id="months-grid" class="months-grid"></div>
@@ -282,8 +281,8 @@
       <h3 id="month-modal-title" class="sub-title" style="margin-bottom:10px;">Enero</h3>
       <textarea id="month-modal-text" rows="5" placeholder="Escribe lo que agradeces en este mes..."></textarea>
       <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:14px;">
-        <button type="button" class="btn-light" onclick="closeMonthModal()">Cancelar</button>
-        <button type="button" class="btn-forest" onclick="saveMonthEntry()">Guardar con sello dorado</button>
+        <button id="month-modal-cancel" type="button" class="btn-light" onclick="closeMonthModal()">Cancelar</button>
+        <button id="month-modal-save" type="button" class="btn-forest" onclick="saveMonthEntry()">Guardar con sello dorado</button>
       </div>
     </div>
   </div>

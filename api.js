@@ -257,8 +257,8 @@ export async function api(request, db, settings = {}) {
       if (method !== 'GET' && origin && origin !== url.origin) return failure('Solicitud no válida.', 403);
       const participantRequest = Boolean(url.searchParams.get('codigo') || request.headers.get('X-Participant-Key'));
       if (participantRequest) return await albumSuenosApi({ request, url, method, db, coach: false });
-      const coach = await hasCoachSession(request, db, settings);
-      return await albumSuenosApi({ request, url, method, db, coach });
+      if (!(await hasCoachSession(request, db, settings))) return denyCoach();
+      return await albumSuenosApi({ request, url, method, db, coach: true });
     }
     if (path === '/api/life-intake' || path.startsWith('/api/life-intake/')) {
       return await ingresoApi(request, db, settings, () => hasCoachSession(request, db, settings));

@@ -1908,8 +1908,12 @@ function loadProcesosModule() {
 function loadAlbumModule() {
   const module = new URL('./album-suenos-coach.js', import.meta.url);
   module.search = new URL(import.meta.url).search;
-  if (!document.querySelector('[data-album-style]')) {
-    const style = document.createElement('link'); style.rel = 'stylesheet'; style.href = '/album-suenos.css' + module.search; style.dataset.albumStyle = ''; document.head.append(style);
+  if (!document.querySelector('[data-album-coach-style]')) {
+    const style = document.createElement('link');
+    style.rel = 'stylesheet';
+    style.href = '/album-suenos-coach.css' + module.search;
+    style.dataset.albumCoachStyle = '';
+    document.head.append(style);
   }
   return import(module);
 }
@@ -2014,7 +2018,7 @@ async function openCoachPractice(id) {
     explorarLogros(target);
   } else if (id === 'album-suenos') {
     const { exploreAlbum } = await loadAlbumModule();
-    exploreAlbum(target);
+    await exploreAlbum(target);
   }
   app.setAttribute('aria-busy', 'false');
 }
