@@ -1,32 +1,58 @@
 import { downloadAlbumSuenosPdf, albumCodeFormat } from './album-suenos-pdf.js';
 
 const params = new URLSearchParams(location.search);
-const code = params.get('codigo') || '';
+const initialCode = (params.get('codigo') || '').trim();
 const root = document.querySelector('#album-app');
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 }[c]));
-let participantKey = '';
+
+const storageKeyFor = sessionCode => 'album_suenos_entry_v2_' + String(sessionCode || '').replace(/[-\s]/g, '').toLowerCase();
+
+function loadLocalResume(sessionCode) {
+  try {
+    const raw = localStorage.getItem(storageKeyFor(sessionCode));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed?.entryCode && parsed?.participantKey ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveLocalResume(sessionCode, entryCode, participantKey) {
+  try {
+    if (!sessionCode || !entryCode || !participantKey) return;
+    localStorage.setItem(storageKeyFor(sessionCode), JSON.stringify({ entryCode, participantKey }));
+  } catch {}
+}
+
+let state = {
+  kind: 'session',
+  year: 2027,
+  sessionTitle: 'Álbum de los Sueños 2027',
+  sessionCode: '',
+  entryCode: '',
+  participantKey: '',
+  participantName: '',
+  content: {},
+  finalizedAt: null,
+  updatedAt: null,
+};
 
 async function requestAccess() {
-  if (!code) throw new Error('Abre el enlace que te compartió tu coach o escribe un código.');
+  if (!initialCode) throw new Error('Abre el enlace que te compartió tu coach o ingresa con tu código en Acceso a sesiones.');
+  const local = loadLocalResume(initialCode);
   const response = await fetch('/api/album-suenos-access', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ code }),
+    body: JSON.stringify({
+      code: initialCode,
+      ...(local ? { entryCode: local.entryCode, participantKey: local.participantKey } : {}),
+    }),
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.error || 'No pudimos abrir el álbum.');
-  participantKey = data.participantKey;
-  return data;
-}
-
-async function loadAlbum(year) {
-  const response = await fetch('/api/album-suenos?codigo=' + encodeURIComponent(code) + '&year=' + encodeURIComponent(year), {
-    headers: { 'X-Participant-Key': participantKey },
-  });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error || 'No pudimos cargar el álbum.');
   return data;
 }
 
@@ -37,24 +63,36 @@ function setSaveStatus(text, isError = false) {
   status.classList.toggle('is-error', Boolean(isError));
 }
 
-function renderAnnualBanner(state, annualCodeAccess) {
+function renderPersonalCodeBanner() {
   const existing = document.querySelector('#album-annual-banner');
   if (existing) existing.remove();
-  if (!state.finalizedAt && !annualCodeAccess) return;
   const header = document.querySelector('.topbar');
   if (!header) return;
-  const formatted = state.yearCode ? albumCodeFormat(state.yearCode) : '';
-  const directLink = state.yearCode ? new URL('/album-de-los-suenos?codigo=' + encodeURIComponent(state.yearCode), location.origin).href : '';
+
+  if (!state.entryCode && !state.finalizedAt) return;
+  const formatted = state.entryCode ? albumCodeFormat(state.entryCode) : '';
+  const directLink = state.entryCode
+    ? new URL('/album-de-los-suenos?codigo=' + encodeURIComponent(state.entryCode), location.origin).href
+    : '';
+  const isFinal = Boolean(state.finalizedAt);
   const banner = document.createElement('div');
   banner.id = 'album-annual-banner';
-  banner.className = 'album-annual-banner';
+  banner.className = 'album-annual-banner' + (isFinal ? ' is-final' : '');
   banner.innerHTML =
-    '<span><strong>🔒 Año ' + esc(state.year) + ' finalizado (solo lectura).</strong>' +
-    (formatted ? ' Guarda tu código anual para consultarlo cuando quieras: <code class="album-annual-code">' + esc(formatted) + '</code>' : '') +
+    '<span>' +
+      (isFinal
+        ? '<strong>🔒 Álbum ' + esc(state.year) + ' finalizado (solo lectura).</strong> Conserva tu código para consultarlo cuando quieras: '
+        : '<strong>✦ Tu álbum ' + esc(state.year) + ' quedó registrado</strong>' +
+          (state.participantName ? ' a nombre de <strong>' + esc(state.participantName) + '</strong>' : '') +
+          '. Guarda tu código personal para retomarlo desde cualquier dispositivo: ') +
+      (formatted ? '<code class="album-annual-code">' + esc(formatted) + '</code>' : '') +
     '</span>' +
     (formatted
-      ? '<span class="album-annual-actions"><button type="button" class="icon-btn" data-copy-annual-code>Copiar código</button>' +
-        '<button type="button" class="icon-btn" data-copy-annual-link>Copiar enlace</button><span class="album-copy-feedback" role="status"></span></span>'
+      ? '<span class="album-annual-actions">' +
+          '<button type="button" class="icon-btn" data-copy-annual-code>Copiar código</button>' +
+          '<button type="button" class="icon-btn" data-copy-annual-link>Copiar enlace</button>' +
+          '<span class="album-copy-feedback" role="status"></span>' +
+        '</span>'
       : '');
   header.append(banner);
   banner.addEventListener('click', async event => {
@@ -72,76 +110,67 @@ function renderAnnualBanner(state, annualCodeAccess) {
   });
 }
 
-function addAlbumControls(access, state) {
+function addAlbumControls() {
   const controls = document.querySelector('.topbar-controls');
   if (!controls) return;
-  const annualCode = Boolean(access.annualOnly) || String(code).replace(/[-\s]/g, '').toLowerCase().startsWith('ano');
-  const readOnly = Boolean(state.finalizedAt) || annualCode;
+  const readOnly = Boolean(state.finalizedAt);
 
-  const wrapper = document.createElement('label');
-  wrapper.className = 'album-year-control';
-  wrapper.innerHTML = '<span>Año</span><input id="album-year-select" type="number" min="2020" max="2100" step="1" inputmode="numeric" aria-label="Año del álbum" value="' + esc(state.year) + '">';
-  controls.prepend(wrapper);
-  const yearInput = wrapper.querySelector('#album-year-select');
-  if (annualCode) yearInput.disabled = true;
-
-  const changeYear = targetYear => {
-    const year = Number(targetYear ?? yearInput.value);
-    if (!Number.isInteger(year) || year < 2020 || year > 2100 || year === state.year) return;
-    const url = new URL(location.href);
-    url.searchParams.set('year', String(year));
-    location.assign(url.href);
-  };
-  yearInput.addEventListener('change', () => changeYear());
-  yearInput.addEventListener('keydown', event => {
-    if (event.key === 'Enter') { event.preventDefault(); changeYear(); }
-  });
-
-  if (!annualCode && Array.isArray(state.availableYears) && state.availableYears.length > 1) {
-    const savedSelect = document.createElement('select');
-    savedSelect.className = 'album-saved-years';
-    savedSelect.setAttribute('aria-label', 'Años guardados en este álbum');
-    savedSelect.innerHTML = '<option value="">Años guardados…</option>' + state.availableYears.map(item =>
-      '<option value="' + esc(item.year) + '"' + (item.year === state.year ? ' selected' : '') + '>' +
-      esc(item.year) + (item.finalizedAt ? ' (finalizado)' : '') + '</option>'
-    ).join('');
-    savedSelect.addEventListener('change', () => {
-      if (savedSelect.value) changeYear(Number(savedSelect.value));
-    });
-    wrapper.append(savedSelect);
-  }
+  const yearPill = document.createElement('span');
+  yearPill.className = 'album-year-badge';
+  yearPill.textContent = '📅 Año ' + state.year;
+  controls.prepend(yearPill);
 
   const status = document.createElement('span');
   status.id = 'album-api-status';
   status.className = 'album-api-status';
   status.textContent = readOnly
     ? 'Solo lectura'
-    : (state.exists ? 'Guardado automático activo' : 'Año nuevo (se guarda al editar)');
+    : (state.entryCode ? 'Guardado automático activo' : 'Escribe tu nombre y guarda tu álbum');
   controls.prepend(status);
+
+  if (!state.entryCode && !readOnly) {
+    const resumeBtn = document.createElement('button');
+    resumeBtn.type = 'button';
+    resumeBtn.className = 'icon-btn';
+    resumeBtn.id = 'album-resume-btn';
+    resumeBtn.textContent = '🔑 Ya tengo mi código';
+    resumeBtn.addEventListener('click', () => {
+      const typed = prompt('Escribe tu código personal (ANO-...) para retomar tu álbum guardado:');
+      if (!typed || !typed.trim()) return;
+      const clean = typed.replace(/[-\s]/g, '').toLowerCase();
+      location.assign('/album-de-los-suenos?codigo=' + encodeURIComponent(clean));
+    });
+    controls.prepend(resumeBtn);
+  }
 
   if (!readOnly) {
     const finalize = document.createElement('button');
     finalize.className = 'icon-btn';
     finalize.id = 'album-finalize-button';
     finalize.type = 'button';
-    finalize.textContent = '🔒 Finalizar año';
+    finalize.textContent = '🔒 Finalizar álbum ' + state.year;
     finalize.addEventListener('click', async () => {
-      if (!confirm('Al finalizar el año ' + state.year + ', el álbum quedará en modo solo lectura y recibirás tu código anual para consultarlo después. ¿Deseas finalizarlo?')) return;
+      const current = window.__ALBUM_SUENOS__?.content || state.content || {};
+      const activeMode = current.modes?.[current.selectedMode || 'familiar'] || {};
+      const name = (activeMode.ownerName || state.participantName || '').trim();
+      if (!name) {
+        window.goToPage?.(1);
+        document.getElementById('owner-name-input')?.focus();
+        window.showToast?.('Escribe primero el nombre de tu familia o tu nombre en la Portada.', true);
+        return;
+      }
+      if (!confirm('Al finalizar tu álbum del año ' + state.year + ', quedará guardado en modo solo lectura como recuerdo y conservarás tu código personal para consultarlo cuando quieras. ¿Deseas finalizarlo?')) return;
       finalize.disabled = true;
-      setSaveStatus('Finalizando año…');
+      setSaveStatus('Finalizando álbum…');
       try {
-        const finalized = await window.__ALBUM_SUENOS_FINALIZE?.();
-        if (finalized?.album) {
-          state.finalizedAt = finalized.album.finalizedAt;
-          state.yearCode = finalized.album.yearCode;
-          state.content = finalized.album.content;
-        }
+        await window.__ALBUM_SUENOS_FINALIZE?.();
         finalize.remove();
+        document.getElementById('album-resume-btn')?.remove();
         setSaveStatus('Solo lectura');
-        renderAnnualBanner(state, annualCode);
+        renderPersonalCodeBanner();
         window.__ALBUM_SUENOS_SET_READONLY?.(true);
-        const formatted = state.yearCode ? albumCodeFormat(state.yearCode) : '';
-        window.showToast?.(formatted ? 'Año finalizado · Código anual: ' + formatted : 'Año finalizado en modo solo lectura');
+        const formatted = state.entryCode ? albumCodeFormat(state.entryCode) : '';
+        window.showToast?.(formatted ? 'Álbum finalizado · Código: ' + formatted : 'Álbum finalizado en modo solo lectura');
       } catch (error) {
         finalize.disabled = false;
         setSaveStatus('Error al finalizar', true);
@@ -151,69 +180,109 @@ function addAlbumControls(access, state) {
     controls.prepend(finalize);
   }
 
-  renderAnnualBanner(state, annualCode);
+  renderPersonalCodeBanner();
 }
 
-function installEditor(access, state) {
-  const annualCode = Boolean(access.annualOnly) || String(code).replace(/[-\s]/g, '').toLowerCase().startsWith('ano');
-  const readOnly = Boolean(state.finalizedAt) || annualCode;
+function resolveOwnerName(content) {
+  const mode = content?.modes?.[content?.selectedMode || 'familiar'] || {};
+  return String(
+    mode.ownerName ||
+    content?.modes?.familiar?.ownerName ||
+    content?.modes?.personal?.ownerName ||
+    state.participantName ||
+    '',
+  ).trim();
+}
+
+function installEditor() {
+  const readOnly = Boolean(state.finalizedAt);
   window.__ALBUM_SUENOS__ = {
     content: state.content || {},
     year: state.year,
     readOnly,
+    isDemo: false,
     participantName: state.participantName || '',
   };
+
   let latestContent = state.content || {};
   let saveQueue = Promise.resolve();
 
-  window.__ALBUM_SUENOS_SAVE = async content => {
+  async function sendSave(content, { finalize = false, explicit = false } = {}) {
     latestContent = content;
-    setSaveStatus('Guardando…');
-    const task = saveQueue.catch(() => {}).then(async () => {
-      const response = await fetch('/api/album-suenos?codigo=' + encodeURIComponent(code) + '&year=' + state.year, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json', 'X-Participant-Key': participantKey },
-        body: JSON.stringify({ content: latestContent }),
-      });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.error || 'No pudimos guardar el álbum.');
-      state.content = data.album.content;
-      state.yearCode = data.album.yearCode || state.yearCode;
-      state.updatedAt = data.album.updatedAt;
-      state.exists = true;
-      setSaveStatus('Guardado');
-      return data;
+    const ownerName = resolveOwnerName(latestContent);
+    if (!state.entryCode && !ownerName) {
+      if (explicit) {
+        window.goToPage?.(1);
+        document.getElementById('owner-name-input')?.focus();
+        throw new Error('Escribe primero el nombre de tu familia o tu nombre en la Portada para guardar.');
+      }
+      setSaveStatus('Escribe tu nombre en Portada para guardar');
+      return { skipped: true };
+    }
+
+    setSaveStatus(finalize ? 'Finalizando…' : 'Guardando…');
+    const isRegistering = !state.entryCode;
+    const url = isRegistering
+      ? '/api/album-suenos?codigo=' + encodeURIComponent(state.sessionCode || initialCode)
+      : '/api/album-suenos?codigo=' + encodeURIComponent(state.entryCode);
+    const method = isRegistering ? 'POST' : 'PUT';
+    const headers = {
+      'Content-Type': 'application/json',
+      ...(state.participantKey ? { 'X-Participant-Key': state.participantKey } : {}),
+    };
+    const response = await fetch(url, {
+      method,
+      headers,
+      body: JSON.stringify({
+        participantName: ownerName,
+        content: latestContent,
+        ...(finalize ? { finalize: true } : {}),
+      }),
     });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || 'No pudimos guardar el álbum.');
+
+    if (data.registered && data.entryCode && data.participantKey) {
+      state.kind = 'entry';
+      state.entryCode = data.entryCode;
+      state.participantKey = data.participantKey;
+      if (state.sessionCode) saveLocalResume(state.sessionCode, state.entryCode, state.participantKey);
+      document.getElementById('album-resume-btn')?.remove();
+    }
+    if (data.album) {
+      state.content = data.album.content;
+      state.participantName = data.album.participantName || ownerName;
+      state.finalizedAt = data.album.finalizedAt || null;
+      state.updatedAt = data.album.updatedAt || Date.now();
+    }
+    setSaveStatus(state.finalizedAt ? 'Solo lectura' : 'Guardado');
+    renderPersonalCodeBanner();
+    return data;
+  }
+
+  window.__ALBUM_SUENOS_SAVE = (content, opts = {}) => {
+    const task = saveQueue.catch(() => {}).then(() => sendSave(content, { finalize: false, explicit: Boolean(opts.explicit) }));
     saveQueue = task;
-    try {
-      return await task;
-    } catch (error) {
+    return task.catch(error => {
       setSaveStatus('Error al guardar', true);
       throw error;
-    }
+    });
   };
 
   window.__ALBUM_SUENOS_FINALIZE = async () => {
     clearTimeout(window._albumSaveTimer);
     latestContent = window.__ALBUM_SUENOS__?.content || latestContent;
     await saveQueue.catch(() => {});
-    const response = await fetch('/api/album-suenos?codigo=' + encodeURIComponent(code) + '&year=' + state.year, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json', 'X-Participant-Key': participantKey },
-      body: JSON.stringify({ content: latestContent, finalize: true }),
-    });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.error || 'No pudimos finalizar el álbum.');
-    return data;
+    return await sendSave(latestContent, { finalize: true, explicit: true });
   };
 
   window.downloadAlbumPdf = async () => {
     try {
       const current = window.__ALBUM_SUENOS__?.content || state.content || {};
       await downloadAlbumSuenosPdf({
-        participantName: state.participantName,
+        participantName: resolveOwnerName(current) || state.participantName || 'Participante',
         year: state.year,
-        yearCode: state.yearCode,
+        yearCode: state.entryCode,
         finalizedAt: state.finalizedAt,
         updatedAt: state.updatedAt,
         content: current,
@@ -225,7 +294,7 @@ function installEditor(access, state) {
     }
   };
 
-  const version = document.querySelector('link[href*="album-suenos.css"]')?.href.split('v=')[1] || '133';
+  const version = document.querySelector('link[href*="album-suenos.css"]')?.href.split('v=')[1] || '134';
   const script = document.createElement('script');
   script.src = '/album-suenos-editor.js?v=' + encodeURIComponent(version);
   script.onload = () => window.albumSuenosEditorReady();
@@ -238,12 +307,30 @@ function installEditor(access, state) {
 async function init() {
   try {
     const access = await requestAccess();
-    const targetYear = Number(params.get('year') || access.year || 2027);
-    const state = await loadAlbum(Number.isInteger(targetYear) && targetYear >= 2020 && targetYear <= 2100 ? targetYear : (access.year || 2027));
-    addAlbumControls(access, state);
-    installEditor(access, state);
+    state = {
+      kind: access.kind || 'session',
+      year: Number(access.year) || 2027,
+      sessionTitle: access.sessionTitle || ('Álbum de los Sueños ' + (access.year || 2027)),
+      sessionCode: access.sessionCode || (access.kind === 'session' ? initialCode : ''),
+      entryCode: access.entryCode || '',
+      participantKey: access.participantKey || '',
+      participantName: access.participantName || '',
+      content: access.content || {},
+      finalizedAt: access.finalizedAt || null,
+      updatedAt: access.updatedAt || null,
+    };
+    if (state.sessionCode && state.entryCode && state.participantKey) {
+      saveLocalResume(state.sessionCode, state.entryCode, state.participantKey);
+    }
+    addAlbumControls();
+    installEditor();
   } catch (error) {
-    root.innerHTML = '<section class="panel album-error"><h1>Álbum de los Sueños</h1><p class="inline-error">' + esc(error.message) + '</p><a class="btn-forest" style="display:inline-block;margin-top:12px;text-decoration:none;" href="/acceso-a-sesiones">Ir a Acceso a sesiones</a></section>';
+    root.innerHTML =
+      '<section class="panel album-error">' +
+        '<h1>Álbum de los Sueños</h1>' +
+        '<p class="inline-error">' + esc(error.message) + '</p>' +
+        '<a class="btn-forest" style="display:inline-block;margin-top:12px;text-decoration:none;" href="/acceso-a-sesiones">Ir a Acceso a sesiones</a>' +
+      '</section>';
   }
 }
 init();

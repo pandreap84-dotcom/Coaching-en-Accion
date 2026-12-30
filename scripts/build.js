@@ -117,7 +117,7 @@ const api = (await readFile('api.js', 'utf8'))
   .replace("import { logrosApi } from './logros-api.js';", '')
   .replace("import { procesosApi } from './procesos-api.js';", '');
   
-const apiWithAlbum = api.replace("import { albumSuenosApi } from './album-suenos-api.js';", '');
+const apiWithAlbum = api.replace("import { albumSuenosApi, albumResolveSessionEntry } from './album-suenos-api.js';", '');
 await writeFile('dist/server/index.js', auth + '\n' + disc + '\n' + assets['/strengths.js'].body + '\n' + assets['/arbol-model.js'].body + '\n' + pdfEngine + intakeModel + '\n' + intakePdf + '\n' + firmaHelpers + '\n' + intakeApi + '\n' + reinvencionApi + '\n' + teamsApiSrc + '\n' + logrosApi + '\n' + procesosApiSrc + '\n' + seleccionApi + '\n' + lifeGoalsApi + '\n' + albumSuenosApi + '\n' + apiWithAlbum + '\nconst assets = ' + JSON.stringify(assets) + ';\n' + `
 export default {
   async fetch(request, env) {

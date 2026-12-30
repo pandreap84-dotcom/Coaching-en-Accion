@@ -1,7 +1,25 @@
-const TOTAL_PAGES = 6;
+const TOTAL_PAGES = 14;
 const AREAS = [
-  'Espiritualidad', 'Personal', 'Disfrute', 'Social/Familia',
-  'Finanzas', 'Trabajo', 'Pareja', 'Salud', 'Propósito/Sueños',
+  'Espiritualidad',
+  'Personal',
+  'Disfrute',
+  'Social/Familia',
+  'Finanzas',
+  'Trabajo',
+  'Pareja',
+  'Salud',
+  'Propósito/Sueños',
+];
+const AREA_META = [
+  { icon: '✦', tag: 'Fe, paz interior y sentido', promptFam: '¿Cómo queremos cultivar nuestra fe, gratitud y paz juntos este año?', promptPer: '¿Cómo quiero nutrir mi vida espiritual, mi fe y mi paz interior este año?' },
+  { icon: '❋', tag: 'Autoconocimiento, hábitos y crecimiento', promptFam: '¿Qué cualidades y aprendizajes queremos fortalecer como personas dentro de la familia?', promptPer: '¿En qué persona me quiero convertir y qué hábitos me acercan a ello?' },
+  { icon: '☀', tag: 'Alegría, descanso y momentos memorables', promptFam: '¿Qué viajes, juegos, celebraciones o momentos de disfrute queremos vivir juntos?', promptPer: '¿Qué actividades me recargan de alegría, descanso y creatividad?' },
+  { icon: '♥', tag: 'Vínculos, hogar y comunidad', promptFam: '¿Cómo queremos cuidar el amor, la comunicación y el tiempo de calidad en casa y con quienes amamos?', promptPer: '¿Qué vínculos familiares o de amistad quiero cuidar y fortalecer este año?' },
+  { icon: '◈', tag: 'Abundancia, orden y tranquilidad', promptFam: '¿Qué metas de ahorro, inversión, orden o generosidad queremos alcanzar juntos?', promptPer: '¿Qué decisión financiera me dará más orden, tranquilidad y libertad?' },
+  { icon: '⚑', tag: 'Vocación, proyectos y contribución', promptFam: '¿Cómo nos apoyaremos mutuamente en nuestros proyectos laborales, estudios o emprendimientos?', promptPer: '¿Qué proyecto, logro profesional o forma de servir quiero hacer realidad?' },
+  { icon: '∞', tag: 'Amor, complicidad y cuidado mutuo', promptFam: '¿Qué gestos, citas o acuerdos cuidarán la complicidad y el amor en pareja?', promptPer: '¿Cómo quiero cultivar el amor, el respeto y la plenitud en mi vida afectiva?' },
+  { icon: '❀', tag: 'Cuerpo, energía y bienestar integral', promptFam: '¿Qué hábitos de alimentación, movimiento y descanso cuidaremos en familia?', promptPer: '¿Cómo voy a cuidar mi cuerpo, mi energía física y mi salud emocional?' },
+  { icon: '★', tag: 'Legado, sueños grandes y visión', promptFam: '¿Cuál es ese gran sueño compartido que le da norte e ilusión a nuestro año?', promptPer: '¿Cuál es ese gran sueño con propósito que hace vibrar mi corazón este año?' },
 ];
 const MONTHS = [
   'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
@@ -9,92 +27,126 @@ const MONTHS = [
 ];
 const PALETTE_CUR = ['#263F34', '#3E6B58', '#4A6FA5', '#7B5E57', '#354F52'];
 const PALETTE_EXP = ['#B3904F', '#D97757', '#4EA8DE', '#679436', '#C8553D'];
+const WASHI_CLS = ['washi-sand', 'washi-sage', 'washi-sky', 'washi-terra'];
 const HEX_COLOR_RE = /^#[0-9a-f]{3}([0-9a-f]{3})?$/i;
 const IMAGE_DATA_RE = /^data:image\/(jpeg|jpg|png|webp|svg\+xml);(base64|charset=utf-8),/i;
 
-function getChallenges(mode) {
+function getMonthlyChallenges(mode) {
   const prev = albumYear - 1;
   if (mode === 'personal') {
     return [
       `Dedica 15 minutos sin pantallas esta semana para agradecer 3 aprendizajes de ${prev}.`,
-      'Escribe una afirmación inspirada en Jeremías 29:11 y déjala visible en enero.',
+      'Escribe una afirmación inspirada en Jeremías 29:11 y déjala en un lugar visible.',
       `Regálate una caminata en silencio para conectar con tu propósito ${albumYear}.`,
+      'Limpia y ordena un espacio de tu casa que represente un nuevo comienzo.',
+      'Llama o escribe a alguien especial solo para darle las gracias por su presencia.',
+      'Elige un hábito pequeño de bienestar (agua, sueño o respiración) y cúmplelo 7 días seguidos.',
+      'Haz una pausa de mitad de año: celebra 3 avances que antes no estabas reconociendo.',
+      'Aprende algo nuevo que te ilusione: un capítulo, una clase o una receta distinta.',
+      'Suelta una carga o pendiente que ya cumplió su ciclo y escribe qué aprendiste.',
+      'Invierte una tarde entera en algo que disfrutes solo por placer, sin culpa.',
+      'Haz un gesto concreto de generosidad con alguien que no lo espere.',
+      `Lee tu álbum de ${albumYear} con calma y celebra cada paso que diste este año.`,
     ];
   }
   return [
-    'Organicen una cena en enero donde cada uno comparta un sueño y un motivo de gratitud.',
-    'Creen un frasco de bendiciones: cada domingo escriban algo bueno de la semana.',
-    'Dediquen una tarde sin celulares para jugar, reír y celebrar en familia.',
+    'Organicen una cena sin pantallas donde cada uno comparta un sueño y un motivo de gratitud.',
+    'Creen un frasco de bendiciones familiar: cada domingo escriban algo bueno de la semana.',
+    'Dediquen una tarde libre para jugar, reír y recordar anécdotas favoritas juntos.',
+    'Salgan a caminar o hacer un picnic en la naturaleza tomando una foto del momento.',
+    'Hagan una ronda de reconocimiento: cada integrante dice algo que admira de los demás.',
+    'Cocinen juntos una receta especial y conviértanla en una pequeña celebración.',
+    'Revisen juntos su Rueda de la Vida y celebren el área que más ha crecido.',
+    'Organicen una noche de cine en casa con palomitas y charla al final.',
+    'Planeen una escapada, paseo o visita que todos hayan querido hacer.',
+    'Realicen juntos una acción solidaria o de servicio para bendecir a otra familia.',
+    'Escriban notas cortas de gratitud y déjenlas escondidas para sorprenderse en casa.',
+    `Reúnanse al cierre de ${albumYear} para abrir su carta, brindar y agradecer lo vivido.`,
   ];
 }
 
-// 5 Ilustraciones SVG curadas para el banco de fotos (100% offline)
+// Banco de fotos curado: 18 escenas SVG organizadas por las 9 áreas (2 por área, 100% offline)
 const PHOTO_BANK = [
+  // 0: Espiritualidad
   {
-    id: 'viajes',
-    name: 'Viajes',
-    svg: `<svg viewBox="0 0 320 220" xmlns="http://www.w3.org/2000/svg">
-      <defs><linearGradient id="gSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#DFECF2"/><stop offset="1" stop-color="#F3E8D8"/></linearGradient></defs>
-      <rect width="320" height="220" fill="url(#gSky)"/>
-      <circle cx="240" cy="62" r="28" fill="#D8BF89" opacity="0.85"/>
-      <path d="M0 185 L95 128 L175 178 L255 125 L320 182 L320 220 L0 220 Z" fill="#263F34"/>
-      <path d="M60 66 Q90 48 122 66" stroke="#263F34" stroke-width="2" fill="none" stroke-dasharray="4 4"/>
-      <polygon points="126,64 114,61 117,71" fill="#B3904F"/>
-    </svg>`,
+    id: 'esp-amanecer', areaIdx: 0, name: 'Amanecer de paz',
+    svg: `<svg viewBox="0 0 320 220" xmlns="http://www.w3.org/2000/svg"><defs><radialGradient id="gSun1" cx="50%" cy="45%" r="55%"><stop offset="0" stop-color="#FFF7E2"/><stop offset="1" stop-color="#F2DDD4"/></radialGradient></defs><rect width="320" height="220" fill="url(#gSun1)"/><circle cx="160" cy="96" r="36" fill="#D8BF89"/><g stroke="#B3904F" stroke-width="2.2" opacity="0.65"><line x1="160" y1="32" x2="160" y2="50"/><line x1="106" y1="54" x2="120" y2="66"/><line x1="214" y1="54" x2="200" y2="66"/><line x1="88" y1="96" x2="108" y2="96"/><line x1="212" y1="96" x2="232" y2="96"/></g><path d="M0 158 Q160 120 320 158 L320 220 L0 220 Z" fill="#263F34"/><path d="M110 152 Q160 138 210 152" stroke="#D8BF89" stroke-width="2" fill="none"/></svg>`,
   },
   {
-    id: 'hogar',
-    name: 'Hogar / Familia',
-    svg: `<svg viewBox="0 0 320 220" xmlns="http://www.w3.org/2000/svg">
-      <rect width="320" height="220" fill="#F3E8D8"/>
-      <rect y="160" width="320" height="60" fill="#DDE6DF"/>
-      <polygon points="160,55 82,118 238,118" fill="#B3904F"/>
-      <rect x="102" y="118" width="116" height="64" rx="4" fill="#FAF7F2" stroke="#263F34" stroke-width="2"/>
-      <rect x="148" y="142" width="24" height="40" rx="3" fill="#263F34"/>
-      <rect x="115" y="132" width="22" height="20" rx="2" fill="#DFECF2" stroke="#B3904F"/>
-      <rect x="183" y="132" width="22" height="20" rx="2" fill="#DFECF2" stroke="#B3904F"/>
-      <path d="M160 40 C150 28 140 42 160 52 C180 42 170 28 160 40Z" fill="#D97757"/>
-    </svg>`,
+    id: 'esp-luz', areaIdx: 0, name: 'Luz y gratitud',
+    svg: `<svg viewBox="0 0 320 220" xmlns="http://www.w3.org/2000/svg"><rect width="320" height="220" fill="#263F34"/><circle cx="160" cy="108" r="62" fill="#B3904F" opacity="0.18"/><circle cx="160" cy="108" r="38" fill="#D8BF89" opacity="0.3"/><path d="M160 56 C174 84 174 102 160 116 C146 102 146 84 160 56 Z" fill="#FFF7E2"/><rect x="148" y="118" width="24" height="58" rx="6" fill="#FAF7F2"/><rect x="106" y="176" width="108" height="10" rx="5" fill="#B3904F"/></svg>`,
+  },
+  // 1: Personal
+  {
+    id: 'per-diario', areaIdx: 1, name: 'Diario y crecimiento',
+    svg: `<svg viewBox="0 0 320 220" xmlns="http://www.w3.org/2000/svg"><rect width="320" height="220" fill="#F3E8D8"/><rect x="78" y="42" width="164" height="136" rx="10" fill="#FAF7F2" stroke="#263F34" stroke-width="2.5"/><line x1="160" y1="42" x2="160" y2="178" stroke="#B3904F" stroke-width="2"/><path d="M98 76 H144 M98 96 H144 M98 116 H136 M176 76 H222 M176 96 H222 M176 116 H212" stroke="#263F34" stroke-width="2" opacity="0.5" stroke-linecap="round"/><circle cx="204" cy="146" r="14" fill="#DDE6DF"/><path d="M198 146 L203 151 L212 140" stroke="#263F34" stroke-width="2.4" fill="none" stroke-linecap="round"/></svg>`,
   },
   {
-    id: 'bienestar',
-    name: 'Bienestar',
-    svg: `<svg viewBox="0 0 320 220" xmlns="http://www.w3.org/2000/svg">
-      <rect width="320" height="220" fill="#DDE6DF"/>
-      <circle cx="160" cy="112" r="68" fill="#FAF7F2"/>
-      <path d="M160 165 C160 165 112 136 112 88 C142 88 160 118 160 165Z" fill="#263F34"/>
-      <path d="M160 165 C160 165 208 136 208 88 C178 88 160 118 160 165Z" fill="#B3904F"/>
-      <circle cx="160" cy="68" r="10" fill="#D8BF89"/>
-      <path d="M90 176 Q160 192 230 176" stroke="#263F34" stroke-width="2" fill="none" opacity="0.4"/>
-    </svg>`,
+    id: 'per-camino', areaIdx: 1, name: 'Camino interior',
+    svg: `<svg viewBox="0 0 320 220" xmlns="http://www.w3.org/2000/svg"><rect width="320" height="220" fill="#DDE6DF"/><circle cx="236" cy="54" r="24" fill="#FAF7F2"/><path d="M0 150 Q160 118 320 150 L320 220 L0 220 Z" fill="#5D8170"/><path d="M148 220 Q158 170 166 132 Q168 122 174 118" stroke="#F3E8D8" stroke-width="18" fill="none" stroke-linecap="round"/><circle cx="174" cy="108" r="7" fill="#B3904F"/></svg>`,
+  },
+  // 2: Disfrute
+  {
+    id: 'dis-viajes', areaIdx: 2, name: 'Viajes y aventura',
+    svg: `<svg viewBox="0 0 320 220" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="gSky2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#DFECF2"/><stop offset="1" stop-color="#F3E8D8"/></linearGradient></defs><rect width="320" height="220" fill="url(#gSky2)"/><circle cx="240" cy="62" r="28" fill="#D8BF89" opacity="0.85"/><path d="M0 185 L95 128 L175 178 L255 125 L320 182 L320 220 L0 220 Z" fill="#263F34"/><path d="M60 66 Q90 48 122 66" stroke="#263F34" stroke-width="2" fill="none" stroke-dasharray="4 4"/><polygon points="126,64 114,61 117,71" fill="#B3904F"/></svg>`,
   },
   {
-    id: 'proyectos',
-    name: 'Proyectos',
-    svg: `<svg viewBox="0 0 320 220" xmlns="http://www.w3.org/2000/svg">
-      <rect width="320" height="220" fill="#DFECF2"/>
-      <rect x="65" y="140" width="38" height="50" rx="6" fill="#B3904F"/>
-      <rect x="118" y="110" width="38" height="80" rx="6" fill="#5D8170"/>
-      <rect x="171" y="78" width="38" height="112" rx="6" fill="#263F34"/>
-      <circle cx="242" cy="66" r="18" fill="#D8BF89"/>
-      <path d="M68 128 L135 90 L190 58 L240 64" stroke="#B3904F" stroke-width="3" fill="none" stroke-linecap="round"/>
-    </svg>`,
+    id: 'dis-playa', areaIdx: 2, name: 'Descanso y mar',
+    svg: `<svg viewBox="0 0 320 220" xmlns="http://www.w3.org/2000/svg"><rect width="320" height="220" fill="#DFECF2"/><circle cx="96" cy="68" r="26" fill="#D8BF89"/><rect y="128" width="320" height="46" fill="#4A6FA5" opacity="0.55"/><path d="M0 164 Q160 144 320 166 L320 220 L0 220 Z" fill="#F3E8D8"/><path d="M210 174 L224 104" stroke="#7B5E57" stroke-width="4"/><path d="M182 110 Q224 80 264 110 Z" fill="#D97757"/></svg>`,
+  },
+  // 3: Social/Familia
+  {
+    id: 'soc-hogar', areaIdx: 3, name: 'Hogar y familia',
+    svg: `<svg viewBox="0 0 320 220" xmlns="http://www.w3.org/2000/svg"><rect width="320" height="220" fill="#F3E8D8"/><rect y="160" width="320" height="60" fill="#DDE6DF"/><polygon points="160,55 82,118 238,118" fill="#B3904F"/><rect x="102" y="118" width="116" height="64" rx="4" fill="#FAF7F2" stroke="#263F34" stroke-width="2"/><rect x="148" y="142" width="24" height="40" rx="3" fill="#263F34"/><rect x="115" y="132" width="22" height="20" rx="2" fill="#DFECF2" stroke="#B3904F"/><rect x="183" y="132" width="22" height="20" rx="2" fill="#DFECF2" stroke="#B3904F"/><path d="M160 40 C150 28 140 42 160 52 C180 42 170 28 160 40Z" fill="#D97757"/></svg>`,
   },
   {
-    id: 'espiritualidad',
-    name: 'Espiritualidad',
-    svg: `<svg viewBox="0 0 320 220" xmlns="http://www.w3.org/2000/svg">
-      <defs><radialGradient id="gSun" cx="50%" cy="45%" r="55%"><stop offset="0" stop-color="#FFF7E2"/><stop offset="1" stop-color="#F2DDD4"/></radialGradient></defs>
-      <rect width="320" height="220" fill="url(#gSun)"/>
-      <circle cx="160" cy="96" r="36" fill="#D8BF89"/>
-      <g stroke="#B3904F" stroke-width="2.2" opacity="0.65">
-        <line x1="160" y1="32" x2="160" y2="50"/><line x1="106" y1="54" x2="120" y2="66"/>
-        <line x1="214" y1="54" x2="200" y2="66"/><line x1="88" y1="96" x2="108" y2="96"/>
-        <line x1="212" y1="96" x2="232" y2="96"/>
-      </g>
-      <path d="M0 158 Q160 120 320 158 L320 220 L0 220 Z" fill="#263F34"/>
-      <path d="M110 152 Q160 138 210 152" stroke="#D8BF89" stroke-width="2" fill="none"/>
-    </svg>`,
+    id: 'soc-mesa', areaIdx: 3, name: 'Encuentro en mesa',
+    svg: `<svg viewBox="0 0 320 220" xmlns="http://www.w3.org/2000/svg"><rect width="320" height="220" fill="#F2DDD4"/><circle cx="110" cy="84" r="18" fill="#263F34"/><circle cx="160" cy="74" r="20" fill="#B3904F"/><circle cx="210" cy="84" r="18" fill="#5D8170"/><rect x="74" y="122" width="172" height="16" rx="8" fill="#7B5E57"/><rect x="96" y="138" width="10" height="44" fill="#7B5E57"/><rect x="214" y="138" width="10" height="44" fill="#7B5E57"/><circle cx="160" cy="112" r="10" fill="#FAF7F2"/></svg>`,
+  },
+  // 4: Finanzas
+  {
+    id: 'fin-crecimiento', areaIdx: 4, name: 'Semilla financiera',
+    svg: `<svg viewBox="0 0 320 220" xmlns="http://www.w3.org/2000/svg"><rect width="320" height="220" fill="#FAF7F2"/><circle cx="160" cy="144" r="46" fill="#F3E8D8" stroke="#B3904F" stroke-width="2.5"/><text x="160" y="156" text-anchor="middle" font-size="34" font-family="Georgia,serif" font-weight="bold" fill="#B3904F">$</text><path d="M160 98 V56" stroke="#263F34" stroke-width="3"/><path d="M160 76 C136 62 128 76 144 86 C152 90 160 84 160 76 Z" fill="#5D8170"/><path d="M160 68 C184 54 192 68 176 78 C168 82 160 76 160 68 Z" fill="#263F34"/></svg>`,
+  },
+  {
+    id: 'fin-metas', areaIdx: 4, name: 'Orden y abundancia',
+    svg: `<svg viewBox="0 0 320 220" xmlns="http://www.w3.org/2000/svg"><rect width="320" height="220" fill="#DDE6DF"/><rect x="74" y="138" width="36" height="46" rx="6" fill="#D8BF89"/><rect x="122" y="114" width="36" height="70" rx="6" fill="#B3904F"/><rect x="170" y="88" width="36" height="96" rx="6" fill="#5D8170"/><rect x="218" y="58" width="36" height="126" rx="6" fill="#263F34"/><path d="M84 120 L138 96 L186 72 L234 44" stroke="#B3904F" stroke-width="3" fill="none" stroke-linecap="round"/></svg>`,
+  },
+  // 5: Trabajo
+  {
+    id: 'tra-proyectos', areaIdx: 5, name: 'Proyectos con propósito',
+    svg: `<svg viewBox="0 0 320 220" xmlns="http://www.w3.org/2000/svg"><rect width="320" height="220" fill="#DFECF2"/><rect x="65" y="140" width="38" height="50" rx="6" fill="#B3904F"/><rect x="118" y="110" width="38" height="80" rx="6" fill="#5D8170"/><rect x="171" y="78" width="38" height="112" rx="6" fill="#263F34"/><circle cx="242" cy="66" r="18" fill="#D8BF89"/><path d="M68 128 L135 90 L190 58 L240 64" stroke="#B3904F" stroke-width="3" fill="none" stroke-linecap="round"/></svg>`,
+  },
+  {
+    id: 'tra-escritorio', areaIdx: 5, name: 'Vocación y foco',
+    svg: `<svg viewBox="0 0 320 220" xmlns="http://www.w3.org/2000/svg"><rect width="320" height="220" fill="#F3E8D8"/><rect x="82" y="56" width="156" height="94" rx="10" fill="#263F34"/><rect x="92" y="66" width="136" height="74" rx="4" fill="#FAF7F2"/><rect x="62" y="150" width="196" height="12" rx="6" fill="#B3904F"/><path d="M114 96 H206 M114 114 H178" stroke="#5D8170" stroke-width="4" stroke-linecap="round"/></svg>`,
+  },
+  // 6: Pareja
+  {
+    id: 'par-amor', areaIdx: 6, name: 'Amor y complicidad',
+    svg: `<svg viewBox="0 0 320 220" xmlns="http://www.w3.org/2000/svg"><rect width="320" height="220" fill="#F2DDD4"/><circle cx="132" cy="112" r="46" fill="none" stroke="#263F34" stroke-width="5"/><circle cx="188" cy="112" r="46" fill="none" stroke="#B3904F" stroke-width="5"/><path d="M160 72 C148 54 128 72 160 94 C192 72 172 54 160 72 Z" fill="#D97757"/></svg>`,
+  },
+  {
+    id: 'par-atardecer', areaIdx: 6, name: 'Atardecer juntos',
+    svg: `<svg viewBox="0 0 320 220" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="gPar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F2DDD4"/><stop offset="1" stop-color="#D8BF89"/></linearGradient></defs><rect width="320" height="220" fill="url(#gPar)"/><circle cx="160" cy="128" r="36" fill="#FFF7E2"/><rect y="148" width="320" height="72" fill="#263F34"/><circle cx="142" cy="122" r="10" fill="#263F34"/><circle cx="176" cy="122" r="10" fill="#263F34"/></svg>`,
+  },
+  // 7: Salud
+  {
+    id: 'sal-bienestar', areaIdx: 7, name: 'Bienestar integral',
+    svg: `<svg viewBox="0 0 320 220" xmlns="http://www.w3.org/2000/svg"><rect width="320" height="220" fill="#DDE6DF"/><circle cx="160" cy="112" r="68" fill="#FAF7F2"/><path d="M160 165 C160 165 112 136 112 88 C142 88 160 118 160 165Z" fill="#263F34"/><path d="M160 165 C160 165 208 136 208 88 C178 88 160 118 160 165Z" fill="#B3904F"/><circle cx="160" cy="68" r="10" fill="#D8BF89"/><path d="M90 176 Q160 192 230 176" stroke="#263F34" stroke-width="2" fill="none" opacity="0.4"/></svg>`,
+  },
+  {
+    id: 'sal-vitalidad', areaIdx: 7, name: 'Vitalidad y movimiento',
+    svg: `<svg viewBox="0 0 320 220" xmlns="http://www.w3.org/2000/svg"><rect width="320" height="220" fill="#FAF7F2"/><circle cx="160" cy="110" r="66" fill="#DDE6DF"/><path d="M84 114 H126 L142 82 L162 142 L180 100 L194 114 H236" stroke="#263F34" stroke-width="4.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="160" cy="54" r="8" fill="#D97757"/></svg>`,
+  },
+  // 8: Propósito/Sueños
+  {
+    id: 'pro-brujula', areaIdx: 8, name: 'Brújula de propósito',
+    svg: `<svg viewBox="0 0 320 220" xmlns="http://www.w3.org/2000/svg"><rect width="320" height="220" fill="#263F34"/><circle cx="160" cy="110" r="62" fill="#FAF7F2" stroke="#B3904F" stroke-width="4"/><polygon points="160,60 176,110 160,100 144,110" fill="#B3904F"/><polygon points="160,160 176,110 160,120 144,110" fill="#263F34"/><circle cx="160" cy="110" r="7" fill="#FAF7F2" stroke="#263F34" stroke-width="2"/></svg>`,
+  },
+  {
+    id: 'pro-estrella', areaIdx: 8, name: 'Sueños que inspiran',
+    svg: `<svg viewBox="0 0 320 220" xmlns="http://www.w3.org/2000/svg"><rect width="320" height="220" fill="#F3E8D8"/><polygon points="160,42 178,90 230,90 188,120 204,168 160,138 116,168 132,120 90,90 142,90" fill="#B3904F" stroke="#263F34" stroke-width="2.5"/><circle cx="84" cy="56" r="5" fill="#263F34"/><circle cx="242" cy="60" r="6" fill="#5D8170"/><circle cx="250" cy="154" r="4" fill="#D97757"/></svg>`,
   },
 ];
 
@@ -112,7 +164,12 @@ const safeImageUrl = value => {
   return IMAGE_DATA_RE.test(trimmed) ? trimmed : '';
 };
 
-function compressImageFile(file, maxDimension = 820, maxChars = 110000) {
+function defaultAreaPhoto(areaIdx) {
+  const item = PHOTO_BANK.find(entry => entry.areaIdx === areaIdx) || PHOTO_BANK[0];
+  return svgToDataUrl(item.svg);
+}
+
+function compressImageFile(file, maxDimension = 760, maxChars = 78000) {
   return new Promise((resolve, reject) => {
     if (!file || !String(file.type || '').startsWith('image/')) {
       reject(new Error('Selecciona un archivo de imagen válido (JPG, PNG o WebP).'));
@@ -140,9 +197,9 @@ function compressImageFile(file, maxDimension = 820, maxChars = 110000) {
             ctx.drawImage(img, 0, 0, w, h);
             return canvas.toDataURL('image/jpeg', quality);
           };
-          let result = attempt(width, height, 0.8);
-          if (result.length > maxChars) result = attempt(Math.round(width * 0.8), Math.round(height * 0.8), 0.68);
-          if (result.length > maxChars) result = attempt(Math.round(width * 0.6), Math.round(height * 0.6), 0.56);
+          let result = attempt(width, height, 0.76);
+          if (result.length > maxChars) result = attempt(Math.round(width * 0.78), Math.round(height * 0.78), 0.64);
+          if (result.length > maxChars) result = attempt(Math.round(width * 0.58), Math.round(height * 0.58), 0.52);
           if (result.length > maxChars) {
             reject(new Error('La imagen es demasiado pesada. Intenta con una foto más pequeña.'));
             return;
@@ -164,18 +221,40 @@ let albumYear = 2027;
 let currentPage = 1;
 let soundEnabled = true;
 let envelopeOpen = false;
-let bankTarget = null; // 'cover' o índice de polaroid
+let bankTarget = null; // { kind: 'cover' } o { kind: 'area', areaIdx, photoIdx }
+let bankFilter = 'all';
 let editingMonthIdx = null;
 let audioCtx = null;
 let participantName = '';
+let isDemoMode = false;
+
+function defaultAreaPages(mode) {
+  const fam = mode === 'familiar';
+  return AREAS.map((area, idx) => ({
+    title: fam ? `Nuestro sueño en ${area}` : `Mi sueño en ${area}`,
+    reflection: '',
+    step: '',
+    owner: fam ? `Familia · ${albumYear}` : `Yo · ${albumYear}`,
+    photos: [{ src: defaultAreaPhoto(idx), caption: area }],
+  }));
+}
+
+function defaultScratch() {
+  return {
+    order: Array.from({ length: 12 }, (_, i) => i),
+    revealed: Array.from({ length: 12 }, () => false),
+    activeMonth: 0,
+  };
+}
 
 function defaultData(mode) {
   const fam = mode === 'familiar';
   return {
+    ownerName: participantName || '',
     title: fam ? `${albumYear}: Nuestro Álbum de los Sueños` : `${albumYear}: Mi Álbum de los Sueños`,
     gratitude2026: '',
     yearAnswer: '',
-    coverPhoto: svgToDataUrl(PHOTO_BANK[1].svg),
+    coverPhoto: svgToDataUrl(PHOTO_BANK.find(p => p.id === 'soc-hogar').svg),
     wheelCurrent: [8, 7, 7, 8, 6, 7, 7, 7, 8],
     wheelExpected: [10, 9, 9, 10, 9, 9, 9, 9, 10],
     colorCurrent: '#263F34',
@@ -185,13 +264,8 @@ function defaultData(mode) {
       signature: '',
       sealed: false,
     },
-    polaroids: [
-      { title: fam ? 'Viaje en familia' : 'Viaje para el alma', why: fam ? 'Crear memorias inolvidables juntos.' : 'Renovar mi energía y gratitud.', step: 'Elegir destino en enero.', owner: fam ? 'Todos · Q2' : 'Yo · Q2', photo: svgToDataUrl(PHOTO_BANK[0].svg) },
-      { title: fam ? 'Hogar en armonía' : 'Bienestar integral', why: fam ? 'Disfrutar tiempo de calidad en casa.' : 'Cuidar mente, cuerpo y espíritu.', step: 'Crear una rutina semanal.', owner: fam ? 'Familia · Enero' : 'Yo · Enero', photo: svgToDataUrl(PHOTO_BANK[2].svg) },
-      { title: fam ? 'Proyectos con propósito' : 'Crecimiento profesional', why: fam ? 'Apoyarnos en cada meta.' : 'Crecer con propósito y enfoque.', step: 'Definir prioridad del Q1.', owner: fam ? 'En equipo · Q1' : 'Yo · Q1', photo: svgToDataUrl(PHOTO_BANK[3].svg) },
-      { title: fam ? 'Fe y esperanza' : 'Propósito y fe', why: fam ? 'Confiar en Jeremías 29:11.' : 'Caminar en paz y certeza.', step: 'Momento semanal de gratitud.', owner: fam ? `Todos · ${albumYear}` : `Yo · ${albumYear}`, photo: svgToDataUrl(PHOTO_BANK[4].svg) },
-    ],
-    challengeIdx: 0,
+    areaPages: defaultAreaPages(mode),
+    scratch: defaultScratch(),
     months: MONTHS.map(() => ({ text: '', done: false })),
   };
 }
@@ -215,18 +289,41 @@ function normalizeModeData(mode, raw) {
       return Number.isFinite(n) && n >= 1 && n <= 10 ? n : base.wheelExpected[i];
     })
     : base.wheelExpected;
-  const polaroids = Array.from({ length: 4 }, (_, i) => {
-    const item = Array.isArray(src.polaroids) && src.polaroids[i] && typeof src.polaroids[i] === 'object'
-      ? src.polaroids[i] : {};
-    const def = base.polaroids[i];
+
+  const areaPages = Array.from({ length: 9 }, (_, i) => {
+    const def = base.areaPages[i];
+    const item = Array.isArray(src.areaPages) && src.areaPages[i] && typeof src.areaPages[i] === 'object'
+      ? src.areaPages[i]
+      : null;
+    if (!item) return def;
+    const photosSrc = Array.isArray(item.photos) ? item.photos.slice(0, 3) : [];
+    const photos = photosSrc.map(p => ({
+      src: safeImageUrl(p?.src) || defaultAreaPhoto(i),
+      caption: typeof p?.caption === 'string' ? p.caption : '',
+    }));
+    if (!photos.length) photos.push({ src: defaultAreaPhoto(i), caption: AREAS[i] });
     return {
-      title: typeof item.title === 'string' && item.title ? item.title : def.title,
-      why: typeof item.why === 'string' ? item.why : def.why,
-      step: typeof item.step === 'string' ? item.step : def.step,
+      title: typeof item.title === 'string' && item.title.trim() ? item.title : def.title,
+      reflection: typeof item.reflection === 'string' ? item.reflection : '',
+      step: typeof item.step === 'string' ? item.step : '',
       owner: typeof item.owner === 'string' ? item.owner : def.owner,
-      photo: safeImageUrl(item.photo) || def.photo,
+      photos,
     };
   });
+
+  const rawScratch = src.scratch && typeof src.scratch === 'object' ? src.scratch : {};
+  const rawOrder = Array.isArray(rawScratch.order) ? rawScratch.order.map(n => Math.trunc(Number(n))) : [];
+  const validOrder = rawOrder.length === 12 &&
+    rawOrder.every(n => Number.isInteger(n) && n >= 0 && n < 12) &&
+    new Set(rawOrder).size === 12;
+  const scratch = {
+    order: validOrder ? rawOrder : Array.from({ length: 12 }, (_, i) => i),
+    revealed: Array.from({ length: 12 }, (_, i) => Boolean(Array.isArray(rawScratch.revealed) && rawScratch.revealed[i])),
+    activeMonth: Number.isInteger(Number(rawScratch.activeMonth)) && Number(rawScratch.activeMonth) >= 0 && Number(rawScratch.activeMonth) < 12
+      ? Number(rawScratch.activeMonth)
+      : 0,
+  };
+
   const months = Array.from({ length: 12 }, (_, i) => {
     const item = Array.isArray(src.months) && src.months[i] && typeof src.months[i] === 'object'
       ? src.months[i] : {};
@@ -234,7 +331,9 @@ function normalizeModeData(mode, raw) {
     return { text: txt, done: Boolean(item.done && txt.trim()) };
   });
   const letterSrc = src.letter && typeof src.letter === 'object' ? src.letter : {};
+
   return {
+    ownerName: typeof src.ownerName === 'string' && src.ownerName.trim() ? src.ownerName : base.ownerName,
     title: typeof src.title === 'string' && src.title.trim() ? src.title : base.title,
     gratitude2026: typeof src.gratitude2026 === 'string' ? src.gratitude2026 : '',
     yearAnswer: typeof src.yearAnswer === 'string' ? src.yearAnswer : '',
@@ -248,8 +347,8 @@ function normalizeModeData(mode, raw) {
       signature: typeof letterSrc.signature === 'string' ? letterSrc.signature : base.letter.signature,
       sealed: Boolean(letterSrc.sealed),
     },
-    polaroids,
-    challengeIdx: Number.isFinite(Number(src.challengeIdx)) ? Math.max(0, Math.trunc(Number(src.challengeIdx))) : 0,
+    areaPages,
+    scratch,
     months,
   };
 }
@@ -282,10 +381,16 @@ function persist({ immediate = false, successMsg = '' } = {}) {
   if (window.__ALBUM_SUENOS__) window.__ALBUM_SUENOS__.content = albumSuenosContent;
   clearTimeout(window._albumSaveTimer);
 
-  const runSave = async () => {
+  if (isDemoMode) {
+    if (immediate && successMsg) showToast(successMsg + ' (en memoria)');
+    return Promise.resolve(true);
+  }
+
+  const runSave = async explicit => {
     if (typeof window.__ALBUM_SUENOS_SAVE !== 'function') return true;
     try {
-      await window.__ALBUM_SUENOS_SAVE(albumSuenosContent);
+      const res = await window.__ALBUM_SUENOS_SAVE(albumSuenosContent, { explicit });
+      if (res?.skipped) return false;
       if (successMsg) showToast(successMsg);
       return true;
     } catch (error) {
@@ -294,8 +399,8 @@ function persist({ immediate = false, successMsg = '' } = {}) {
     }
   };
 
-  if (immediate) return runSave();
-  window._albumSaveTimer = setTimeout(() => { runSave(); }, 700);
+  if (immediate) return runSave(true);
+  window._albumSaveTimer = setTimeout(() => { runSave(false); }, 700);
   return Promise.resolve(true);
 }
 
@@ -337,7 +442,6 @@ function toggleSound() {
   if (soundEnabled) playPaperSound();
 }
 
-// Cambio de modo Personal / Familiar
 function switchMode(mode) {
   if (albumSuenosContent) albumSuenosContent.modes[currentMode] = appData;
   currentMode = mode === 'personal' ? 'personal' : 'familiar';
@@ -349,9 +453,26 @@ function switchMode(mode) {
   showToast(currentMode === 'personal' ? 'Modo Personal activo' : 'Modo Familiar activo');
 }
 
+function updateCoverCaption() {
+  const fam = currentMode === 'familiar';
+  const prevYear = albumYear - 1;
+  const label = (appData.ownerName || participantName || '').trim() || (fam ? 'Nuestro propósito' : 'Mi propósito');
+  const caption = document.getElementById('cover-caption');
+  if (caption) caption.textContent = `${label} · 31 dic ${prevYear}`;
+}
+
 function updateField(key, val) {
   if (albumSuenosReadOnly) return;
   appData[key] = val;
+  if (key === 'ownerName') {
+    if (albumSuenosContent) {
+      const other = currentMode === 'familiar' ? 'personal' : 'familiar';
+      if (albumSuenosContent.modes[other] && !albumSuenosContent.modes[other].ownerName) {
+        albumSuenosContent.modes[other].ownerName = val;
+      }
+    }
+    updateCoverCaption();
+  }
   if (key === 'title') {
     document.getElementById('cover-title').textContent = val || (currentMode === 'familiar'
       ? `${albumYear}: Nuestro Álbum de los Sueños`
@@ -360,15 +481,16 @@ function updateField(key, val) {
   persist();
 }
 
-// Navegación con volteo 3D
+// Navegación con volteo 3D entre las 14 páginas
 function goToPage(n, dir) {
-  const target = Math.max(1, Math.min(TOTAL_PAGES, n));
+  const target = Math.max(1, Math.min(TOTAL_PAGES, Number(n) || 1));
   const direction = dir || (target >= currentPage ? 'next' : 'prev');
   if (target !== currentPage) playPaperSound();
   currentPage = target;
 
   for (let i = 1; i <= TOTAL_PAGES; i++) {
     const el = document.getElementById('page-' + i);
+    if (!el) continue;
     el.classList.remove('active', 'turn-next', 'turn-prev');
     if (i === target) {
       el.classList.add('active', direction === 'next' ? 'turn-next' : 'turn-prev');
@@ -385,8 +507,10 @@ function goToPage(n, dir) {
   });
 
   if (target === 2) requestAnimationFrame(drawWheel);
-  if (target === 5) requestAnimationFrame(() => initScratch(false));
+  if (target >= 4 && target <= 12) updateAreaWheelBadges();
+  if (target === 13) requestAnimationFrame(() => renderScratchPage());
 }
+window.goToPage = goToPage;
 function prevPage() { goToPage(currentPage - 1, 'prev'); }
 function nextPage() { goToPage(currentPage + 1, 'next'); }
 
@@ -397,9 +521,17 @@ function renderPage1() {
   document.getElementById('btn-mode-personal').classList.toggle('active', !fam);
   document.getElementById('btn-mode-familiar').classList.toggle('active', fam);
 
+  document.getElementById('label-owner-name').textContent = fam
+    ? 'Nombre de la familia'
+    : 'Tu nombre';
+  const ownerInput = document.getElementById('owner-name-input');
+  ownerInput.value = appData.ownerName || '';
+  ownerInput.placeholder = fam ? 'Ej. Familia Gómez Pérez' : 'Ej. Laura Martínez';
+
   const defTitle = fam ? `${albumYear}: Nuestro Álbum de los Sueños` : `${albumYear}: Mi Álbum de los Sueños`;
   document.getElementById('cover-title').textContent = appData.title || defTitle;
   document.getElementById('cover-title-input').value = appData.title || defTitle;
+
   document.getElementById('label-gratitude-2026').textContent = fam
     ? `Gratitud familiar por ${prevYear}`
     : `Mi gratitud por ${prevYear}`;
@@ -415,15 +547,19 @@ function renderPage1() {
   yearQInput.value = appData.yearAnswer || '';
   yearQInput.placeholder = `Escribe tu respuesta para el ${albumYear}...`;
 
-  const captionOwner = participantName ? participantName : (fam ? 'Nuestro propósito' : 'Mi propósito');
-  document.getElementById('cover-caption').textContent = `${captionOwner} · 31 dic ${prevYear}`;
-  document.getElementById('cover-upload-label').textContent = fam ? 'Subir foto familiar' : 'Subir foto personal';
+  updateCoverCaption();
+  document.getElementById('cover-upload-label').textContent = fam ? '📷 Subir foto familiar' : '📷 Subir foto personal';
 
   const box = document.getElementById('cover-photo-box');
   const photo = safeImageUrl(appData.coverPhoto);
   box.innerHTML = photo
     ? `<img src="${htmlEsc(photo)}" alt="Foto de portada" />`
-    : PHOTO_BANK[1].svg;
+    : PHOTO_BANK.find(p => p.id === 'soc-hogar').svg;
+}
+
+function triggerCoverUpload() {
+  if (albumSuenosReadOnly) return;
+  document.getElementById('cover-file-input')?.click();
 }
 
 async function handleCoverFile(e) {
@@ -433,10 +569,10 @@ async function handleCoverFile(e) {
   if (!file) return;
   try {
     showToast('Optimizando foto…');
-    const compressed = await compressImageFile(file, 840, 130000);
+    const compressed = await compressImageFile(file, 820, 100000);
     appData.coverPhoto = compressed;
     renderPage1();
-    await persist({ immediate: true, successMsg: 'Foto guardada con éxito' });
+    await persist({ immediate: true, successMsg: 'Foto de portada guardada' });
   } catch (error) {
     showToast(error?.message || 'No pudimos cargar la foto.', true);
   }
@@ -530,6 +666,7 @@ function setWheelVal(layer, i, v) {
     if (el) el.textContent = `● ${num}`;
   }
   updateOpportunity();
+  updateAreaWheelBadges();
   drawWheel();
   persist();
 }
@@ -644,7 +781,7 @@ function downloadWheelPNG() {
   showToast('Rueda descargada en PNG');
 }
 
-// ========== RENDER PÁGINA 3 (CARTA) ==========
+// ========== RENDER PÁGINA 3 (CARTA AL FUTURO) ==========
 function renderPage3() {
   const fam = currentMode === 'familiar';
   document.getElementById('letter-question').textContent = fam
@@ -663,8 +800,20 @@ function renderPage3() {
   document.getElementById('envelope-status').textContent = envelopeOpen
     ? 'Carta abierta (toca para cerrar)'
     : (appData.letter.sealed ? `Carta sellada · Abrir el 31 dic ${albumYear}` : 'Toca el sello dorado para abrir la carta');
+  const toggleBtn = document.getElementById('btn-toggle-letter');
+  if (toggleBtn) {
+    toggleBtn.textContent = envelopeOpen
+      ? '✉️ Cerrar sobre'
+      : (albumSuenosReadOnly ? '✉️ Abrir carta para leer' : '✉️ Abrir carta para escribir');
+  }
 }
-function toggleEnvelope() { envelopeOpen = !envelopeOpen; renderPage3(); }
+function toggleEnvelope() {
+  envelopeOpen = !envelopeOpen;
+  renderPage3();
+  if (envelopeOpen && !albumSuenosReadOnly) {
+    setTimeout(() => document.getElementById('letter-body')?.focus(), 80);
+  }
+}
 function updateLetter(k, v) {
   if (albumSuenosReadOnly) return;
   appData.letter[k] = v;
@@ -678,133 +827,272 @@ function sealLetter() {
   persist({ immediate: true, successMsg: '¡Carta guardada y sellada!' });
 }
 
-// ========== RENDER PÁGINA 4 (POLAROIDS) ==========
-const WASHI_CLS = ['washi-sand', 'washi-sage', 'washi-sky', 'washi-terra'];
-function renderPage4() {
+// ========== RENDER PÁGINAS 4 A 12 (9 PÁGINAS DE SUEÑOS POR ÁREA) ==========
+function updateAreaWheelBadges() {
+  for (let i = 0; i < AREAS.length; i++) {
+    const badge = document.getElementById('area-score-badge-' + i);
+    if (badge) {
+      badge.textContent = `Rueda: ${appData.wheelCurrent[i]} → ${appData.wheelExpected[i]}`;
+    }
+  }
+}
+
+function renderAreaPages() {
+  const host = document.getElementById('area-pages-host');
+  if (!host) return;
   const fam = currentMode === 'familiar';
   const roAttr = albumSuenosReadOnly ? ' readonly' : '';
-  document.getElementById('polaroids-title').textContent = fam
-    ? `Nuestros Sueños ${albumYear}`
-    : `Mis Sueños ${albumYear}`;
-  document.getElementById('polaroids-grid').innerHTML = appData.polaroids.map((p, idx) => {
-    const imgSrc = safeImageUrl(p.photo) || svgToDataUrl(PHOTO_BANK[idx % PHOTO_BANK.length].svg);
-    const photoButtons = albumSuenosReadOnly ? '' : `
-      <div class="polaroid-actions" onclick="event.stopPropagation()">
-        <label class="mini-chip">Subir foto<input type="file" accept="image/*" style="display:none" onchange="uploadPolaroidFile(${idx},event)" /></label>
-        <button type="button" class="mini-chip" onclick="openPhotoBank(${idx})">Banco</button>
-      </div>`;
+
+  host.innerHTML = AREAS.map((areaName, areaIdx) => {
+    const pageNum = areaIdx + 4;
+    const meta = AREA_META[areaIdx];
+    const pageData = appData.areaPages[areaIdx] || defaultAreaPages(currentMode)[areaIdx];
+    const photos = Array.isArray(pageData.photos) && pageData.photos.length
+      ? pageData.photos
+      : [{ src: defaultAreaPhoto(areaIdx), caption: areaName }];
+    const canAddPhoto = !albumSuenosReadOnly && photos.length < 3;
+
+    const photoCards = photos.map((photo, photoIdx) => {
+      const imgSrc = safeImageUrl(photo.src) || defaultAreaPhoto(areaIdx);
+      const editBar = albumSuenosReadOnly ? '' : `
+        <div class="area-photo-actions">
+          <button type="button" class="mini-chip" onclick="triggerAreaPhotoUpload(${areaIdx},${photoIdx})">📷 Subir foto</button>
+          <input id="area-file-${areaIdx}-${photoIdx}" type="file" accept="image/*" style="display:none;" onchange="handleAreaPhotoFile(${areaIdx},${photoIdx},event)" />
+          <button type="button" class="mini-chip" onclick="openPhotoBank({kind:'area',areaIdx:${areaIdx},photoIdx:${photoIdx}})">🖼️ Banco</button>
+          ${photos.length > 1 ? `<button type="button" class="mini-chip danger-chip" onclick="removeAreaPhoto(${areaIdx},${photoIdx})">✕</button>` : ''}
+        </div>`;
+      return `
+        <div class="area-photo-slot">
+          <div class="washi ${WASHI_CLS[(areaIdx + photoIdx) % 4]}"></div>
+          <div class="area-polaroid">
+            <div class="area-polaroid-img">
+              <img src="${htmlEsc(imgSrc)}" alt="${htmlEsc(photo.caption || areaName)}" />
+            </div>
+            <input type="text" class="area-photo-caption" maxlength="120" value="${htmlEsc(photo.caption || '')}" placeholder="Pie de foto o recuerdo..." oninput="updateAreaPhotoCaption(${areaIdx},${photoIdx},this.value)"${roAttr} />
+            ${editBar}
+          </div>
+        </div>`;
+    }).join('');
+
     return `
-      <div>
-        <div class="washi ${WASHI_CLS[idx % 4]}"></div>
-        <div class="flip-scene">
-          <div class="flip-card" onclick="this.classList.toggle('is-flipped')">
-            <div class="flip-face flip-front">
-              <div class="polaroid-img">
-                <img src="${htmlEsc(imgSrc)}" alt="${htmlEsc(p.title)}" />
-                ${photoButtons}
+      <section id="page-${pageNum}" class="book-page${currentPage === pageNum ? ' active' : ''}">
+        <div class="area-page-head">
+          <div>
+            <p class="eyebrow">Página ${pageNum} de ${TOTAL_PAGES} · Área ${areaIdx + 1} de 9</p>
+            <h2 class="page-title" style="margin-bottom:4px;">${meta.icon} ${htmlEsc(areaName)}</h2>
+            <p class="muted" style="margin:0;">${htmlEsc(meta.tag)}</p>
+          </div>
+          <span id="area-score-badge-${areaIdx}" class="area-score-pill">Rueda: ${appData.wheelCurrent[areaIdx]} → ${appData.wheelExpected[areaIdx]}</span>
+        </div>
+
+        <div class="area-spread">
+          <div class="area-gallery-col">
+            <div class="area-gallery-head">
+              <span class="field-label" style="margin:0;">Fotos e inspiración visual (${photos.length}/3)</span>
+              ${canAddPhoto ? `<button type="button" class="btn-light" style="padding:6px 12px; font-size:12px;" onclick="addAreaPhoto(${areaIdx})">+ Agregar foto</button>` : ''}
+            </div>
+            <div class="area-photos-grid count-${photos.length}">
+              ${photoCards}
+            </div>
+          </div>
+
+          <div class="area-writing-col">
+            <div class="field-card sage" style="margin-top:0;">
+              <label class="field-label" for="area-title-${areaIdx}">${fam ? 'Nuestro sueño o meta en ' + htmlEsc(areaName) : 'Mi sueño o meta en ' + htmlEsc(areaName)}</label>
+              <input id="area-title-${areaIdx}" type="text" maxlength="140" value="${htmlEsc(pageData.title || '')}" placeholder="Escribe un título inspirador para esta área..." oninput="updateAreaField(${areaIdx},'title',this.value)"${roAttr} />
+            </div>
+
+            <div class="field-card" style="background:#FFFFFF;">
+              <label class="field-label" for="area-reflection-${areaIdx}">Espacio de escritura y reflexión</label>
+              <p class="area-prompt">${htmlEsc(fam ? meta.promptFam : meta.promptPer)}</p>
+              <textarea id="area-reflection-${areaIdx}" rows="6" maxlength="3000" placeholder="Escribe tus reflexiones, emociones, aprendizajes y cómo se verá este sueño hecho realidad..." oninput="updateAreaField(${areaIdx},'reflection',this.value)"${roAttr}>${htmlEsc(pageData.reflection || '')}</textarea>
+            </div>
+
+            <div class="area-plan-grid">
+              <div class="field-card sky" style="margin-top:0;">
+                <label class="field-label" for="area-step-${areaIdx}">Primer paso concreto</label>
+                <input id="area-step-${areaIdx}" type="text" maxlength="500" value="${htmlEsc(pageData.step || '')}" placeholder="¿Cuál será la primera acción?" oninput="updateAreaField(${areaIdx},'step',this.value)"${roAttr} />
               </div>
-              <div style="display:flex; justify-content:space-between; align-items:center; padding-top:8px;">
-                <strong id="polaroid-front-title-${idx}" style="font-family:var(--serif); color:var(--forest); font-size:17px;">${htmlEsc(p.title)}</strong>
-                <span style="font-size:11px; color:var(--gold); font-weight:700;">Girar ↻</span>
+              <div class="field-card terracotta" style="margin-top:0;">
+                <label class="field-label" for="area-owner-${areaIdx}">Responsable / Fecha</label>
+                <input id="area-owner-${areaIdx}" type="text" maxlength="160" value="${htmlEsc(pageData.owner || '')}" placeholder="Ej. Todos · Marzo ${albumYear}" oninput="updateAreaField(${areaIdx},'owner',this.value)"${roAttr} />
               </div>
             </div>
-            <div class="flip-face flip-back" onclick="event.stopPropagation()">
-              <div style="display:flex; flex-direction:column; gap:7px;">
-                <input type="text" value="${htmlEsc(p.title)}" oninput="updatePolaroid(${idx},'title',this.value)" style="font-family:var(--serif); font-weight:700;"${roAttr} />
-                <div>
-                  <label class="field-label" style="font-size:9px; margin-bottom:3px;">${fam ? 'Por qué nos ilusiona' : 'Por qué me ilusiona'}</label>
-                  <textarea rows="2" oninput="updatePolaroid(${idx},'why',this.value)" style="font-size:12px; padding:6px;"${roAttr}>${htmlEsc(p.why)}</textarea>
-                </div>
-                <div>
-                  <label class="field-label" style="font-size:9px; margin-bottom:3px;">Primer paso en enero</label>
-                  <input type="text" value="${htmlEsc(p.step)}" oninput="updatePolaroid(${idx},'step',this.value)" style="font-size:12px; padding:6px;"${roAttr} />
-                </div>
-                <div>
-                  <label class="field-label" style="font-size:9px; margin-bottom:3px;">Responsable / Fecha</label>
-                  <input type="text" value="${htmlEsc(p.owner)}" oninput="updatePolaroid(${idx},'owner',this.value)" style="font-size:12px; padding:6px;"${roAttr} />
-                </div>
-              </div>
-              <button type="button" class="btn-light" data-album-keep-enabled="1" style="align-self:flex-end; padding:5px 12px;" onclick="this.closest('.flip-card').classList.remove('is-flipped')">Volver ↺</button>
+
+            <div style="margin-top:12px;" data-album-edit-only="1">
+              <button type="button" class="btn-forest" onclick="saveWithToast('¡Área ${htmlEsc(areaName)} guardada!')">Guardar ${htmlEsc(areaName)}</button>
             </div>
           </div>
         </div>
-      </div>
-    `;
+      </section>`;
   }).join('');
 }
 
-function updatePolaroid(idx, field, val) {
+function updateAreaField(areaIdx, field, val) {
   if (albumSuenosReadOnly) return;
-  appData.polaroids[idx][field] = val;
-  if (field === 'title') {
-    const frontTitle = document.getElementById('polaroid-front-title-' + idx);
-    if (frontTitle) frontTitle.textContent = val;
-  }
+  appData.areaPages[areaIdx][field] = val;
   persist();
 }
 
-async function uploadPolaroidFile(idx, e) {
+function updateAreaPhotoCaption(areaIdx, photoIdx, val) {
   if (albumSuenosReadOnly) return;
-  const f = e.target.files?.[0];
+  if (!appData.areaPages[areaIdx]?.photos?.[photoIdx]) return;
+  appData.areaPages[areaIdx].photos[photoIdx].caption = val;
+  persist();
+}
+
+function triggerAreaPhotoUpload(areaIdx, photoIdx) {
+  if (albumSuenosReadOnly) return;
+  document.getElementById(`area-file-${areaIdx}-${photoIdx}`)?.click();
+}
+
+async function handleAreaPhotoFile(areaIdx, photoIdx, e) {
+  if (albumSuenosReadOnly) return;
+  const file = e.target.files?.[0];
   e.target.value = '';
-  if (!f) return;
+  if (!file) return;
   try {
     showToast('Optimizando foto…');
-    const compressed = await compressImageFile(f, 720, 95000);
-    appData.polaroids[idx].photo = compressed;
-    renderPage4();
-    await persist({ immediate: true, successMsg: 'Foto guardada con éxito' });
+    const compressed = await compressImageFile(file, 680, 68000);
+    appData.areaPages[areaIdx].photos[photoIdx].src = compressed;
+    renderAreaPages();
+    applyAlbumReadOnly();
+    await persist({ immediate: true, successMsg: 'Foto guardada en ' + AREAS[areaIdx] });
   } catch (error) {
     showToast(error?.message || 'No pudimos cargar la foto.', true);
   }
 }
 
-// ========== BANCO DE FOTOS MODAL ==========
+function addAreaPhoto(areaIdx) {
+  if (albumSuenosReadOnly) return;
+  const list = appData.areaPages[areaIdx].photos;
+  if (list.length >= 3) return;
+  const candidates = PHOTO_BANK.filter(p => p.areaIdx === areaIdx);
+  const pick = candidates[list.length % candidates.length] || PHOTO_BANK[areaIdx % PHOTO_BANK.length];
+  list.push({ src: svgToDataUrl(pick.svg), caption: pick.name });
+  renderAreaPages();
+  applyAlbumReadOnly();
+  persist();
+}
+
+function removeAreaPhoto(areaIdx, photoIdx) {
+  if (albumSuenosReadOnly) return;
+  const list = appData.areaPages[areaIdx].photos;
+  if (list.length <= 1) return;
+  list.splice(photoIdx, 1);
+  renderAreaPages();
+  applyAlbumReadOnly();
+  persist();
+}
+
+// ========== BANCO DE FOTOS MODAL (18 ESCENAS POR ÁREA) ==========
 function openPhotoBank(target) {
   if (albumSuenosReadOnly) return;
-  bankTarget = target;
-  document.getElementById('photo-bank-grid').innerHTML = PHOTO_BANK.map(item => `
-    <button type="button" class="bank-item" onclick="selectBankPhoto('${item.id}')">
-      ${item.svg}
-      <span>${item.name}</span>
-    </button>
-  `).join('');
+  bankTarget = target === 'cover' ? { kind: 'cover' } : target;
+  bankFilter = bankTarget?.kind === 'area' ? String(bankTarget.areaIdx) : 'all';
+  renderPhotoBankModal();
   document.getElementById('photo-bank-modal').classList.add('open');
 }
-function closePhotoBank() { document.getElementById('photo-bank-modal').classList.remove('open'); }
+
+function setPhotoBankFilter(filterVal) {
+  bankFilter = String(filterVal);
+  renderPhotoBankModal();
+}
+
+function renderPhotoBankModal() {
+  const filtersEl = document.getElementById('photo-bank-filters');
+  if (filtersEl) {
+    filtersEl.innerHTML =
+      `<button type="button" class="bank-filter-pill ${bankFilter === 'all' ? 'active' : ''}" onclick="setPhotoBankFilter('all')">Todas (18)</button>` +
+      AREAS.map((area, idx) =>
+        `<button type="button" class="bank-filter-pill ${bankFilter === String(idx) ? 'active' : ''}" onclick="setPhotoBankFilter('${idx}')">${htmlEsc(area)}</button>`
+      ).join('');
+  }
+  const items = bankFilter === 'all'
+    ? PHOTO_BANK
+    : PHOTO_BANK.filter(item => String(item.areaIdx) === bankFilter);
+  document.getElementById('photo-bank-grid').innerHTML = items.map(item => `
+    <button type="button" class="bank-item" onclick="selectBankPhoto('${item.id}')">
+      ${item.svg}
+      <span>${htmlEsc(item.name)}</span>
+      <small>${htmlEsc(AREAS[item.areaIdx])}</small>
+    </button>
+  `).join('');
+}
+
+function closePhotoBank() {
+  document.getElementById('photo-bank-modal').classList.remove('open');
+}
+
 function selectBankPhoto(id) {
   if (albumSuenosReadOnly) return;
   const item = PHOTO_BANK.find(x => x.id === id);
   if (!item) return;
   const url = svgToDataUrl(item.svg);
-  if (bankTarget === 'cover') {
+  if (bankTarget?.kind === 'cover') {
     appData.coverPhoto = url;
     renderPage1();
-  } else {
-    appData.polaroids[bankTarget].photo = url;
-    renderPage4();
+  } else if (bankTarget?.kind === 'area') {
+    const slot = appData.areaPages[bankTarget.areaIdx]?.photos?.[bankTarget.photoIdx];
+    if (slot) {
+      slot.src = url;
+      if (!slot.caption || AREAS.includes(slot.caption)) slot.caption = item.name;
+    }
+    renderAreaPages();
+    applyAlbumReadOnly();
   }
   closePhotoBank();
   persist({ immediate: true, successMsg: 'Foto seleccionada del banco' });
 }
 
-// ========== PÁGINA 5: RASPA Y GANA ==========
+// ========== PÁGINA 13: RASPA Y GANA MENSUAL (12 MESES BARAJABLES Y AL AZAR) ==========
 let isScratching = false;
-function initScratch(next) {
-  const list = getChallenges(currentMode);
-  if (next && !albumSuenosReadOnly) {
-    appData.challengeIdx = (appData.challengeIdx + 1) % list.length;
-    persist();
-  }
-  document.getElementById('scratch-text').textContent = list[appData.challengeIdx % list.length];
-  document.getElementById('scratch-pct').textContent = 'Raspado: 0%';
 
+function renderScratchPage(animateShuffle = false) {
+  const scratch = appData.scratch || defaultScratch();
+  appData.scratch = scratch;
+  const activeIdx = scratch.activeMonth || 0;
+  const list = getMonthlyChallenges(currentMode);
+  const grid = document.getElementById('scratch-months-grid');
+  if (grid) {
+    grid.classList.toggle('is-shuffling', Boolean(animateShuffle));
+    grid.innerHTML = MONTHS.map((monthName, idx) => {
+      const done = Boolean(scratch.revealed[idx]);
+      const active = idx === activeIdx;
+      return `
+        <button type="button" class="scratch-month-card ${done ? 'revealed' : ''} ${active ? 'active' : ''}" data-album-keep-enabled="1" onclick="selectScratchMonth(${idx})">
+          <span class="scratch-month-name">${monthName}</span>
+          <span class="scratch-month-state">${done ? '✦ Descubierto' : '🎟️ Raspar'}</span>
+        </button>`;
+    }).join('');
+    if (animateShuffle) setTimeout(() => grid.classList.remove('is-shuffling'), 450);
+  }
+
+  const challengeIndex = scratch.order[activeIdx] ?? activeIdx;
+  const revealed = Boolean(scratch.revealed[activeIdx]);
+  document.getElementById('scratch-active-badge').textContent = `Mes seleccionado: ${MONTHS[activeIdx]} ${albumYear}`;
+  document.getElementById('scratch-secret-label').textContent = `Micro-reto de ${MONTHS[activeIdx]} ${albumYear}`;
+  document.getElementById('scratch-text').textContent = list[challengeIndex % list.length];
+  document.getElementById('scratch-pct').textContent = revealed ? '¡Reto descubierto! (100%)' : 'Raspado: 0%';
+
+  drawScratchCanvas(activeIdx, revealed);
+}
+
+function drawScratchCanvas(monthIdx, alreadyRevealed) {
   const canvas = document.getElementById('scratch-canvas');
   if (!canvas) return;
   const rect = canvas.parentElement.getBoundingClientRect();
-  canvas.width = rect.width || 520;
-  canvas.height = rect.height || 226;
+  canvas.width = Math.max(280, Math.round(rect.width || 560));
+  canvas.height = Math.max(200, Math.round(rect.height || 230));
   const ctx = canvas.getContext('2d');
+
+  if (alreadyRevealed) {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    canvas.style.pointerEvents = 'none';
+    return;
+  }
+
+  canvas.style.pointerEvents = 'auto';
   ctx.globalCompositeOperation = 'source-over';
   const grad = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
   grad.addColorStop(0, '#D8BF89');
@@ -816,9 +1104,9 @@ function initScratch(next) {
   ctx.fillStyle = '#263F34';
   ctx.font = '700 20px Georgia, serif';
   ctx.textAlign = 'center';
-  ctx.fillText('Raspa aquí con tu dedo o mouse', canvas.width / 2, canvas.height / 2 - 4);
-  ctx.font = '700 11px sans-serif';
-  ctx.fillText(`MICRO-RETO DE ENERO ${albumYear}`, canvas.width / 2, canvas.height / 2 + 18);
+  ctx.fillText('Raspa aquí con tu dedo o mouse', canvas.width / 2, canvas.height / 2 - 6);
+  ctx.font = '700 12px sans-serif';
+  ctx.fillText(`MICRO-RETO DE ${MONTHS[monthIdx].toUpperCase()} ${albumYear}`, canvas.width / 2, canvas.height / 2 + 18);
 
   const scratchAt = e => {
     if (!isScratching) return;
@@ -827,17 +1115,26 @@ function initScratch(next) {
     const pt = e.touches ? e.touches[0] : e;
     ctx.globalCompositeOperation = 'destination-out';
     ctx.beginPath();
-    ctx.arc(pt.clientX - r.left, pt.clientY - r.top, 24, 0, Math.PI * 2);
+    ctx.arc(pt.clientX - r.left, pt.clientY - r.top, 26, 0, Math.PI * 2);
     ctx.fill();
   };
+
   const calcPct = () => {
     try {
       const d = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
       let zero = 0, total = 0;
       for (let i = 3; i < d.length; i += 16) { total++; if (d[i] === 0) zero++; }
-      document.getElementById('scratch-pct').textContent = `Raspado: ${Math.min(100, Math.round((zero / total) * 100))}%`;
+      const pct = Math.min(100, Math.round((zero / Math.max(1, total)) * 100));
+      document.getElementById('scratch-pct').textContent = `Raspado: ${pct}%`;
+      if (pct >= 45 && !appData.scratch.revealed[monthIdx]) {
+        appData.scratch.revealed[monthIdx] = true;
+        renderScratchPage();
+        persist();
+        showToast(`¡Descubriste el reto de ${MONTHS[monthIdx]}!`);
+      }
     } catch {}
   };
+
   canvas.onmousedown = e => { isScratching = true; scratchAt(e); };
   canvas.onmousemove = scratchAt;
   canvas.onmouseup = () => { isScratching = false; calcPct(); };
@@ -846,12 +1143,71 @@ function initScratch(next) {
   canvas.ontouchmove = scratchAt;
   canvas.ontouchend = () => { isScratching = false; calcPct(); };
 }
-function resetScratch(next) {
-  if (next && albumSuenosReadOnly) return;
-  initScratch(next);
+
+function selectScratchMonth(idx) {
+  appData.scratch.activeMonth = Math.max(0, Math.min(11, Number(idx) || 0));
+  playPaperSound();
+  renderScratchPage();
+  persist();
 }
 
-// ========== PÁGINA 6: AGRADECIMIENTOS ==========
+function shuffleScratchDeck() {
+  if (albumSuenosReadOnly) return;
+  const order = [...appData.scratch.order];
+  // Baraja los retos de los meses aún cubiertos (o todos si ya todos fueron descubiertos)
+  const unrevealedSlots = [];
+  for (let i = 0; i < 12; i++) {
+    if (!appData.scratch.revealed[i]) unrevealedSlots.push(i);
+  }
+  const slots = unrevealedSlots.length >= 2 ? unrevealedSlots : Array.from({ length: 12 }, (_, i) => i);
+  if (unrevealedSlots.length < 2) {
+    appData.scratch.revealed = Array.from({ length: 12 }, () => false);
+  }
+  const pool = slots.map(i => order[i]);
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  slots.forEach((slotIdx, k) => { order[slotIdx] = pool[k]; });
+  appData.scratch.order = order;
+  playPaperSound();
+  renderScratchPage(true);
+  persist();
+  showToast('🔀 ¡Tarjetas barajadas al azar!');
+}
+
+function openRandomScratchMonth() {
+  const unrevealed = [];
+  for (let i = 0; i < 12; i++) {
+    if (!appData.scratch.revealed[i]) unrevealed.push(i);
+  }
+  const candidates = unrevealed.length ? unrevealed : Array.from({ length: 12 }, (_, i) => i);
+  const picked = candidates[Math.floor(Math.random() * candidates.length)];
+  appData.scratch.activeMonth = picked;
+  playPaperSound();
+  renderScratchPage(true);
+  persist();
+  showToast(`🎲 Salió al azar: ${MONTHS[picked]}. ¡Raspa o revela tu reto!`);
+}
+
+function revealActiveScratch() {
+  const idx = appData.scratch.activeMonth || 0;
+  appData.scratch.revealed[idx] = true;
+  playPaperSound();
+  renderScratchPage();
+  persist();
+  showToast(`✦ Reto de ${MONTHS[idx]} descubierto`);
+}
+
+function coverActiveScratch() {
+  if (albumSuenosReadOnly) return;
+  const idx = appData.scratch.activeMonth || 0;
+  appData.scratch.revealed[idx] = false;
+  renderScratchPage();
+  persist();
+}
+
+// ========== PÁGINA 14: AGRADECIMIENTOS ==========
 function renderMonths() {
   document.getElementById('months-grid').innerHTML = MONTHS.map((m, i) => {
     const item = appData.months[i] || { text: '', done: false };
@@ -883,6 +1239,7 @@ function openMonthModal(idx) {
   if (saveBtn) saveBtn.hidden = albumSuenosReadOnly;
   if (cancelBtn) cancelBtn.textContent = albumSuenosReadOnly ? 'Cerrar' : 'Cancelar';
   document.getElementById('month-modal').classList.add('open');
+  if (!albumSuenosReadOnly) setTimeout(() => textarea.focus(), 40);
 }
 function closeMonthModal() { document.getElementById('month-modal').classList.remove('open'); }
 function saveMonthEntry() {
@@ -941,7 +1298,8 @@ function renderAll() {
   renderPage1();
   renderWheelUI();
   renderPage3();
-  renderPage4();
+  renderAreaPages();
+  renderScratchPage();
   renderMonths();
   applyAlbumReadOnly();
   goToPage(currentPage, 'next');
@@ -952,9 +1310,21 @@ window.__ALBUM_SUENOS_SET_READONLY = function (value) {
   renderAll();
 };
 
+window.__ALBUM_SUENOS_RESET_DEMO = function (seedContent) {
+  albumSuenosContent = normalizeAlbumContent(seedContent);
+  if (window.__ALBUM_SUENOS__) window.__ALBUM_SUENOS__.content = albumSuenosContent;
+  currentMode = albumSuenosContent.selectedMode;
+  appData = albumSuenosContent.modes[currentMode];
+  envelopeOpen = false;
+  currentPage = 1;
+  renderAll();
+  showToast('Ejemplo restablecido');
+};
+
 window.albumSuenosEditorReady = function () {
   const boot = window.__ALBUM_SUENOS__ || {};
   albumSuenosReadOnly = Boolean(boot.readOnly);
+  isDemoMode = Boolean(boot.isDemo);
   albumYear = Number(boot.year) || 2027;
   participantName = typeof boot.participantName === 'string' ? boot.participantName.trim() : '';
   albumSuenosContent = normalizeAlbumContent(boot.content);

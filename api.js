@@ -9,7 +9,7 @@ import { reinvencionHandler } from './reinvencion-api.js';
 import { teamsApi, teamsLinkSession, teamsLogrosSnapshot } from './teams-api.js';
 import { logrosApi } from './logros-api.js';
 import { procesosApi } from './procesos-api.js';
-import { albumSuenosApi } from './album-suenos-api.js';
+import { albumSuenosApi, albumResolveSessionEntry } from './album-suenos-api.js';
 
 const discCode = value => typeof value === 'string' ? value.replace(/[-\s]/g, '').toLowerCase() : '';
 const discCodePattern = /^[a-f0-9]{16}$/;
@@ -1264,11 +1264,9 @@ async function resolveSessionEntry(db, rawCode) {
   const unavailable = () => failure('No encontramos una sesión activa con ese código. Revísalo o pide el enlace a tu coach.', 404);
   const ambiguous = () => failure('El código coincide con más de una sesión. Pide a tu coach el enlace directo.', 409);
   if (/^(?:alb|ano)[a-f0-9]{16}$/.test(code)) {
-    const album = await db.first(`SELECT a.id, y.year FROM album_suenos_albums a
-      LEFT JOIN album_suenos_years y ON y.album_id = a.id AND y.year_code = ?
-      WHERE a.access_code = ? OR y.year_code = ?`, code, code, code);
-    if (!album) return unavailable();
-    return reply({ destination: '/album-de-los-suenos?codigo=' + encodeURIComponent(code) });
+    const destination = await albumResolveSessionEntry(db, code);
+    if (!destination) return unavailable();
+    return reply({ destination });
   }
   const logros = logrosCode(code);
   if (logros) {

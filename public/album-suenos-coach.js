@@ -75,24 +75,28 @@ function shareDetails(rawCode, open = false, summaryLabel = 'Compartir código y
 function modeSection(mode, label, modeKey, year) {
   const wheel = Array.isArray(mode.wheelCurrent) ? mode.wheelCurrent : [];
   const expected = Array.isArray(mode.wheelExpected) ? mode.wheelExpected : [];
-  const polaroids = Array.isArray(mode.polaroids) ? mode.polaroids : [];
+  const areaPages = Array.isArray(mode.areaPages) ? mode.areaPages : [];
   const months = Array.isArray(mode.months) ? mode.months : [];
+  const scratch = mode.scratch || {};
+  const scratchOrder = Array.isArray(scratch.order) && scratch.order.length === 12
+    ? scratch.order : Array.from({ length: 12 }, (_, i) => i);
+  const scratchRevealed = Array.isArray(scratch.revealed) ? scratch.revealed : [];
   const coverPhoto = albumSafeImageUrl(mode.coverPhoto);
-  const challengeLabel = albumChallengeText(modeKey, mode.challengeIdx, year);
   const prevYear = (Number(year) || 2027) - 1;
 
   return '<section class="album-mode-section">' +
     '<h4>' + esc(label) + '</h4>' +
-    '<h5>Portada y propósito</h5>' +
+    '<h5>1. Portada y propósito</h5>' +
     '<div class="album-cover-preview">' +
       (coverPhoto ? '<img class="album-cover-thumb" src="' + esc(coverPhoto) + '" alt="Portada del álbum">' : '') +
       '<dl class="album-detail-grid">' +
+        '<dt>Familia / Persona</dt><dd>' + text(mode.ownerName) + '</dd>' +
         '<dt>Título</dt><dd>' + text(mode.title) + '</dd>' +
         '<dt>Gratitud por ' + esc(prevYear) + '</dt><dd>' + text(mode.gratitude2026) + '</dd>' +
         '<dt>Respuesta ' + esc(year) + '</dt><dd>' + text(mode.yearAnswer) + '</dd>' +
       '</dl>' +
     '</div>' +
-    '<h5>Rueda de la Vida</h5>' +
+    '<h5>2. Rueda de la Vida (' + esc(year) + ')</h5>' +
     '<div class="album-wheel-summary">' +
       (wheel.length
         ? wheel.map((value, index) =>
@@ -100,30 +104,39 @@ function modeSection(mode, label, modeKey, year) {
         ).join('')
         : '<span>Sin calificaciones.</span>') +
     '</div>' +
-    '<h5>Carta al futuro</h5>' +
+    '<h5>3. Carta al futuro</h5>' +
     '<dl class="album-detail-grid">' +
-      '<dt>Estado</dt><dd>' + (mode.letter?.sealed ? 'Sellada' : 'Abierta / pendiente') + '</dd>' +
+      '<dt>Estado</dt><dd>' + (mode.letter?.sealed ? 'Sellada' : 'Abierta / en borrador') + '</dd>' +
       '<dt>Carta</dt><dd>' + text(mode.letter?.body) + '</dd>' +
       '<dt>Firma</dt><dd>' + text(mode.letter?.signature) + '</dd>' +
     '</dl>' +
-    '<h5>Polaroids</h5>' +
+    '<h5>4 a 12. Las 9 páginas de sueños por área</h5>' +
     '<div class="album-polaroid-summary">' +
-      (polaroids.length
-        ? polaroids.map(item => {
-          const photo = albumSafeImageUrl(item.photo);
-          return '<article>' +
-            (photo ? '<img class="album-polaroid-thumb" src="' + esc(photo) + '" alt="' + esc(item.title || 'Sueño') + '">' : '') +
-            '<strong>' + text(item.title) + '</strong>' +
-            '<p><b>Por qué:</b> ' + text(item.why) + '</p>' +
-            '<p><b>Primer paso:</b> ' + text(item.step) + '</p>' +
-            '<p><b>Responsable / fecha:</b> ' + text(item.owner) + '</p>' +
-          '</article>';
-        }).join('')
-        : '<p class="muted">Sin polaroids registradas.</p>') +
+      ALBUM_AREAS.map((areaName, idx) => {
+        const page = areaPages[idx] || {};
+        const photos = Array.isArray(page.photos) ? page.photos : [];
+        const firstPhoto = photos.map(p => albumSafeImageUrl(p?.src)).find(Boolean) || '';
+        return '<article>' +
+          (firstPhoto ? '<img class="album-polaroid-thumb" src="' + esc(firstPhoto) + '" alt="' + esc(areaName) + '">' : '') +
+          '<strong>' + esc((idx + 1) + '. ' + areaName) + '</strong>' +
+          '<p><b>Sueño:</b> ' + text(page.title) + '</p>' +
+          '<p><b>Reflexión:</b> ' + text(page.reflection) + '</p>' +
+          '<p><b>Primer paso:</b> ' + text(page.step) + '</p>' +
+          '<p><b>Responsable / fecha:</b> ' + text(page.owner) + '</p>' +
+          (photos.length > 1 ? '<p class="muted">' + photos.length + ' fotos adjuntas en esta área</p>' : '') +
+        '</article>';
+      }).join('') +
     '</div>' +
-    '<h5>Raspa y gana</h5>' +
-    '<p>' + esc(challengeLabel) + '</p>' +
-    '<h5>Agradecimientos ' + esc(year) + '</h5>' +
+    '<h5>13. Raspa y Gana Mensual (12 retos)</h5>' +
+    '<div class="album-month-summary">' +
+      ALBUM_MONTHS.map((monthName, idx) => {
+        const done = Boolean(scratchRevealed[idx]);
+        const challenge = albumChallengeText(modeKey, scratchOrder[idx] ?? idx, year);
+        return '<span class="' + (done ? 'is-done' : '') + '"><strong>' + esc(monthName) + ':</strong> ' +
+          (done ? esc(challenge) + ' · ✦' : '<em class="muted">Sin raspar</em>') + '</span>';
+      }).join('') +
+    '</div>' +
+    '<h5>14. Agradecimientos ' + esc(year) + '</h5>' +
     '<div class="album-month-summary">' +
       ALBUM_MONTHS.map((monthName, index) => {
         const item = months[index] || { text: '', done: false };
@@ -149,38 +162,50 @@ function attachShareHandlers(root) {
   });
 }
 
-function renderList(root, data, { message = '', createdId = '' } = {}) {
+function renderSessionsList(root, data, { message = '', createdId = '' } = {}) {
+  const sessions = Array.isArray(data.sessions) ? data.sessions : [];
   root.innerHTML =
     '<section class="panel">' +
-      '<h2>Álbum de los Sueños</h2>' +
-      '<p>Crea un acceso individual y comparte el código o enlace directo con cada participante.</p>' +
-      '<form id="album-create">' +
-        '<label class="field">Nombre del participante<input name="participantName" maxlength="120" required></label>' +
-        '<div class="actions"><button class="button primary" type="submit">Crear álbum y generar acceso</button></div>' +
+      '<h2>Álbum de los Sueños · Sesiones anuales</h2>' +
+      '<p>Crea una sesión para el año de la actividad (por ejemplo, 2027) y comparte el enlace o código. Cada persona o familia que guarde su álbum quedará registrada con su propio álbum privado de ese año.</p>' +
+      '<form id="album-session-create">' +
+        '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0.85rem;">' +
+          '<label class="field">Nombre de la sesión<input name="title" maxlength="120" value="Álbum de los Sueños 2027" required></label>' +
+          '<label class="field">Año de la actividad<input name="year" type="number" min="2020" max="2100" value="2027" required></label>' +
+        '</div>' +
+        '<div class="actions"><button class="button primary" type="submit">Crear sesión del año y generar enlace</button></div>' +
         '<p class="album-status" role="status">' + esc(message) + '</p>' +
       '</form>' +
     '</section>' +
     '<section class="panel stacked">' +
-      '<h3>Álbumes creados</h3>' +
-      (data.albums.length
-        ? '<ul class="album-list">' + data.albums.map(item =>
+      '<h3>Sesiones creadas</h3>' +
+      (sessions.length
+        ? '<ul class="album-list">' + sessions.map(item =>
           '<li>' +
             '<div class="album-list-main">' +
-              '<strong>' + esc(item.participantName) + '</strong>' +
-              '<p class="muted">Código: <span class="album-code">' + esc(albumCodeFormat(item.accessCode)) + '</span> · ' +
-                esc(item.years) + ' año(s) · ' + esc(item.finalizedYears || 0) + ' finalizado(s)</p>' +
-              shareDetails(item.accessCode, item.id === createdId) +
+              '<strong>' + esc(item.title) + ' · Año ' + esc(item.year) + '</strong>' +
+              '<p class="muted">Código de sesión: <span class="album-code">' + esc(albumCodeFormat(item.accessCode)) + '</span> · ' +
+                esc(item.entriesCount || 0) + ' álbum(es) registrado(s) · ' + esc(item.finalizedCount || 0) + ' finalizado(s)</p>' +
+              shareDetails(item.accessCode, item.id === createdId, 'Compartir enlace y código de la sesión ' + item.year) +
             '</div>' +
             '<div class="album-coach-actions">' +
-              '<button type="button" class="button" data-album-view="' + esc(item.id) + '">Consultar</button>' +
-              '<button type="button" class="button danger" data-album-delete="' + esc(item.id) + '" data-album-name="' + esc(item.participantName) + '">Eliminar</button>' +
+              '<button type="button" class="button primary" data-album-open-session="' + esc(item.id) + '">Ver participantes (' + esc(item.entriesCount || 0) + ')</button>' +
+              '<button type="button" class="button danger" data-album-delete-session="' + esc(item.id) + '" data-album-name="' + esc(item.title) + '">Eliminar</button>' +
             '</div>' +
           '</li>'
         ).join('') + '</ul>'
-        : '<p class="muted">Todavía no hay álbumes creados.</p>') +
+        : '<p class="muted">Todavía no hay sesiones anuales creadas. Crea la sesión 2027 arriba para compartirla.</p>') +
     '</section>';
 
-  const form = root.querySelector('#album-create');
+  const form = root.querySelector('#album-session-create');
+  const yearField = form.elements.year;
+  const titleField = form.elements.title;
+  yearField.addEventListener('input', () => {
+    if (/^Álbum de los Sueños \d{4}$/.test(titleField.value.trim()) && /^\d{4}$/.test(yearField.value)) {
+      titleField.value = 'Álbum de los Sueños ' + yearField.value;
+    }
+  });
+
   const statusEl = root.querySelector('.album-status');
   form.addEventListener('submit', async event => {
     event.preventDefault();
@@ -188,14 +213,18 @@ function renderList(root, data, { message = '', createdId = '' } = {}) {
     button.disabled = true;
     statusEl.classList.remove('is-error');
     try {
-      const result = await albumCoachRequest('', 'POST', Object.fromEntries(new FormData(event.target)));
+      const payload = {
+        title: titleField.value.trim(),
+        year: Number(yearField.value),
+      };
+      const result = await albumCoachRequest('', 'POST', payload);
       await loadCoach(root, {
-        message: 'Acceso creado: ' + albumCodeFormat(result.album.accessCode),
-        createdId: result.album.id,
+        message: 'Sesión ' + result.session.year + ' creada · Código: ' + albumCodeFormat(result.session.accessCode),
+        createdId: result.session.id,
       });
       coachingShowConfirmToast({
-        title: 'Álbum creado con éxito',
-        message: 'Código generado: ' + albumCodeFormat(result.album.accessCode),
+        title: 'Sesión creada con éxito',
+        message: 'Comparte el enlace o código ' + albumCodeFormat(result.session.accessCode) + ' con quienes participarán en ' + result.session.year + '.',
       });
     } catch (error) {
       if (error.status === 401) { location.reload(); return; }
@@ -206,11 +235,11 @@ function renderList(root, data, { message = '', createdId = '' } = {}) {
   });
 
   root.onclick = async event => {
-    const view = event.target.closest('[data-album-view]');
-    if (view) {
+    const openBtn = event.target.closest('[data-album-open-session]');
+    if (openBtn) {
       try {
-        const detail = await albumCoachRequest('?id=' + encodeURIComponent(view.dataset.albumView));
-        renderDetail(root, detail);
+        const detail = await albumCoachRequest('?session=' + encodeURIComponent(openBtn.dataset.albumOpenSession));
+        renderSessionDetail(root, detail);
       } catch (error) {
         if (error.status === 401) { location.reload(); return; }
         statusEl.textContent = error.message;
@@ -218,78 +247,84 @@ function renderList(root, data, { message = '', createdId = '' } = {}) {
       }
       return;
     }
-    const del = event.target.closest('[data-album-delete]');
-    if (!del) return;
+    const delBtn = event.target.closest('[data-album-delete-session]');
+    if (!delBtn) return;
     await coachingShowDeleteModal({
-      title: 'Eliminar álbum de los Sueños',
-      entityLabel: del.dataset.albumName,
-      warning: 'Se eliminarán todos los años, contenidos y códigos de este álbum. Esta acción no se puede deshacer.',
+      title: 'Eliminar sesión anual',
+      entityLabel: delBtn.dataset.albumName,
+      warning: 'Se eliminará esta sesión anual y todos los álbumes registrados en ella. Esta acción no se puede deshacer.',
       expectedText: 'ELIMINAR',
-      confirmLabel: 'Eliminar álbum',
+      confirmLabel: 'Eliminar sesión',
       onConfirm: async () => {
-        await albumCoachRequest('?id=' + encodeURIComponent(del.dataset.albumDelete), 'DELETE');
-        await loadCoach(root, { message: 'Álbum eliminado.' });
-        coachingShowConfirmToast({ title: 'Álbum eliminado con éxito', message: 'Se eliminó «' + del.dataset.albumName + '».' });
+        await albumCoachRequest('?session=' + encodeURIComponent(delBtn.dataset.albumDeleteSession), 'DELETE');
+        await loadCoach(root, { message: 'Sesión eliminada.' });
+        coachingShowConfirmToast({ title: 'Sesión eliminada con éxito', message: 'Se eliminó «' + delBtn.dataset.albumName + '».' });
       },
     });
   };
 }
 
-function renderDetail(root, data) {
+function renderSessionDetail(root, data) {
+  const { session, entries } = data;
   root.innerHTML =
     '<section class="panel">' +
       '<div class="album-detail-header">' +
         '<div class="album-coach-actions">' +
-          '<button type="button" class="button" data-album-back>← Volver a álbumes</button>' +
-          '<strong>' + esc(data.album.participantName) + '</strong>' +
+          '<button type="button" class="button" data-album-back-list>← Volver a sesiones</button>' +
+          '<strong>' + esc(session.title) + ' · Año ' + esc(session.year) + '</strong>' +
         '</div>' +
-        '<span class="muted">Código maestro: <span class="album-code">' + esc(albumCodeFormat(data.album.accessCode)) + '</span></span>' +
+        '<span class="muted">Código de sesión: <span class="album-code">' + esc(albumCodeFormat(session.accessCode)) + '</span></span>' +
       '</div>' +
-      shareDetails(data.album.accessCode, false, 'Compartir acceso maestro del participante') +
-      (data.years.length
-        ? data.years.map((year, idx) =>
-          '<article class="album-year-card">' +
-            '<div class="album-year-head">' +
-              '<div>' +
-                '<h3>Año ' + esc(year.year) + (year.finalizedAt ? ' · Finalizado (solo lectura)' : ' · En curso') + '</h3>' +
-                '<p class="muted">Código anual: <span class="album-code">' + esc(albumCodeFormat(year.yearCode)) + '</span> · Actualizado: ' + esc(formatDate(year.updatedAt)) + '</p>' +
-              '</div>' +
-              '<div class="album-coach-actions">' +
-                '<button type="button" class="button primary" data-album-pdf="' + idx + '">Descargar PDF</button>' +
-                (year.finalizedAt
-                  ? '<button type="button" class="button" data-album-reopen="' + esc(year.year) + '">Reabrir año</button>'
-                  : '') +
-              '</div>' +
+      shareDetails(session.accessCode, false, 'Compartir enlace de la actividad ' + session.year) +
+      '<h3 style="margin-top:1.2rem;">Personas y familias registradas (' + entries.length + ')</h3>' +
+      (entries.length
+        ? '<ul class="album-list">' + entries.map((entry, idx) =>
+          '<li>' +
+            '<div class="album-list-main">' +
+              '<strong>' + esc(entry.participantName) + '</strong>' +
+              '<p class="muted">Código personal: <span class="album-code">' + esc(albumCodeFormat(entry.entryCode)) + '</span> · ' +
+                (entry.finalizedAt ? 'Finalizado (solo lectura)' : 'En curso') +
+                ' · Actualizado: ' + esc(formatDate(entry.updatedAt)) + '</p>' +
+              shareDetails(entry.entryCode, false, 'Enlace personal de ' + entry.participantName) +
             '</div>' +
-            shareDetails(year.yearCode, false, 'Compartir código anual de consulta (' + year.year + ')') +
-            modeSection(year.content?.modes?.familiar || year.content || {}, 'Modo Familiar', 'familiar', year.year) +
-            (year.content?.modes ? modeSection(year.content.modes.personal || {}, 'Modo Personal', 'personal', year.year) : '') +
-          '</article>'
-        ).join('')
-        : '<p class="muted">Este álbum todavía no tiene años registrados.</p>') +
+            '<div class="album-coach-actions">' +
+              '<button type="button" class="button primary" data-album-view-entry="' + idx + '">Consultar álbum</button>' +
+              '<button type="button" class="button" data-album-pdf-entry="' + idx + '">PDF</button>' +
+              (entry.finalizedAt ? '<button type="button" class="button" data-album-reopen-entry="' + esc(entry.id) + '">Reabrir</button>' : '') +
+              '<button type="button" class="button danger" data-album-delete-entry="' + esc(entry.id) + '" data-album-name="' + esc(entry.participantName) + '">Eliminar</button>' +
+            '</div>' +
+          '</li>'
+        ).join('') + '</ul>'
+        : '<p class="muted">Aún no hay personas registradas en esta sesión. Comparte el enlace de arriba y cada persona quedará registrada en cuanto guarde su álbum.</p>') +
     '</section>';
 
   root.onclick = async event => {
-    if (event.target.closest('[data-album-back]')) {
+    if (event.target.closest('[data-album-back-list]')) {
       await loadCoach(root);
       return;
     }
-    const pdfBtn = event.target.closest('[data-album-pdf]');
+    const viewBtn = event.target.closest('[data-album-view-entry]');
+    if (viewBtn) {
+      const entry = entries[Number(viewBtn.dataset.albumViewEntry)];
+      if (entry) renderEntryDetail(root, session, entry);
+      return;
+    }
+    const pdfBtn = event.target.closest('[data-album-pdf-entry]');
     if (pdfBtn) {
-      const yearData = data.years[Number(pdfBtn.dataset.albumPdf)];
-      if (!yearData) return;
+      const entry = entries[Number(pdfBtn.dataset.albumPdfEntry)];
+      if (!entry) return;
       pdfBtn.disabled = true;
       try {
         await downloadAlbumSuenosPdf({
-          participantName: data.album.participantName,
-          year: yearData.year,
-          yearCode: yearData.yearCode,
-          finalizedAt: yearData.finalizedAt,
-          updatedAt: yearData.updatedAt,
-          content: yearData.content,
-          includeBothModes: Boolean(yearData.content?.modes),
+          participantName: entry.participantName,
+          year: session.year,
+          yearCode: entry.entryCode,
+          finalizedAt: entry.finalizedAt,
+          updatedAt: entry.updatedAt,
+          content: entry.content,
+          includeBothModes: Boolean(entry.content?.modes),
         });
-        coachingShowConfirmToast({ title: 'PDF generado con éxito', message: 'Álbum ' + yearData.year + ' descargado.' });
+        coachingShowConfirmToast({ title: 'PDF descargado con éxito', message: 'Álbum de ' + entry.participantName + ' (' + session.year + ').' });
       } catch (error) {
         coachingShowConfirmToast({ title: 'Error al generar PDF', message: error?.message || 'Intenta de nuevo.' });
       } finally {
@@ -297,32 +332,106 @@ function renderDetail(root, data) {
       }
       return;
     }
-    const reopenBtn = event.target.closest('[data-album-reopen]');
+    const reopenBtn = event.target.closest('[data-album-reopen-entry]');
     if (reopenBtn) {
-      const yearNum = Number(reopenBtn.dataset.albumReopen);
-      if (!confirm('¿Deseas reabrir el año ' + yearNum + ' para que el participante vuelva a editarlo?')) return;
+      if (!confirm('¿Deseas reabrir este álbum para que la persona pueda volver a editarlo?')) return;
       reopenBtn.disabled = true;
       try {
-        await albumCoachRequest('?id=' + encodeURIComponent(data.album.id), 'PATCH', { action: 'reopen', year: yearNum });
-        const refreshed = await albumCoachRequest('?id=' + encodeURIComponent(data.album.id));
-        renderDetail(root, refreshed);
-        coachingShowConfirmToast({ title: 'Año reabierto', message: 'El participante ya puede editar nuevamente el año ' + yearNum + '.' });
+        await albumCoachRequest('?entry=' + encodeURIComponent(reopenBtn.dataset.albumReopenEntry), 'PATCH', { action: 'reopen' });
+        const refreshed = await albumCoachRequest('?session=' + encodeURIComponent(session.id));
+        renderSessionDetail(root, refreshed);
+        coachingShowConfirmToast({ title: 'Álbum reabierto', message: 'La persona ya puede editar nuevamente su álbum.' });
       } catch (error) {
         if (error.status === 401) { location.reload(); return; }
         reopenBtn.disabled = false;
-        alert(error.message || 'No pudimos reabrir el año.');
+        alert(error.message || 'No pudimos reabrir el álbum.');
       }
+      return;
+    }
+    const delBtn = event.target.closest('[data-album-delete-entry]');
+    if (!delBtn) return;
+    await coachingShowDeleteModal({
+      title: 'Eliminar álbum registrado',
+      entityLabel: delBtn.dataset.albumName,
+      warning: 'Se eliminará el álbum de esta persona/familia en la sesión ' + session.year + '. Esta acción no se puede deshacer.',
+      expectedText: 'ELIMINAR',
+      confirmLabel: 'Eliminar álbum',
+      onConfirm: async () => {
+        await albumCoachRequest('?entry=' + encodeURIComponent(delBtn.dataset.albumDeleteEntry), 'DELETE');
+        const refreshed = await albumCoachRequest('?session=' + encodeURIComponent(session.id));
+        renderSessionDetail(root, refreshed);
+        coachingShowConfirmToast({ title: 'Álbum eliminado con éxito', message: 'Se eliminó el álbum de ' + delBtn.dataset.albumName + '.' });
+      },
+    });
+  };
+}
+
+function renderEntryDetail(root, session, entry) {
+  root.innerHTML =
+    '<section class="panel">' +
+      '<div class="album-detail-header">' +
+        '<div class="album-coach-actions">' +
+          '<button type="button" class="button" data-album-back-session>← Volver a ' + esc(session.title) + '</button>' +
+          '<strong>' + esc(entry.participantName) + ' · Año ' + esc(session.year) + '</strong>' +
+        '</div>' +
+        '<div class="album-coach-actions">' +
+          '<button type="button" class="button primary" data-album-detail-pdf>Descargar PDF completo</button>' +
+          (entry.finalizedAt ? '<button type="button" class="button" data-album-detail-reopen>Reabrir álbum</button>' : '') +
+        '</div>' +
+      '</div>' +
+      '<p class="muted">Código personal: <span class="album-code">' + esc(albumCodeFormat(entry.entryCode)) + '</span> · ' +
+        (entry.finalizedAt ? 'Finalizado (solo lectura)' : 'En curso') +
+        ' · Actualizado: ' + esc(formatDate(entry.updatedAt)) + '</p>' +
+      shareDetails(entry.entryCode, false, 'Compartir enlace personal de ' + entry.participantName) +
+      modeSection(entry.content?.modes?.familiar || entry.content || {}, 'Modo Familiar', 'familiar', session.year) +
+      (entry.content?.modes ? modeSection(entry.content.modes.personal || {}, 'Modo Personal', 'personal', session.year) : '') +
+    '</section>';
+
+  root.onclick = async event => {
+    if (event.target.closest('[data-album-back-session]')) {
+      const refreshed = await albumCoachRequest('?session=' + encodeURIComponent(session.id));
+      renderSessionDetail(root, refreshed);
+      return;
+    }
+    if (event.target.closest('[data-album-detail-pdf]')) {
+      const btn = event.target.closest('[data-album-detail-pdf]');
+      btn.disabled = true;
+      try {
+        await downloadAlbumSuenosPdf({
+          participantName: entry.participantName,
+          year: session.year,
+          yearCode: entry.entryCode,
+          finalizedAt: entry.finalizedAt,
+          updatedAt: entry.updatedAt,
+          content: entry.content,
+          includeBothModes: Boolean(entry.content?.modes),
+        });
+        coachingShowConfirmToast({ title: 'PDF descargado con éxito', message: 'Álbum de ' + entry.participantName + '.' });
+      } catch (error) {
+        coachingShowConfirmToast({ title: 'Error al generar PDF', message: error?.message || 'Intenta de nuevo.' });
+      } finally {
+        btn.disabled = false;
+      }
+      return;
+    }
+    if (event.target.closest('[data-album-detail-reopen]')) {
+      if (!confirm('¿Deseas reabrir este álbum para edición?')) return;
+      await albumCoachRequest('?entry=' + encodeURIComponent(entry.id), 'PATCH', { action: 'reopen' });
+      const refreshed = await albumCoachRequest('?session=' + encodeURIComponent(session.id));
+      const updated = refreshed.entries.find(item => item.id === entry.id);
+      if (updated) renderEntryDetail(root, refreshed.session, updated);
+      else renderSessionDetail(root, refreshed);
     }
   };
 }
 
 async function loadCoach(root, options = {}) {
   const data = await albumCoachRequest();
-  renderList(root, data, options);
+  renderSessionsList(root, data, options);
 }
 
 export async function setupCoachAlbum(root) {
-  root.innerHTML = '<p class="muted">Cargando álbumes…</p>';
+  root.innerHTML = '<p class="muted">Cargando sesiones…</p>';
   if (!root.dataset.albumShareBound) {
     attachShareHandlers(root);
     root.dataset.albumShareBound = '1';
@@ -336,24 +445,66 @@ export async function setupCoachAlbum(root) {
 }
 
 export async function exploreAlbum(root) {
+  const padMonths = entries => Array.from({ length: 12 }, (_, idx) => entries[idx] || { text: '', done: false });
+  const exampleContent = {
+    selectedMode: 'familiar',
+    modes: {
+      familiar: {
+        ownerName: 'Familia de ejemplo',
+        title: '2027: Nuestro álbum de encuentros y sueños',
+        gratitude2026: 'Agradecemos las conversaciones en familia, los abrazos y la valentía de iniciar nuevos proyectos juntos.',
+        yearAnswer: 'Nos haría sentir más unidos celebrar una reunión mensual sin pantallas y acompañarnos en cada pequeño avance.',
+        letter: {
+          body: 'Querida familia: al cerrar este año esperamos mirar atrás con paz, reconocer lo aprendido y celebrar que seguimos caminando juntos.',
+          signature: 'Familia de ejemplo',
+          sealed: false,
+        },
+        months: padMonths([
+          { text: 'Una cena sin pantallas y una conversación honesta sobre nuestros sueños.', done: true },
+          { text: 'Caminata de fin de semana para celebrar un logro compartido.', done: true },
+        ]),
+      },
+      personal: {
+        ownerName: 'Participante de ejemplo',
+        title: '2027: Mi álbum de propósito y bienestar',
+        gratitude2026: 'Agradezco haber escuchado mis necesidades y haber dado espacio a proyectos con sentido.',
+        yearAnswer: 'Un hábito pequeño y constante me acercará a una vida más serena y coherente con mi propósito.',
+        letter: {
+          body: 'Querida yo del futuro: espero que recuerdes que avanzar también puede ser lento, amable y significativo.',
+          signature: 'Participante de ejemplo',
+          sealed: false,
+        },
+        months: padMonths([
+          { text: 'Reservé una mañana para descansar, caminar y escribir.', done: true },
+          { text: 'Reconocí un avance personal que antes pasaba por alto.', done: true },
+        ]),
+      },
+    },
+  };
+
   root.innerHTML =
     '<section class="album-explorer-shell">' +
       '<div class="album-explorer-heading">' +
-        '<p class="mini">Explorador · Datos de ejemplo</p>' +
-        '<h2>Álbum de los Sueños</h2>' +
-        '<p>Recorrido visual completo de las seis páginas del álbum (modos Familiar y Personal). Esta vista no crea accesos, no guarda cambios y no usa datos reales.</p>' +
+        '<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;">' +
+          '<div>' +
+            '<p class="mini">Explorador interactivo · Pruebas libres en memoria</p>' +
+            '<h2>Álbum de los Sueños (14 páginas)</h2>' +
+            '<p>Puedes probar todo libremente: escribir nombre, subir fotos o usar el banco curado, cambiar colores y puntajes 1–10, redactar la carta, llenar las 9 páginas de áreas, barajar y raspar los 12 retos y editar agradecimientos. No crea sesiones ni guarda datos en la base de datos.</p>' +
+          '</div>' +
+          '<button type="button" class="button" data-album-reset-demo>↺ Reiniciar ejemplo</button>' +
+        '</div>' +
       '</div>' +
-      '<div class="album-explorer-loading" role="status">Cargando el álbum de ejemplo…</div>' +
+      '<div class="album-explorer-loading" role="status">Cargando el álbum interactivo…</div>' +
     '</section>';
 
   const frame = document.createElement('iframe');
   frame.className = 'album-explorer-frame';
-  frame.title = 'Explorador del Álbum de los Sueños';
+  frame.title = 'Explorador interactivo del Álbum de los Sueños';
   frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-modals allow-downloads');
 
   window.__ALBUM_EXPLORER_PDF__ = async payload => {
     await downloadAlbumSuenosPdf({
-      participantName: 'Muestra de exploración',
+      participantName: payload?.content?.modes?.[payload?.content?.selectedMode || 'familiar']?.ownerName || 'Muestra de exploración',
       year: payload?.year || 2027,
       yearCode: 'ANO-DEMO-0000-0000-0001',
       finalizedAt: null,
@@ -369,62 +520,38 @@ export async function exploreAlbum(root) {
     let html = await response.text();
     html = html.replace(/<script\s+type=["']module["'][^>]*src=["'][^"']*album-suenos\.js[^"']*["'][^>]*><\/script>/gi, '');
 
-    const padMonths = entries => Array.from({ length: 12 }, (_, idx) => entries[idx] || { text: '', done: false });
-    const example = {
-      selectedMode: 'familiar',
-      modes: {
-        familiar: {
-          title: '2027: Nuestro álbum de encuentros y sueños',
-          gratitude2026: 'Agradecemos las conversaciones en familia, los abrazos y la valentía de iniciar nuevos proyectos juntos.',
-          yearAnswer: 'Nos haría sentir más unidos celebrar una reunión mensual sin pantallas y acompañarnos en cada pequeño avance.',
-          letter: {
-            body: 'Querida familia: al cerrar este año esperamos mirar atrás con paz, reconocer lo aprendido y celebrar que seguimos caminando juntos.',
-            signature: 'Familia de ejemplo',
-            sealed: true,
-          },
-          months: padMonths([
-            { text: 'Una cena sin pantallas y una conversación honesta sobre nuestros sueños.', done: true },
-            { text: 'Caminata de fin de semana para celebrar un logro compartido.', done: true },
-          ]),
-          challengeIdx: 1,
-        },
-        personal: {
-          title: '2027: Mi álbum de propósito y bienestar',
-          gratitude2026: 'Agradezco haber escuchado mis necesidades y haber dado espacio a proyectos con sentido.',
-          yearAnswer: 'Un hábito pequeño y constante me acercará a una vida más serena y coherente con mi propósito.',
-          letter: {
-            body: 'Querida yo del futuro: espero que recuerdes que avanzar también puede ser lento, amable y significativo.',
-            signature: 'Participante de ejemplo',
-            sealed: true,
-          },
-          months: padMonths([
-            { text: 'Reservé una mañana para descansar, caminar y escribir.', done: true },
-            { text: 'Reconocí un avance personal que antes pasaba por alto.', done: true },
-          ]),
-          challengeIdx: 2,
-        },
-      },
-    };
-    const json = JSON.stringify(example).replace(/</g, '\\u003c');
+    const json = JSON.stringify(exampleContent).replace(/</g, '\\u003c');
     const editorSrc = '/album-suenos-editor.js' + assetSearch;
     const bootstrap =
       '<script>' +
-        'window.__ALBUM_SUENOS__={content:' + json + ',year:2027,readOnly:true,participantName:"Muestra de exploración"};' +
-        'window.__ALBUM_SUENOS_SAVE=()=>Promise.resolve();' +
-        'window.__ALBUM_SUENOS_FINALIZE=()=>Promise.resolve();' +
+        'window.__ALBUM_SUENOS__={content:' + json + ',year:2027,readOnly:false,isDemo:true,participantName:"Familia de ejemplo"};' +
+        'window.__ALBUM_SUENOS_SAVE=()=>Promise.resolve({saved:true});' +
+        'window.__ALBUM_SUENOS_FINALIZE=()=>Promise.resolve({saved:true});' +
         'window.downloadAlbumPdf=async()=>{' +
           'try{await window.parent.__ALBUM_EXPLORER_PDF__?.({year:2027,content:window.__ALBUM_SUENOS__?.content});window.showToast?.("PDF de demostración descargado");}' +
           'catch(err){window.showToast?.(err?.message||"No pudimos generar el PDF.",true);}' +
         '};' +
       '<\/script>' +
       '<script src="' + esc(editorSrc) + '"><\/script>' +
-      '<script>window.albumSuenosEditorReady();<\/script>';
+      '<script>' +
+        'const controls=document.querySelector(".topbar-controls");' +
+        'if(controls){' +
+          'const badge=document.createElement("span");badge.className="album-year-badge";badge.textContent="📅 Año 2027 · Explorador";controls.prepend(badge);' +
+        '}' +
+        'window.albumSuenosEditorReady();' +
+      '<\/script>';
     html = html.replace('</body>', bootstrap + '</body>');
     const base = '<base href="' + esc(location.origin) + '/">';
     html = html.replace('</head>', base + '</head>');
     frame.srcdoc = html;
     const shell = root.querySelector('.album-explorer-shell');
     shell.querySelector('.album-explorer-loading').replaceWith(frame);
+
+    root.querySelector('[data-album-reset-demo]')?.addEventListener('click', () => {
+      try {
+        frame.contentWindow?.__ALBUM_SUENOS_RESET_DEMO?.(JSON.parse(JSON.stringify(exampleContent)));
+      } catch {}
+    });
   } catch (error) {
     root.querySelector('.album-explorer-loading').innerHTML = '<p class="inline-error">' + esc(error.message) + '</p>';
   }

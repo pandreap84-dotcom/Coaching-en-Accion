@@ -23,13 +23,31 @@ export function albumChallengesForYear(year = 2027) {
   return {
     personal: [
       `Dedica 15 minutos sin pantallas esta semana para agradecer 3 aprendizajes de ${prev}.`,
-      'Escribe una afirmación inspirada en Jeremías 29:11 y déjala visible en enero.',
+      'Escribe una afirmación inspirada en Jeremías 29:11 y déjala en un lugar visible.',
       `Regálate una caminata en silencio para conectar con tu propósito ${yr}.`,
+      'Limpia y ordena un espacio de tu casa que represente un nuevo comienzo.',
+      'Llama o escribe a alguien especial solo para darle las gracias por su presencia.',
+      'Elige un hábito pequeño de bienestar (agua, sueño o respiración) y cúmplelo 7 días seguidos.',
+      'Haz una pausa de mitad de año: celebra 3 avances que antes no estabas reconociendo.',
+      'Aprende algo nuevo que te ilusione: un capítulo, una clase o una receta distinta.',
+      'Suelta una carga o pendiente que ya cumplió su ciclo y escribe qué aprendiste.',
+      'Invierte una tarde entera en algo que disfrutes solo por placer, sin culpa.',
+      'Haz un gesto concreto de generosidad con alguien que no lo espere.',
+      `Lee tu álbum de ${yr} con calma y celebra cada paso que diste este año.`,
     ],
     familiar: [
-      'Organicen una cena en enero donde cada uno comparta un sueño y un motivo de gratitud.',
-      'Creen un frasco de bendiciones: cada domingo escriban algo bueno de la semana.',
-      'Dediquen una tarde sin celulares para jugar, reír y celebrar en familia.',
+      'Organicen una cena sin pantallas donde cada uno comparta un sueño y un motivo de gratitud.',
+      'Creen un frasco de bendiciones familiar: cada domingo escriban algo bueno de la semana.',
+      'Dediquen una tarde libre para jugar, reír y recordar anécdotas favoritas juntos.',
+      'Salgan a caminar o hacer un picnic en la naturaleza tomando una foto del momento.',
+      'Hagan una ronda de reconocimiento: cada integrante dice algo que admira de los demás.',
+      'Cocinen juntos una receta especial y conviértanla en una pequeña celebración.',
+      'Revisen juntos su Rueda de la Vida y celebren el área que más ha crecido.',
+      'Organicen una noche de cine en casa con palomitas y charla al final.',
+      'Planeen una escapada, paseo o visita que todos hayan querido hacer.',
+      'Realicen juntos una acción solidaria o de servicio para bendecir a otra familia.',
+      'Escriban notas cortas de gratitud y déjenlas escondidas para sorprenderse en casa.',
+      `Reúnanse al cierre de ${yr} para abrir su carta, brindar y agradecer lo vivido.`,
     ],
   };
 }
@@ -87,6 +105,7 @@ function renderModeToPdf(writer, mode, modeKey, year, sectionOffset = 0) {
     title: mode.title || `${year}: Álbum de los Sueños`,
     badge: label,
     lines: [
+      { label: modeKey === 'personal' ? 'Nombre' : 'Familia', value: mode.ownerName || '—' },
       { label: `Gratitud por ${prev}`, value: mode.gratitude2026 || 'Sin registro todavía.' },
       { label: `Respuesta para ${year}`, value: mode.yearAnswer || 'Sin registro todavía.' },
     ],
@@ -120,30 +139,40 @@ function renderModeToPdf(writer, mode, modeKey, year, sectionOffset = 0) {
     lines: mode.letter?.signature ? [{ label: 'Firma', value: mode.letter.signature }] : [],
   });
 
-  writer.sectionHeader(String(sectionOffset + 4), `Sueños en Polaroids · ${label}`);
-  const polaroids = Array.isArray(mode.polaroids) ? mode.polaroids : [];
-  if (polaroids.length) {
-    polaroids.forEach((item, index) => {
-      writer.drawCard({
-        title: `${index + 1}. ${item.title || 'Sueño'}`,
-        badge: item.owner || `Sueño ${index + 1}`,
-        lines: [
-          { label: modeKey === 'personal' ? 'Por qué me ilusiona' : 'Por qué nos ilusiona', value: item.why || '—' },
-          { label: 'Primer paso en enero', value: item.step || '—' },
-          { label: 'Responsable / fecha', value: item.owner || '—' },
-        ],
-      });
+  writer.sectionHeader(String(sectionOffset + 4), `9 Áreas de Sueños y Reflexión · ${label}`);
+  const areaPages = Array.isArray(mode.areaPages) ? mode.areaPages : [];
+  ALBUM_AREAS.forEach((areaName, idx) => {
+    const page = areaPages[idx] || {};
+    const photoCount = Array.isArray(page.photos) ? page.photos.length : 0;
+    writer.drawCard({
+      title: `${idx + 1}. ${areaName} — ${page.title || 'Sin título'}`,
+      badge: `${cur[idx]} -> ${exp[idx]}`,
+      meta: photoCount ? `${photoCount} foto(s) en esta página` : '',
+      lines: [
+        { label: 'Reflexión', value: page.reflection || 'Sin reflexión escrita todavía.' },
+        { label: 'Primer paso concreto', value: page.step || '—' },
+        { label: 'Responsable / fecha', value: page.owner || '—' },
+      ],
     });
-  } else {
-    writer.paragraph('No hay tarjetas registradas en este modo.', { muted: true });
-  }
-
-  writer.sectionHeader(String(sectionOffset + 5), `Raspa y Gana: Micro-reto de Enero ${year} · ${label}`);
-  writer.drawCard({
-    title: 'Reto elegido',
-    accent: writer.colors.gold,
-    body: albumChallengeText(modeKey, mode.challengeIdx, year),
   });
+
+  writer.sectionHeader(String(sectionOffset + 5), `Raspa y Gana Mensual (12 meses) · ${label}`);
+  const scratch = mode.scratch || {};
+  const order = Array.isArray(scratch.order) && scratch.order.length === 12
+    ? scratch.order
+    : Array.from({ length: 12 }, (_, i) => i);
+  const revealed = Array.isArray(scratch.revealed) ? scratch.revealed : [];
+  const scratchRows = ALBUM_MONTHS.map((monthName, idx) => {
+    const done = Boolean(revealed[idx]);
+    const challenge = albumChallengeText(modeKey, order[idx] ?? idx, year);
+    return [monthName, done ? challenge : '(Tarjeta aún sin raspar)', done ? 'Descubierto' : 'Pendiente'];
+  });
+  writer.drawTable(
+    ['Mes', 'Micro-reto', 'Estado'],
+    scratchRows,
+    [28, 124, 28],
+    ['left', 'left', 'center'],
+  );
 
   writer.sectionHeader(String(sectionOffset + 6), `Agradecimientos ${year} · ${label}`);
   const months = Array.isArray(mode.months) ? mode.months : [];
@@ -181,18 +210,20 @@ export async function downloadAlbumSuenosPdf({
   const activeKey = modeKey === 'personal' || modeKey === 'familiar'
     ? modeKey
     : (content?.selectedMode === 'personal' ? 'personal' : 'familiar');
+  const activeMode = modes[activeKey] || {};
+  const displayOwner = activeMode.ownerName || participantName || '—';
 
   const metaPairs = [
-    ['Participante', participantName || '—'],
+    ['Familia / Persona', displayOwner],
     ['Año del álbum', String(yr)],
     ['Estado', isDemo ? 'Demostración · Datos de ejemplo' : (finalizedAt ? 'Finalizado (solo lectura)' : 'En curso')],
-    ['Código anual', yearCode ? albumCodeFormat(yearCode) : 'Disponible al guardar'],
+    ['Código personal', yearCode ? albumCodeFormat(yearCode) : 'Disponible al guardar'],
   ];
   if (updatedAt) metaPairs.push(['Última actualización', formatDateTime(updatedAt)]);
   if (finalizedAt) metaPairs.push(['Finalizado el', formatDateTime(finalizedAt)]);
 
-  const activeMode = modes[activeKey] || {};
   const completedMonths = (Array.isArray(activeMode.months) ? activeMode.months : []).filter(m => m?.done && m?.text).length;
+  const revealedScratch = (Array.isArray(activeMode.scratch?.revealed) ? activeMode.scratch.revealed : []).filter(Boolean).length;
   const wheelAvg = Array.isArray(activeMode.wheelCurrent) && activeMode.wheelCurrent.length
     ? (activeMode.wheelCurrent.reduce((a, b) => a + Number(b || 0), 0) / activeMode.wheelCurrent.length).toFixed(1)
     : '—';
@@ -202,12 +233,12 @@ export async function downloadAlbumSuenosPdf({
     subtitle: isDemo
       ? 'Demostración · Datos ficticios de ejemplo. Sin validez ni registro en base de datos.'
       : (includeBothModes
-        ? 'Informe completo con versiones Familiar y Personal.'
-        : (activeKey === 'personal' ? 'Edición Personal' : 'Edición Familiar')),
+        ? 'Informe completo con versiones Familiar y Personal (14 páginas).'
+        : (activeKey === 'personal' ? 'Edición Personal · 14 páginas' : 'Edición Familiar · 14 páginas')),
     metaPairs,
     kpis: [
-      { label: 'Promedio rueda', value: wheelAvg === '—' ? '—' : `${wheelAvg}/10`, note: 'Nivel actual' },
-      { label: 'Carta al futuro', value: activeMode.letter?.sealed ? 'Sellada' : 'Abierta', note: `Abrir 31 dic ${yr}`, accent: writer.colors.gold },
+      { label: 'Promedio rueda', value: wheelAvg === '—' ? '—' : `${wheelAvg}/10`, note: '9 áreas actuales' },
+      { label: 'Retos descubiertos', value: `${revealedScratch}/12`, note: 'Raspa y gana', accent: writer.colors.gold },
       { label: 'Agradecimientos', value: `${completedMonths}/12`, note: 'Meses con sello' },
     ],
   });
@@ -224,7 +255,7 @@ export async function downloadAlbumSuenosPdf({
     ? 'Paola Andrea Peña · Demostración (datos ficticios)'
     : `Paola Andrea Peña · Álbum de los Sueños ${yr}`;
   writer.finish(footerText);
-  const slug = String(participantName || 'album')
+  const slug = String(displayOwner || 'album')
     .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
     .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'album';
   const fileName = isDemo

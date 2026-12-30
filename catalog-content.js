@@ -46,14 +46,14 @@ export const catalogContent = {
   '/album-de-los-suenos': {
     heading: 'Álbum de los Sueños',
     title: 'Álbum de los Sueños | Paola Andrea Peña',
-    description: 'Un espacio personal para guardar tus sueños, elegir un año y convertirlos en un primer paso.',
-    intro: 'Crea tu álbum anual, escribe lo que sueñas y vuelve después para consultar cada año con su código.',
+    description: 'Un espacio personal y familiar para plasmar tus sueños del año, evaluar tu Rueda de la Vida y dar pasos concretos.',
+    intro: 'Participa en la sesión anual con el código que te comparta tu coach, personaliza las 14 páginas de tu álbum y conserva tu recuerdo.',
     service: '/#contacto',
     cta: 'Conoce el Álbum de los Sueños',
     cards: [
-      ['Álbum personal por año', 'Tu coach crea un acceso individual. Dentro del álbum eliges el año, guardas avances y decides cuándo finalizarlo.'],
-      ['Consulta posterior', 'Al finalizar un año recibes un código anual para consultar ese álbum en modo lectura.'],
-      ['PDF para conservar', 'Descarga o imprime tu álbum cuando quieras mediante un PDF generado en tu navegador.'],
+      ['Sesión anual con tu álbum privado', 'Ingresa con el código o enlace de la sesión del año, escribe tu nombre o el de tu familia y queda registrado con tu propio álbum privado.'],
+      ['14 páginas para soñar y reflexionar', 'Incluye portada, Rueda de la Vida en 9 áreas, Carta al Futuro, 9 páginas con fotos y reflexión (una por área), Raspa y Gana mensual de 12 retos y agradecimientos.'],
+      ['PDF y recuerdo para conservar', 'Guarda tu progreso, vuelve cuando quieras con tu código personal y descarga tu álbum completo en PDF o imprímelo desde tu navegador.'],
     ],
   },
 };
