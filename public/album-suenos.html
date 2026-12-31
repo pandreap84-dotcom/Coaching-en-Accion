@@ -13,7 +13,7 @@
   <!-- ==================== BARRA SUPERIOR FIJA ==================== -->
   <header class="topbar">
     <div class="topbar-inner">
-      <div class="brand" style="cursor:pointer" onclick="window.scrollTo({top:0,behavior:'smooth'}); if(typeof goToPage==='function') goToPage(1);" title="Ir al inicio">
+      <a class="brand" href="/" title="Ir al inicio del sitio" aria-label="Ir al inicio del sitio">
         <svg class="brand-logo" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Logo Paola Andrea Peña">
           <path d="M24 41C24 41 9 34 8 18C18 18 24 26 24 41Z" fill="#17493B"/>
           <path d="M24 41C24 41 39 34 40 18C30 18 24 26 24 41Z" fill="#C9963B"/>
@@ -24,9 +24,10 @@
           <p class="brand-title">Paola Andrea Peña</p>
           <p class="brand-sub">Coaching &amp; Desarrollo Humano</p>
         </div>
-      </div>
+      </a>
 
       <div class="topbar-controls">
+        <a class="icon-btn" href="/" title="Ir al inicio del sitio" style="text-decoration:none;">🏠 Ir al inicio</a>
         <div class="mode-switch" role="group" aria-label="Modo del álbum">
           <button id="btn-mode-personal" class="mode-btn" type="button" onclick="switchMode('personal')">Personal</button>
           <button id="btn-mode-familiar" class="mode-btn" type="button" onclick="switchMode('familiar')">Familiar</button>
