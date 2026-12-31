@@ -1091,7 +1091,7 @@ function renderAreaPages() {
             <div class="area-polaroid-img">
               <img src="${htmlEsc(imgSrc)}" alt="${htmlEsc(photo.caption || areaName)}" loading="lazy" />
             </div>
-            <input type="text" class="area-photo-caption" maxlength="120" value="${htmlEsc(photo.caption || '')}" placeholder="Pie de foto o recuerdo..." oninput="updateAreaPhotoCaption(${areaIdx},${photoIdx},this.value)"${roAttr} />
+            <input spellcheck="true" lang="es" type="text" class="area-photo-caption" maxlength="120" value="${htmlEsc(photo.caption || '')}" placeholder="Pie de foto o recuerdo..." oninput="updateAreaPhotoCaption(${areaIdx},${photoIdx},this.value)"${roAttr} />
             ${editBar}
           </div>
         </div>`;
@@ -1127,23 +1127,23 @@ function renderAreaPages() {
           <div class="area-writing-col">
             <div class="field-card sage" style="margin-top:0;">
               <label class="field-label" for="area-title-${areaIdx}">${fam ? 'Nuestro sueño o meta en ' + htmlEsc(areaName) : 'Mi sueño o meta en ' + htmlEsc(areaName)}</label>
-              <input id="area-title-${areaIdx}" type="text" maxlength="140" value="${htmlEsc(pageData.title || '')}" placeholder="Escribe un título inspirador para esta área..." oninput="updateAreaField(${areaIdx},'title',this.value)"${roAttr} />
+              <input spellcheck="true" lang="es" id="area-title-${areaIdx}" type="text" maxlength="140" value="${htmlEsc(pageData.title || '')}" placeholder="Escribe un título inspirador para esta área..." oninput="updateAreaField(${areaIdx},'title',this.value)"${roAttr} />
             </div>
 
             <div class="field-card card-white">
               <label class="field-label" for="area-reflection-${areaIdx}">Espacio de escritura y reflexión</label>
               <p class="area-prompt">${htmlEsc(fam ? meta.promptFam : meta.promptPer)}</p>
-              <textarea id="area-reflection-${areaIdx}" rows="6" maxlength="3000" placeholder="Escribe tus reflexiones, emociones, aprendizajes y cómo se verá este sueño hecho realidad..." oninput="updateAreaField(${areaIdx},'reflection',this.value)"${roAttr}>${htmlEsc(pageData.reflection || '')}</textarea>
+              <textarea spellcheck="true" lang="es" id="area-reflection-${areaIdx}" rows="6" maxlength="3000" placeholder="Escribe tus reflexiones, emociones, aprendizajes y cómo se verá este sueño hecho realidad..." oninput="updateAreaField(${areaIdx},'reflection',this.value)"${roAttr}>${htmlEsc(pageData.reflection || '')}</textarea>
             </div>
 
             <div class="area-plan-grid">
               <div class="field-card sky" style="margin-top:0;">
                 <label class="field-label" for="area-step-${areaIdx}">Primer paso concreto</label>
-                <input id="area-step-${areaIdx}" type="text" maxlength="500" value="${htmlEsc(pageData.step || '')}" placeholder="¿Cuál será la primera acción?" oninput="updateAreaField(${areaIdx},'step',this.value)"${roAttr} />
+                <input spellcheck="true" lang="es" id="area-step-${areaIdx}" type="text" maxlength="500" value="${htmlEsc(pageData.step || '')}" placeholder="¿Cuál será la primera acción?" oninput="updateAreaField(${areaIdx},'step',this.value)"${roAttr} />
               </div>
               <div class="field-card terracotta" style="margin-top:0;">
                 <label class="field-label" for="area-owner-${areaIdx}">Responsable / Fecha</label>
-                <input id="area-owner-${areaIdx}" type="text" maxlength="160" value="${htmlEsc(pageData.owner || '')}" placeholder="Ej. Todos · Marzo ${albumYear}" oninput="updateAreaField(${areaIdx},'owner',this.value)"${roAttr} />
+                <input spellcheck="true" lang="es" id="area-owner-${areaIdx}" type="text" maxlength="160" value="${htmlEsc(pageData.owner || '')}" placeholder="Ej. Todos · Marzo ${albumYear}" oninput="updateAreaField(${areaIdx},'owner',this.value)"${roAttr} />
               </div>
             </div>
           </div>
@@ -1477,7 +1477,7 @@ function renderTravelPage() {
           <div class="area-polaroid-img">
             <img src="${htmlEsc(imgSrc)}" alt="${htmlEsc(photo.caption || 'Viaje')}" loading="lazy" />
           </div>
-          <input type="text" class="area-photo-caption" maxlength="120" value="${htmlEsc(photo.caption || '')}" placeholder="Pie de foto o destino..." oninput="updateTravelPhotoCaption(${photoIdx},this.value)"${roAttr} />
+          <input spellcheck="true" lang="es" type="text" class="area-photo-caption" maxlength="120" value="${htmlEsc(photo.caption || '')}" placeholder="Pie de foto o destino..." oninput="updateTravelPhotoCaption(${photoIdx},this.value)"${roAttr} />
           ${editBar(photoIdx)}
         </div>
       </div>`;
@@ -1529,13 +1529,13 @@ function renderTravelPage() {
             </select>
           </label>
           <label class="field-label" style="margin:0;">País (o escribe otro)
-            <input id="world-country-input" type="text" maxlength="80" value="${htmlEsc(mapDraftPin.country || 'Colombia')}" placeholder="Ej. Colombia, Italia, Japón..." oninput="updateDraftCountryText(this.value)" />
+            <input spellcheck="true" lang="es" id="world-country-input" type="text" maxlength="80" value="${htmlEsc(mapDraftPin.country || 'Colombia')}" placeholder="Ej. Colombia, Italia, Japón..." oninput="updateDraftCountryText(this.value)" />
           </label>
           <label class="field-label" style="margin:0;">Ciudad o lugar
-            <input id="world-place-input" type="text" maxlength="120" value="${htmlEsc(mapDraftPin.place || '')}" placeholder="Ej. Cartagena, París, Kioto..." oninput="updateDraftPlaceText(this.value)" />
+            <input spellcheck="true" lang="es" id="world-place-input" type="text" maxlength="120" value="${htmlEsc(mapDraftPin.place || '')}" placeholder="Ej. Cartagena, París, Kioto..." oninput="updateDraftPlaceText(this.value)" />
           </label>
           <label class="field-label" style="margin:0;">¿Cuándo o con quién?
-            <input id="world-note-input" type="text" maxlength="200" placeholder="Ej. Vacaciones de julio" />
+            <input spellcheck="true" lang="es" id="world-note-input" type="text" maxlength="200" placeholder="Ej. Vacaciones de julio" />
           </label>
           <button type="button" class="btn-gold" style="height:40px; justify-content:center;" onclick="addMapDestination()">📍 Agregar al mapa</button>
         </div>
@@ -1568,21 +1568,21 @@ function renderTravelPage() {
         <div class="area-writing-col">
           <div class="field-card sage" style="margin-top:0;">
             <label class="field-label" for="travel-page-title">${fam ? 'Nuestro sueño de viajes' : 'Mi sueño de viajes'}</label>
-            <input id="travel-page-title" type="text" maxlength="140" value="${htmlEsc(pageData.title || '')}" oninput="updateTravelField('title',this.value)"${roAttr} />
+            <input spellcheck="true" lang="es" id="travel-page-title" type="text" maxlength="140" value="${htmlEsc(pageData.title || '')}" oninput="updateTravelField('title',this.value)"${roAttr} />
           </div>
           <div class="field-card card-white">
             <label class="field-label" for="travel-page-reflection">Espacio de escritura y reflexión</label>
             <p class="area-prompt">${fam ? '¿Qué lugar de Colombia o del mundo sueñan con conocer y qué experiencias quieren vivir juntos allí?' : '¿Qué lugar de Colombia o del mundo sueñas conocer y cómo te imaginas ese viaje?'}</p>
-            <textarea id="travel-page-reflection" rows="6" maxlength="3000" placeholder="Escribe tus reflexiones, emociones y cómo se verá ese viaje..." oninput="updateTravelField('reflection',this.value)"${roAttr}>${htmlEsc(pageData.reflection || '')}</textarea>
+            <textarea spellcheck="true" lang="es" id="travel-page-reflection" rows="6" maxlength="3000" placeholder="Escribe tus reflexiones, emociones y cómo se verá ese viaje..." oninput="updateTravelField('reflection',this.value)"${roAttr}>${htmlEsc(pageData.reflection || '')}</textarea>
           </div>
           <div class="area-plan-grid">
             <div class="field-card sky" style="margin-top:0;">
               <label class="field-label" for="travel-page-step">Primer paso concreto</label>
-              <input id="travel-page-step" type="text" maxlength="500" value="${htmlEsc(pageData.step || '')}" placeholder="¿Cuál será la primera acción?" oninput="updateTravelField('step',this.value)"${roAttr} />
+              <input spellcheck="true" lang="es" id="travel-page-step" type="text" maxlength="500" value="${htmlEsc(pageData.step || '')}" placeholder="¿Cuál será la primera acción?" oninput="updateTravelField('step',this.value)"${roAttr} />
             </div>
             <div class="field-card terracotta" style="margin-top:0;">
               <label class="field-label" for="travel-page-owner">Responsable / Fecha</label>
-              <input id="travel-page-owner" type="text" maxlength="160" value="${htmlEsc(pageData.owner || '')}" placeholder="Ej. Todos · Julio ${albumYear}" oninput="updateTravelField('owner',this.value)"${roAttr} />
+              <input spellcheck="true" lang="es" id="travel-page-owner" type="text" maxlength="160" value="${htmlEsc(pageData.owner || '')}" placeholder="Ej. Todos · Julio ${albumYear}" oninput="updateTravelField('owner',this.value)"${roAttr} />
             </div>
           </div>
         </div>
@@ -2163,7 +2163,7 @@ function updateClosing(field, value) {
   ensureClosing(appData);
   if (['word','prayer','gratitude'].includes(field)) {
     appData.closing[field] = String(value || '').slice(0, field === 'word' ? 200 : field === 'prayer' ? 4000 : 2000);
-    scheduleSave();
+    persist();
   }
 }
 
@@ -2198,8 +2198,8 @@ function toggleCandle() {
   }
   appData.closing.candleLitAt = Date.now();
   syncCandleUI();
-  scheduleSave();
-  playSavedSound();
+  persist();
+  playSaveMusic();
   showToast('Vela encendida. Tu momento de entrega quedó guardado.');
 }
 
