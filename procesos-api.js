@@ -11,7 +11,7 @@ const prcNitWeights = [3, 7, 13, 17, 19, 23, 29, 37, 41, 43, 47, 53, 59, 67, 71]
 
 const prcToolMeta = {
   'inscripcion-vida': { label: 'Inscripción y Acuerdo de Coaching', modality: ['vida', 'ejecutivo'], stage: 'acercamiento', creatable: true },
-  'prediagnostico-vida': { label: 'Prediagnóstico de Coaching', modality: ['vida'], stage: 'acercamiento', creatable: false },
+  'prediagnostico-vida': { label: 'Prediagnóstico de Coaching', modality: ['vida'], stage: 'acercamiento', creatable: true },
   'rueda-vida': { label: 'Rueda de la Vida', modality: ['vida'], stage: 'diagnostico', creatable: true },
   'dafo-vida': { label: 'DAFO Personal', modality: ['vida'], stage: 'diagnostico', creatable: true },
   'arbol': { label: 'Árbol de la Vida', modality: ['vida'], stage: 'diagnostico', creatable: true },
@@ -86,8 +86,18 @@ async function prcBody(request, limit = 80000) {
 }
 
 // ---------------------------------------------------------------------------
-// Validación NIT colombiano (módulo 11 DIAN) y generación de Folio
+// Identificación alfanumérica (documento / NIT) y generación de Folio
+// Acepta letras y números, sin límite de dígitos (hasta 80 caracteres).
+// Se normaliza a MAYÚSCULAS A-Z0-9 para comparar duplicados.
 // ---------------------------------------------------------------------------
+const prcIdMaxLength = 80;
+function prcNormalizeId(value) {
+  return String(value ?? '')
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '');
+}
+
 function prcNitCheckDigit(digits) {
   const clean = String(digits || '').replace(/\D/g, '');
   if (clean.length < 6 || clean.length > 15) return '';
@@ -100,10 +110,38 @@ function prcNitCheckDigit(digits) {
 }
 
 function prcFormatNit(digits, dv = '') {
-  const clean = String(digits || '').replace(/\D/g, '');
+  const clean = String(digits || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   if (!clean) return '';
-  const grouped = clean.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  const grouped = /^\d+$/.test(clean) ? clean.replace(/\B(?=(\d{3})+(?!\d))/g, '.') : clean;
   return dv !== '' ? grouped + '-' + dv : grouped;
+}
+
+// Devuelve { docId, nitDv } normalizados o { error }.
+function prcCleanNitInput(rawValue, rawDv = '') {
+  let raw = typeof rawValue === 'string' ? rawValue : String(rawValue ?? '');
+  raw = raw.trim().replace(/^nit\s*[:.\-]?\s*/i, '');
+  let dv = prcNormalizeId(rawDv).slice(0, 1);
+  const dashMatch = raw.match(/^([0-9][0-9.\s]*?)\s*[-\u2013]\s*([0-9A-Za-z])$/);
+  if (dashMatch) {
+    raw = dashMatch[1];
+    if (!dv) dv = dashMatch[2].toUpperCase();
+  }
+  const docId = prcNormalizeId(raw);
+  if (!docId) return { error: 'Ingresa el NIT o identificador del equipo (letras o números, sin límite de dígitos).' };
+  if (docId.length > prcIdMaxLength) return { error: 'El NIT o identificador admite hasta ' + prcIdMaxLength + ' caracteres.' };
+  if (!dv && /^\d{6,15}$/.test(docId)) dv = prcNitCheckDigit(docId);
+  return { docId, nitDv: dv };
+}
+
+function prcFolioKeyMatchesDoc(folioKey, docId) {
+  if (!folioKey || !docId) return false;
+  const key = String(folioKey).toUpperCase();
+  return key === docId || key.startsWith(docId + '-');
+}
+
+function prcSameName(a, b) {
+  const clean = value => String(value || '').normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase();
+  return Boolean(clean(a)) && clean(a) === clean(b);
 }
 
 function prcSlugCode(value, fallback = '01', maxLen = 18) {
@@ -139,32 +177,19 @@ function prcBuildFolio(input) {
   }
 
   if (modality === 'equipos') {
-    const rawNit = String(input.docId ?? input.nit ?? '').trim();
-    let basePart = rawNit;
-    let givenDv = typeof input.nitDv === 'string' ? input.nitDv.trim().replace(/\D/g, '') : '';
-    const dashMatch = rawNit.match(/^([0-9.\s]+)-(\d)$/);
-    if (dashMatch) {
-      basePart = dashMatch[1];
-      if (!givenDv) givenDv = dashMatch[2];
-    }
-    const digits = basePart.replace(/\D/g, '');
-    if (!/^\d{6,15}$/.test(digits)) {
-      return { error: 'Ingresa un NIT válido de 6 a 15 dígitos (puedes incluir o no el dígito de verificación).' };
-    }
-    const expectedDv = prcNitCheckDigit(digits);
-    if (givenDv && givenDv !== expectedDv) {
-      return { error: 'El dígito de verificación del NIT no coincide. Para ' + prcFormatNit(digits) + ' el dígito esperado es ' + expectedDv + '.' };
-    }
-    const teamCode = prcSlugCode(input.teamCode || displayName, '01', 18);
-    const folioKey = digits + '-EQ-' + teamCode + (cycleLabel ? '-' + cycleLabel : '');
-    const nitFormatted = prcFormatNit(digits, expectedDv);
+    const nitParsed = prcCleanNitInput(input.docId ?? input.nit ?? '', typeof input.nitDv === 'string' ? input.nitDv : '');
+    if (nitParsed.error) return { error: nitParsed.error };
+    const { docId, nitDv } = nitParsed;
+    const teamCode = prcSlugCode(input.teamCode || displayName, 'EQUIPO', 18);
+    const folioKey = docId + '-EQ-' + teamCode + (cycleLabel ? '-' + cycleLabel : '');
+    const nitFormatted = prcFormatNit(docId, nitDv);
     return {
       folio: {
         modality,
         folioKey,
         displayName,
-        docId: digits,
-        nitDv: expectedDv,
+        docId,
+        nitDv,
         teamCode,
         cycleLabel,
         organization: organization || displayName,
@@ -177,20 +202,15 @@ function prcBuildFolio(input) {
     };
   }
 
-  // Vida o Ejecutivo
-  const rawDoc = String(input.docId ?? '').trim();
-  const docId = rawDoc.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-  if (rawDoc && !/^[A-Z0-9]{4,20}$/.test(docId)) {
-    return { error: 'La cédula o documento debe tener entre 4 y 20 caracteres alfanuméricos.' };
+  // Vida o Ejecutivo: documento alfanumérico obligatorio en carpetas nuevas
+  const docId = prcNormalizeId(input.docId ?? '');
+  if (!docId) {
+    return { error: 'Ingresa la cédula o documento del coachee (letras o números, sin límite de dígitos).' };
   }
-  let folioKey;
-  if (docId) {
-    folioKey = docId + (cycleLabel ? '-' + cycleLabel : '');
-  } else {
-    const prefix = modality === 'vida' ? 'VID' : 'EJE';
-    const year = new Date().getUTCFullYear();
-    folioKey = prefix + '-' + year + '-' + prcToken().slice(0, 4).toUpperCase() + (cycleLabel ? '-' + cycleLabel : '');
+  if (docId.length > prcIdMaxLength) {
+    return { error: 'La cédula o documento admite hasta ' + prcIdMaxLength + ' caracteres.' };
   }
+  const folioKey = docId + (cycleLabel ? '-' + cycleLabel : '');
   return {
     folio: {
       modality,
@@ -205,7 +225,7 @@ function prcBuildFolio(input) {
       leaderName,
       notes,
       nitFormatted: '',
-      displayLabel: displayName + ' · ID ' + folioKey,
+      displayLabel: displayName + ' · Doc. ' + docId,
     },
   };
 }
@@ -214,9 +234,12 @@ function prcFormatFolioHeader(row) {
   const nitFormatted = row.modality === 'equipos' && row.doc_id
     ? prcFormatNit(row.doc_id, row.nit_dv || prcNitCheckDigit(row.doc_id))
     : '';
+  const docFormatted = row.modality !== 'equipos' && row.doc_id ? prcNormalizeId(row.doc_id) : '';
   const displayLabel = row.modality === 'equipos' && nitFormatted
     ? row.display_name + ' · NIT ' + nitFormatted
-    : row.display_name + ' · ID ' + row.folio_key;
+    : docFormatted
+      ? row.display_name + ' · Doc. ' + docFormatted
+      : row.display_name + ' · ID ' + row.folio_key;
   return {
     id: row.id,
     modality: row.modality,
@@ -296,6 +319,33 @@ function prcAppendTimeline(raw, { kind = 'hito', stageKey = '', title = '', deta
 // Enriquecimiento en vivo de sesiones vinculadas (sin modificar datos reales)
 // ---------------------------------------------------------------------------
 async function prcEnrichLink(db, link) {
+  try {
+    return await prcEnrichLinkUnsafe(db, link);
+  } catch (error) {
+    console.error('prcEnrichLink', link?.tool_key, error);
+    const meta = prcToolMeta[link?.tool_key] || { label: link?.tool_key || 'Sesión', stage: link?.stage_key };
+    return {
+      processId: link?.process_id || '',
+      stageKey: link?.stage_key || meta.stage,
+      toolKey: link?.tool_key || '',
+      toolLabel: meta.label,
+      sessionId: link?.session_id || '',
+      title: link?.title || meta.label,
+      accessCode: link?.access_code || '',
+      accessUrl: '',
+      coachUrl: '',
+      liveStatus: 'pendiente',
+      submittedAt: null,
+      updatedAt: link?.updated_at || link?.created_at || 0,
+      createdAt: link?.created_at || 0,
+      exists: false,
+      unavailable: true,
+      summary: {},
+    };
+  }
+}
+
+async function prcEnrichLinkUnsafe(db, link) {
   const tool = link.tool_key;
   const sid = link.session_id;
   const meta = prcToolMeta[tool] || { label: tool, stage: link.stage_key };
@@ -333,6 +383,7 @@ async function prcEnrichLink(db, link) {
       title: row.name || base.title,
       accessCode: row.code,
       accessUrl: '/ingreso-coaching-vida?codigo=' + encodeURIComponent(row.code),
+      coachUrl: '/coach?herramienta=' + encodeURIComponent(tool) + '&proceso=' + encodeURIComponent(sid),
       liveStatus: doneAt ? 'completada' : updAt ? 'en_curso' : 'pendiente',
       submittedAt: doneAt ?? null,
       updatedAt: updAt || doneAt || row.created_at,
@@ -520,7 +571,8 @@ async function prcEnrichLink(db, link) {
        FROM logros_sessions s WHERE s.id = ?`, sid
     ), null);
     if (!row) return { ...base, exists: false };
-    const fmtCode = 'LOG-' + row.access_code.toUpperCase().match(/.{4}/g).join('-');
+    const rawLogrosCode = String(row.access_code || '').toUpperCase();
+    const fmtCode = rawLogrosCode ? 'LOG-' + (rawLogrosCode.match(/.{1,4}/g) || [rawLogrosCode]).join('-') : '';
     const closing = prcParseJson(row.closing, {});
     return {
       ...base,
@@ -658,7 +710,7 @@ async function prcCreateToolSession(db, folioRow, payload, teamHelpers) {
     accessUrl = '/test-disc#codigo=' + encodeURIComponent(accessCode);
   } else if (toolKey === 'metas-vida') {
     await db.run('INSERT INTO life_goal_processes (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)', sessionId, label, now, now);
-  } else if (toolKey === 'inscripcion-vida') {
+  } else if (toolKey === 'inscripcion-vida' || toolKey === 'prediagnostico-vida') {
     const rawEmail = String(payload.email || folioRow.email || '').trim().toLowerCase();
     const emailKey = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail)
       ? rawEmail
@@ -681,7 +733,8 @@ async function prcCreateToolSession(db, folioRow, payload, teamHelpers) {
         sessionId, accessCode, emailKey, folioRow.display_name, now, JSON.stringify(agreement), JSON.stringify(diagnosis)
       );
     }
-    accessUrl = '/ingreso-coaching-vida?codigo=' + encodeURIComponent(accessCode);
+    accessUrl = '/ingreso-coaching-vida?codigo=' + encodeURIComponent(accessCode) +
+      (toolKey === 'prediagnostico-vida' ? '&tipo=pre' : '');
   } else if (toolKey === 'diagnostico') {
     accessCode = prcToken().slice(0, 16);
     await db.run('INSERT INTO diagnosis_sessions (id, code, name, created_at) VALUES (?, ?, ?, ?)', sessionId, accessCode, label, now);
@@ -1096,18 +1149,503 @@ async function prcDelete(request, db, id) {
   return prcReply({ deleted: true, id, folioKey: row.folio_key });
 }
 
+// ---------------------------------------------------------------------------
+// Auto-vínculo de sesiones y equipos a folios (sin importación ni vínculo manual)
+// Cada sesión nueva crea o reutiliza el folio de su coachee / equipo y queda
+// enlazada a su etapa. Estas funciones nunca deben romper la operación principal.
+// ---------------------------------------------------------------------------
+function prcFolioKeyForTeam(docId, teamCode, cycleLabel = '') {
+  const base = (docId ? docId + '-EQ-' : 'EQ-') + (teamCode || 'EQUIPO');
+  return base + (cycleLabel ? '-' + cycleLabel : '');
+}
+
+async function prcNextSortOrder(db, processId, stageKey) {
+  const row = await prcSafeQuery(() => db.first(
+    'SELECT COALESCE(MAX(sort_order), -1) + 1 AS nextOrder FROM process_session_links WHERE process_id = ? AND stage_key = ?',
+    processId, stageKey
+  ), { nextOrder: 0 });
+  return row?.nextOrder ?? 0;
+}
+
+async function prcAttachSession(db, processId, toolKey, sessionId, title = '', accessCode = '') {
+  const meta = prcToolMeta[toolKey];
+  if (!meta || !processId || !sessionId) return false;
+  const existing = await prcSafeQuery(() => db.first(
+    'SELECT process_id FROM process_session_links WHERE tool_key = ? AND session_id = ?', toolKey, sessionId
+  ), null);
+  if (existing) return existing.process_id === processId;
+  const stageKey = meta.stage;
+  const order = await prcNextSortOrder(db, processId, stageKey);
+  const now = Date.now();
+  const label = prcText(title || meta.label, 120, true) || meta.label;
+  const result = await db.run(
+    `INSERT OR IGNORE INTO process_session_links (process_id, stage_key, tool_key, session_id, title, access_code, status, sort_order, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, 'pendiente', ?, ?, ?)`,
+    processId, stageKey, toolKey, sessionId, label, accessCode || '', order, now, now
+  );
+  const changed = Number(result?.meta?.changes ?? result?.changes ?? 0) > 0;
+  if (changed) {
+    try {
+      const proc = await db.first('SELECT timeline_json FROM coaching_processes WHERE id = ?', processId);
+      if (proc) {
+        const timeline = prcAppendTimeline(proc.timeline_json, {
+          kind: 'sesion', stageKey, title: 'Sesión vinculada: ' + meta.label, detail: label, at: now,
+        });
+        await db.run('UPDATE coaching_processes SET timeline_json = ?, updated_at = ? WHERE id = ?', timeline, now, processId);
+      }
+    } catch {}
+  }
+  return true;
+}
+
+async function prcAttachIntakeLinks(db, processId, intakeId, modality = 'vida', title = '') {
+  await prcAttachSession(db, processId, 'inscripcion-vida', intakeId, title || 'Inscripción y acuerdo');
+  if (modality === 'vida') {
+    await prcAttachSession(db, processId, 'prediagnostico-vida', intakeId, title || 'Prediagnóstico');
+  }
+}
+
+async function prcEnsureProcessHasDoc(db, processId, docId, email) {
+  try {
+    const row = await db.first('SELECT id, doc_id, email FROM coaching_processes WHERE id = ?', processId);
+    if (!row) return;
+    const cleanDoc = prcNormalizeId(docId || '').slice(0, prcIdMaxLength);
+    const cleanEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
+    const updates = [];
+    const args = [];
+    if (cleanDoc && !prcNormalizeId(row.doc_id)) { updates.push('doc_id = ?'); args.push(cleanDoc); }
+    if (cleanEmail && !row.email) { updates.push('email = ?'); args.push(cleanEmail); }
+    if (updates.length) {
+      await db.run('UPDATE coaching_processes SET ' + updates.join(', ') + ', updated_at = ? WHERE id = ?', ...args, Date.now(), processId);
+    }
+  } catch {}
+}
+
+async function prcSyncPersonProcess(db, { toolKey, sessionId, modality, docId, name, email, title, createdAt }) {
+  const meta = prcToolMeta[toolKey];
+  if (!meta) return null;
+  const mod = prcModalities.includes(modality) ? modality : 'vida';
+  const existingLink = await prcSafeQuery(() => db.first(
+    'SELECT process_id FROM process_session_links WHERE tool_key = ? AND session_id = ?', toolKey, sessionId
+  ), null);
+  if (existingLink) {
+    await prcEnsureProcessHasDoc(db, existingLink.process_id, docId, email);
+    if (toolKey === 'inscripcion-vida' || toolKey === 'prediagnostico-vida') {
+      await prcAttachIntakeLinks(db, existingLink.process_id, sessionId, mod, name || title || '');
+    }
+    return existingLink.process_id;
+  }
+  const cleanDoc = prcNormalizeId(docId || '').slice(0, prcIdMaxLength);
+  const cleanEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
+  const cleanName = prcText(name || '', 120, true) || '';
+  const rows = await prcSafeQuery(() => db.all(
+    "SELECT * FROM coaching_processes WHERE modality = ? ORDER BY CASE WHEN status = 'papelera' THEN 1 ELSE 0 END, updated_at DESC", mod
+  ), []);
+  let target = null;
+  if (cleanDoc) {
+    target = rows.find(r => prcNormalizeId(r.doc_id) === cleanDoc || prcFolioKeyMatchesDoc(r.folio_key, cleanDoc)) || null;
+  }
+  const noDocRows = rows.filter(r => !prcNormalizeId(r.doc_id));
+  if (!target && cleanEmail) {
+    target = noDocRows.find(r => String(r.email || '').toLowerCase() === cleanEmail) || null;
+  }
+  if (!target && cleanName) {
+    target = noDocRows.find(r => prcSameName(r.display_name, cleanName)) || null;
+  }
+  const now = Date.now();
+  let processId;
+  if (target) {
+    processId = target.id;
+    const updates = [];
+    const args = [];
+    if (cleanDoc && !prcNormalizeId(target.doc_id)) { updates.push('doc_id = ?'); args.push(cleanDoc); }
+    if (cleanEmail && !target.email) { updates.push('email = ?'); args.push(cleanEmail); }
+    if (updates.length) {
+      await db.run('UPDATE coaching_processes SET ' + updates.join(', ') + ', updated_at = ? WHERE id = ?', ...args, now, processId);
+    }
+  } else {
+    const year = new Date(createdAt || now).getUTCFullYear();
+    const prefix = mod === 'vida' ? 'VID' : 'EJE';
+    const existingKeys = new Set(rows.map(r => r.folio_key));
+    let folioKey;
+    if (cleanDoc) {
+      folioKey = cleanDoc;
+      if (existingKeys.has(folioKey)) {
+        let n = 2;
+        while (existingKeys.has(folioKey + '-' + n)) n++;
+        folioKey = folioKey + '-' + n;
+      }
+    } else {
+      let tries = 0;
+      do {
+        folioKey = prefix + '-' + year + '-' + prcToken().slice(0, 4).toUpperCase();
+        tries++;
+      } while (existingKeys.has(folioKey) && tries < 25);
+    }
+    processId = prcToken();
+    const display = cleanName || meta.label;
+    const seed = [{ id: prcToken().slice(0, 16), kind: 'folio', stageKey: 'acercamiento', title: 'Folio creado automáticamente', detail: display + (cleanDoc ? ' · Doc. ' + cleanDoc : ''), at: now }];
+    await db.run(
+      `INSERT INTO coaching_processes (id, modality, folio_key, display_name, doc_id, nit_dv, team_code, cycle_label,
+        organization, email, leader_name, team_id, notes, status, stage_config_json, timeline_json, dossier_json, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, '', '', '', '', ?, '', NULL, '', 'activo', '{}', ?, '{}', ?, ?)`,
+      processId, mod, folioKey, display, cleanDoc, cleanEmail, JSON.stringify(seed), now, now
+    );
+  }
+  const linkTitle = cleanName || title || meta.label;
+  if (toolKey === 'inscripcion-vida' || toolKey === 'prediagnostico-vida') {
+    await prcAttachIntakeLinks(db, processId, sessionId, mod, linkTitle);
+  } else {
+    await prcAttachSession(db, processId, toolKey, sessionId, linkTitle);
+  }
+  return processId;
+}
+
+async function prcAttachRuedaDerived(db, processId, ruedaSessionId, label = '') {
+  try {
+    const retos = await prcSafeQuery(() => db.first('SELECT session_id FROM team_challenges WHERE session_id = ?', ruedaSessionId), null);
+    if (retos) await prcAttachSession(db, processId, 'retos', ruedaSessionId, label ? 'Retos · ' + label : 'Retos del equipo');
+    const reinv = await prcSafeQuery(() => db.first('SELECT session_id FROM reinvencion_rounds WHERE session_id = ?', ruedaSessionId), null);
+    if (reinv) await prcAttachSession(db, processId, 'reinvencion', ruedaSessionId, label ? 'Reinvención · ' + label : 'Reinvención (PHVA)');
+  } catch {}
+}
+
+async function prcFindTeamByNit(db, nitDoc, exceptId = '') {
+  if (!nitDoc) return null;
+  const teams = await prcSafeQuery(() => db.all('SELECT * FROM coaching_teams'), []);
+  const byNit = teams.find(t => t.id !== exceptId && prcNormalizeId(t.nit || '') === nitDoc);
+  if (byNit) return byNit;
+  const proc = await prcSafeQuery(() => db.first(
+    "SELECT team_id FROM coaching_processes WHERE modality = 'equipos' AND doc_id = ? AND team_id IS NOT NULL AND team_id <> ''", nitDoc
+  ), null);
+  if (proc?.team_id && proc.team_id !== exceptId) {
+    const team = await prcSafeQuery(() => db.first('SELECT * FROM coaching_teams WHERE id = ?', proc.team_id), null);
+    if (team) return team;
+  }
+  return null;
+}
+
+async function procesosFindTeamByNit(db, nit, exceptId = '') {
+  try {
+    return await prcFindTeamByNit(db, prcNormalizeId(nit || ''), exceptId || '');
+  } catch {
+    return null;
+  }
+}
+
+async function prcTeamInsert(db, row) {
+  try {
+    await db.run(
+      `INSERT INTO coaching_teams (id, name, organization, leader_name, notes, members_json, baseline_json, created_at, updated_at, nit, nit_dv)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      row.id, row.name, row.organization, row.leaderName, row.notes, row.membersJson, row.baselineJson,
+      row.createdAt, row.updatedAt, row.nit, row.nitDv
+    );
+  } catch (error) {
+    if (!/no such column/i.test(String(error?.message || error))) throw error;
+    await db.run(
+      `INSERT INTO coaching_teams (id, name, organization, leader_name, notes, members_json, baseline_json, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      row.id, row.name, row.organization, row.leaderName, row.notes, row.membersJson, row.baselineJson, row.createdAt, row.updatedAt
+    );
+  }
+}
+
+async function prcTeamSetNit(db, teamId, nitDoc, nitDv) {
+  try {
+    await db.run('UPDATE coaching_teams SET nit = ?, nit_dv = ? WHERE id = ?', nitDoc, nitDv, teamId);
+  } catch (error) {
+    if (!/no such column/i.test(String(error?.message || error))) throw error;
+  }
+}
+
+async function procesosSyncTeam(db, teamId, nit) {
+  try {
+    const team = await prcSafeQuery(() => db.first('SELECT * FROM coaching_teams WHERE id = ?', String(teamId || '')), null);
+    if (!team) return null;
+    const suppliedNit = nit !== undefined && nit !== null && String(nit).trim() !== '' ? nit : '';
+    const rawNit = suppliedNit || team.nit || '';
+    const parsed = prcCleanNitInput(rawNit, team.nit_dv || '');
+    const nitDoc = parsed.error ? '' : parsed.docId;
+    const nitDv = parsed.error ? '' : parsed.nitDv;
+    if (nitDoc && suppliedNit && !prcNormalizeId(team.nit || '')) {
+      await prcTeamSetNit(db, team.id, nitDoc, nitDv);
+      team.nit = nitDoc;
+      team.nit_dv = nitDv;
+    }
+    const rows = await prcSafeQuery(() => db.all(
+      "SELECT * FROM coaching_processes WHERE modality = 'equipos' ORDER BY CASE WHEN status = 'papelera' THEN 1 ELSE 0 END, updated_at DESC"
+    ), []);
+    let target = rows.find(r => r.team_id === team.id) || null;
+    if (!target && nitDoc) target = rows.find(r => prcNormalizeId(r.doc_id) === nitDoc) || null;
+    if (!target) target = rows.find(r => !prcNormalizeId(r.doc_id) && !r.team_id && prcSameName(r.display_name, team.name)) || null;
+    const now = Date.now();
+    let processId;
+    if (target) {
+      processId = target.id;
+      const updates = [];
+      const args = [];
+      if (target.team_id !== team.id) { updates.push('team_id = ?'); args.push(team.id); }
+      if (nitDoc && prcNormalizeId(target.doc_id) !== nitDoc) {
+        updates.push('doc_id = ?'); args.push(nitDoc);
+        updates.push('nit_dv = ?'); args.push(nitDv);
+      } else if (nitDoc && (target.nit_dv || '') !== nitDv) {
+        updates.push('nit_dv = ?'); args.push(nitDv);
+      }
+      if (updates.length) {
+        await db.run('UPDATE coaching_processes SET ' + updates.join(', ') + ', updated_at = ? WHERE id = ?', ...args, now, processId);
+      }
+    } else {
+      const teamCode = prcSlugCode(team.name, 'EQUIPO', 18);
+      const existingKeys = new Set(rows.map(r => r.folio_key));
+      let folioKey = prcFolioKeyForTeam(nitDoc, teamCode);
+      if (existingKeys.has(folioKey)) {
+        let n = 2;
+        while (existingKeys.has(folioKey + '-' + n)) n++;
+        folioKey = folioKey + '-' + n;
+      }
+      processId = prcToken();
+      const label = team.name + (nitDoc ? ' · NIT ' + prcFormatNit(nitDoc, nitDv) : '');
+      const seed = [{ id: prcToken().slice(0, 16), kind: 'folio', stageKey: 'acercamiento', title: 'Folio creado automáticamente', detail: label, at: now }];
+      await db.run(
+        `INSERT INTO coaching_processes (id, modality, folio_key, display_name, doc_id, nit_dv, team_code, cycle_label,
+          organization, email, leader_name, team_id, notes, status, stage_config_json, timeline_json, dossier_json, created_at, updated_at)
+         VALUES (?, 'equipos', ?, ?, ?, ?, ?, '', ?, '', ?, ?, ?, 'activo', '{}', ?, '{}', ?, ?)`,
+        processId, folioKey, team.name, nitDoc, nitDv, teamCode, team.organization || '', team.leader_name || '', team.id,
+        team.notes || '', JSON.stringify(seed), now, now
+      );
+    }
+    const links = await prcSafeQuery(() => db.all(
+      'SELECT tool, session_id FROM team_session_links WHERE team_id = ? ORDER BY linked_at', team.id
+    ), []);
+    for (const link of links) {
+      if (!prcToolMeta[link.tool]) continue;
+      await prcAttachSession(db, processId, link.tool, link.session_id, team.name);
+      if (link.tool === 'rueda') await prcAttachRuedaDerived(db, processId, link.session_id, team.name);
+    }
+    return processId;
+  } catch (error) {
+    console.error('procesosSyncTeam', error);
+    return null;
+  }
+}
+
+async function procesosEnsureTeam(db, { teamId = '', nit = '', name = '' } = {}) {
+  try {
+    const existingId = typeof teamId === 'string' ? teamId.trim() : '';
+    if (existingId) {
+      const team = await prcSafeQuery(() => db.first('SELECT * FROM coaching_teams WHERE id = ?', existingId), null);
+      if (team) {
+        if (!prcNormalizeId(team.nit || '') && nit) {
+          const parsed = prcCleanNitInput(nit, '');
+          if (!parsed.error) {
+            const dup = await prcFindTeamByNit(db, parsed.docId, team.id);
+            if (!dup) {
+              await prcTeamSetNit(db, team.id, parsed.docId, parsed.nitDv);
+              await procesosSyncTeam(db, team.id, parsed.docId);
+            }
+          }
+        } else {
+          await procesosSyncTeam(db, team.id, team.nit || '');
+        }
+        return team.id;
+      }
+    }
+    const parsed = prcCleanNitInput(nit || '', '');
+    if (parsed.error) return '';
+    const cleanName = prcText(name || '', 100, true) || '';
+    if (!cleanName) return '';
+    const dup = await prcFindTeamByNit(db, parsed.docId, '');
+    if (dup) {
+      await procesosSyncTeam(db, dup.id, parsed.docId);
+      return dup.id;
+    }
+    const id = 'team_' + prcToken().slice(0, 16);
+    const now = Date.now();
+    await prcTeamInsert(db, {
+      id, name: cleanName, organization: '', leaderName: '', notes: '', membersJson: '[]', baselineJson: '{}',
+      createdAt: now, updatedAt: now, nit: parsed.docId, nitDv: parsed.nitDv,
+    });
+    await procesosSyncTeam(db, id, parsed.docId);
+    return id;
+  } catch (error) {
+    console.error('procesosEnsureTeam', error);
+    return '';
+  }
+}
+
+async function procesosSyncSession(db, opts = {}) {
+  try {
+    const toolKey = typeof opts.toolKey === 'string' ? opts.toolKey.trim() : '';
+    const meta = prcToolMeta[toolKey];
+    const sessionId = typeof opts.sessionId === 'string' ? opts.sessionId.trim() : '';
+    if (!meta || !sessionId) return null;
+    const teamTools = ['rueda', 'diagnostico', 'adn', 'retos', 'reinvencion', 'logros'];
+    if (teamTools.includes(toolKey)) {
+      if (toolKey === 'retos' || toolKey === 'reinvencion') {
+        const ruedaLink = await prcSafeQuery(() => db.first(
+          "SELECT process_id FROM process_session_links WHERE tool_key = 'rueda' AND session_id = ?", sessionId
+        ), null);
+        if (ruedaLink) {
+          await prcAttachSession(db, ruedaLink.process_id, toolKey, sessionId, opts.title || '');
+          return ruedaLink.process_id;
+        }
+      }
+      let teamId = typeof opts.teamId === 'string' ? opts.teamId.trim() : '';
+      if (teamId) {
+        const team = await prcSafeQuery(() => db.first('SELECT id FROM coaching_teams WHERE id = ?', teamId), null);
+        if (!team) teamId = '';
+      }
+      if (!teamId) {
+        const linkTool = toolKey === 'retos' || toolKey === 'reinvencion' ? 'rueda' : toolKey;
+        const link = await prcSafeQuery(() => db.first(
+          'SELECT team_id FROM team_session_links WHERE tool = ? AND session_id = ?', linkTool, sessionId
+        ), null);
+        if (link) teamId = link.team_id;
+      }
+      if (!teamId && toolKey === 'logros') {
+        const ctx = await prcSafeQuery(() => db.first('SELECT team_id FROM logros_team_context WHERE session_id = ?', sessionId), null);
+        if (ctx?.team_id) teamId = ctx.team_id;
+      }
+      if (!teamId) {
+        if (opts.teamId) return null;
+        return null;
+      }
+      const processId = await procesosSyncTeam(db, teamId, opts.nit);
+      if (!processId) return null;
+      await prcAttachSession(db, processId, toolKey, sessionId, opts.title || '');
+      if (toolKey === 'rueda') await prcAttachRuedaDerived(db, processId, sessionId, opts.name || '');
+      return processId;
+    }
+    return await prcSyncPersonProcess(db, {
+      toolKey, sessionId,
+      modality: opts.modality,
+      docId: opts.docId,
+      name: opts.name,
+      email: opts.email,
+      title: opts.title,
+      createdAt: opts.createdAt,
+    });
+  } catch (error) {
+    console.error('procesosSyncSession', error);
+    return null;
+  }
+}
+
+let prcReconcileActive = false;
+async function prcReconcile(db) {
+  if (prcReconcileActive) return;
+  prcReconcileActive = true;
+  try {
+    // 1. Equipos de trabajo sin folio o con NIT pendiente de reflejar
+    const teams = await prcSafeQuery(() => db.all('SELECT * FROM coaching_teams ORDER BY updated_at DESC'), []);
+    const teamById = new Map(teams.map(t => [t.id, t]));
+    for (const team of teams) {
+      await procesosSyncTeam(db, team.id, team.nit || '');
+    }
+    // 2. Retos / Reinvención derivados de Ruedas ya vinculadas
+    const ruedaLinks = await prcSafeQuery(() => db.all("SELECT process_id, session_id FROM process_session_links WHERE tool_key = 'rueda'"), []);
+    for (const link of ruedaLinks) {
+      await prcAttachRuedaDerived(db, link.process_id, link.session_id, '');
+    }
+    // 3. Inscripciones y prediagnósticos
+    const intakeLinks = await prcSafeQuery(() => db.all(
+      `SELECT l.process_id, l.session_id, l.title FROM process_session_links l
+       JOIN coaching_processes p ON p.id = l.process_id
+       WHERE l.tool_key = 'inscripcion-vida' AND p.modality = 'vida'`
+    ), []);
+    for (const link of intakeLinks) {
+      await prcAttachSession(db, link.process_id, 'prediagnostico-vida', link.session_id, link.title || 'Prediagnóstico');
+    }
+    const intakes = await prcSafeQuery(() => db.all(
+      `SELECT p.id, p.name, p.email_key, p.created_at, p.agreement FROM life_intake_processes p
+       WHERE NOT EXISTS (SELECT 1 FROM process_session_links l
+         WHERE l.tool_key IN ('inscripcion-vida', 'prediagnostico-vida') AND l.session_id = p.id)
+       ORDER BY p.created_at LIMIT 200`
+    ), []);
+    for (const intake of intakes) {
+      const ag = prcParseJson(intake.agreement, {});
+      await prcSyncPersonProcess(db, {
+        toolKey: 'inscripcion-vida', sessionId: intake.id, modality: 'vida',
+        docId: ag.documento || '', name: intake.name, email: intake.email_key, title: intake.name, createdAt: intake.created_at,
+      });
+    }
+    // 4. Sesiones personales sin vincular: coincidencia exacta y no ambigua por nombre
+    const processes = await prcSafeQuery(() => db.all(
+      "SELECT id, modality, display_name, doc_id, status FROM coaching_processes WHERE status <> 'papelera'"
+    ), []);
+    const matchProcess = (name, allowedModalities) => {
+      const candidates = processes.filter(p => allowedModalities.includes(p.modality) && prcSameName(p.display_name, name));
+      return candidates.length === 1 ? candidates[0] : null;
+    };
+    const personSources = [
+      ['rueda-vida', 'life_wheel_sessions', 'SELECT id, label AS name FROM life_wheel_sessions t WHERE NOT EXISTS (SELECT 1 FROM process_session_links l WHERE l.tool_key = ? AND l.session_id = t.id) ORDER BY created_at DESC LIMIT 100', ['vida']],
+      ['dafo-vida', 'life_dafo_sessions', 'SELECT id, label AS name FROM life_dafo_sessions t WHERE NOT EXISTS (SELECT 1 FROM process_session_links l WHERE l.tool_key = ? AND l.session_id = t.id) ORDER BY created_at DESC LIMIT 100', ['vida']],
+      ['arbol', 'life_tree_sessions', 'SELECT id, label AS name FROM life_tree_sessions t WHERE NOT EXISTS (SELECT 1 FROM process_session_links l WHERE l.tool_key = ? AND l.session_id = t.id) ORDER BY created_at DESC LIMIT 100', ['vida']],
+      ['comunicacion-ejecutiva', 'executive_communication_sessions', 'SELECT id, label AS name FROM executive_communication_sessions t WHERE NOT EXISTS (SELECT 1 FROM process_session_links l WHERE l.tool_key = ? AND l.session_id = t.id) ORDER BY created_at DESC LIMIT 100', ['ejecutivo']],
+      ['sesion-ejecutiva', 'executive_leadership_sessions', 'SELECT id, label AS name FROM executive_leadership_sessions t WHERE NOT EXISTS (SELECT 1 FROM process_session_links l WHERE l.tool_key = ? AND l.session_id = t.id) ORDER BY created_at DESC LIMIT 100', ['ejecutivo']],
+      ['metas-vida', 'life_goal_processes', 'SELECT id, name FROM life_goal_processes t WHERE NOT EXISTS (SELECT 1 FROM process_session_links l WHERE l.tool_key = ? AND l.session_id = t.id) ORDER BY created_at DESC LIMIT 100', ['vida', 'ejecutivo']],
+      ['disc', 'disc_invitations', "SELECT i.id, COALESCE(s.name, t.team) AS name FROM disc_invitations i LEFT JOIN disc_submissions s ON s.id = i.id LEFT JOIN disc_teams t ON t.invitation_id = i.id WHERE NOT EXISTS (SELECT 1 FROM process_session_links l WHERE l.tool_key = ? AND l.session_id = i.id) ORDER BY i.created_at DESC LIMIT 100", ['vida', 'ejecutivo']],
+    ];
+    for (const [toolKey, , sql, allowed] of personSources) {
+      const rows = await prcSafeQuery(() => db.all(sql, toolKey), []);
+      for (const row of rows) {
+        if (!row.name) continue;
+        const candidate = matchProcess(row.name, allowed);
+        if (candidate) await prcAttachSession(db, candidate.id, toolKey, row.id, row.name);
+      }
+    }
+    // 5. Sesiones de equipos sin vínculo: coincidencia exacta por nombre de equipo
+    const matchTeam = name => {
+      const candidates = teams.filter(t => prcSameName(t.name, name));
+      return candidates.length === 1 ? candidates[0] : null;
+    };
+    const teamSources = [
+      ['rueda', "SELECT s.id, s.name FROM sessions s WHERE s.coach_owned = 1 AND s.id <> '00000000000000000000000000000000' AND NOT EXISTS (SELECT 1 FROM team_session_links l WHERE l.session_id = s.id) AND NOT EXISTS (SELECT 1 FROM process_session_links l WHERE l.tool_key = 'rueda' AND l.session_id = s.id) ORDER BY s.rowid DESC LIMIT 100"],
+      ['diagnostico', 'SELECT d.id, d.name FROM diagnosis_sessions d WHERE NOT EXISTS (SELECT 1 FROM team_session_links l WHERE l.session_id = d.id) AND NOT EXISTS (SELECT 1 FROM process_session_links l WHERE l.tool_key = ? AND l.session_id = d.id) ORDER BY d.created_at DESC LIMIT 100'],
+      ['adn', 'SELECT a.id, a.name FROM adn_games a WHERE NOT EXISTS (SELECT 1 FROM team_session_links l WHERE l.session_id = a.id) AND NOT EXISTS (SELECT 1 FROM process_session_links l WHERE l.tool_key = ? AND l.session_id = a.id) ORDER BY a.rowid DESC LIMIT 100'],
+      ['logros', 'SELECT g.id, g.team_name AS name FROM logros_sessions g WHERE NOT EXISTS (SELECT 1 FROM team_session_links l WHERE l.session_id = g.id) AND NOT EXISTS (SELECT 1 FROM process_session_links l WHERE l.tool_key = ? AND l.session_id = g.id) ORDER BY g.created_at DESC LIMIT 100'],
+    ];
+    for (const [toolKey, sql] of teamSources) {
+      const rows = await prcSafeQuery(() => toolKey === 'rueda' ? db.all(sql) : db.all(sql, toolKey), []);
+      for (const row of rows) {
+        const team = matchTeam(row.name);
+        if (!team) continue;
+        await db.run('INSERT OR IGNORE INTO team_session_links (team_id, tool, session_id, linked_at) VALUES (?, ?, ?, ?)',
+          team.id, toolKey, row.id, Date.now());
+        if (toolKey === 'logros') {
+          await prcSafeQuery(() => db.run(
+            `INSERT INTO logros_team_context (session_id, team_id, updated_at) VALUES (?, ?, ?)
+             ON CONFLICT(session_id) DO UPDATE SET team_id = excluded.team_id, updated_at = excluded.updated_at`,
+            row.id, team.id, Date.now()
+          ), null);
+        }
+        await procesosSyncTeam(db, team.id, team.nit || '');
+      }
+    }
+  } catch (error) {
+    console.error('prcReconcile', error);
+  } finally {
+    prcReconcileActive = false;
+  }
+}
+
 export async function procesosApi({ request, url, method, db, teamHelpers = null }) {
   const origin = request.headers.get('Origin');
   if (method !== 'GET' && origin && origin !== url.origin) return prcFailure('Solicitud no válida.', 403);
   try {
     if (url.pathname === '/api/coach-processes') {
-      if (method === 'GET') return await prcList(url, db);
+      if (method === 'GET') {
+        await prcReconcile(db);
+        return await prcList(url, db);
+      }
       if (method === 'POST') return await prcCreate(request, db);
       return prcFailure('Operación no disponible.', 405);
     }
     const match = url.pathname.match(/^\/api\/coach-processes\/([a-f0-9]{32})$/);
     if (!match) return prcFailure('La dirección solicitada no existe.', 404);
     if (method === 'GET') {
+      await prcReconcile(db);
       const detail = await prcDetail(db, match[1]);
       return detail ? prcReply(detail) : prcFailure('No encontramos ese folio.', 404);
     }
@@ -1124,3 +1662,5 @@ export async function procesosApi({ request, url, method, db, teamHelpers = null
     return prcFailure('No se pudo completar la solicitud del folio.', 500);
   }
 }
+
+export { procesosSyncSession, procesosEnsureTeam, procesosFindTeamByNit, prcReconcile };

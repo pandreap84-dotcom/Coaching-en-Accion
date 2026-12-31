@@ -48,7 +48,7 @@ const toolLabels = {
 };
 
 const creatableTools = new Set([
-  'inscripcion-vida', 'rueda-vida', 'dafo-vida', 'arbol', 'disc',
+  'inscripcion-vida', 'prediagnostico-vida', 'rueda-vida', 'dafo-vida', 'arbol', 'disc',
   'metas-vida', 'comunicacion-ejecutiva', 'sesion-ejecutiva', 'diagnostico', 'logros',
 ]);
 

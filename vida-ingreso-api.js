@@ -208,7 +208,17 @@ async function ingresoAccess(db, request, data, secureCookies) {
   const updated = await db.run(`UPDATE life_intake_processes SET participant_hash = ?
     WHERE id = ? AND code = ? AND email_key = ? AND participant_hash IS NULL AND archived_at IS NULL`,
     await ingresoHash(key), row.id, code, email);
-  return ingresoCambio(updated) ? ingresoResponse({ id: row.id }, 200, { 'Set-Cookie': ingresoCookie(row.id, key, secureCookies) }) : ingresoConflict();
+  if (ingresoCambio(updated)) {
+    if (typeof procesosSyncSession === 'function') {
+      const ag = prcParseJson(row.agreement, {});
+      await procesosSyncSession(db, {
+        toolKey: 'inscripcion-vida', sessionId: row.id, modality: 'vida',
+        docId: ag.documento || '', name: row.name, email: row.email_key, title: row.name,
+      });
+    }
+    return ingresoResponse({ id: row.id }, 200, { 'Set-Cookie': ingresoCookie(row.id, key, secureCookies) });
+  }
+  return ingresoConflict();
 }
 
 function ingresoBase64(buffer) {
@@ -267,7 +277,15 @@ export async function ingresoApi(request, db, settings, authorizedCoach) {
       const inserted = await db.first(`INSERT INTO life_intake_processes (id, code, email_key, name, created_at, agreement, diagnosis)
         VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(email_key) DO NOTHING RETURNING id`,
         nextId, code, email, name, Date.now(), JSON.stringify(agreement), JSON.stringify(ingresoPreVacio()));
-      if (inserted) return ingresoResponse({ id: nextId }, 201);
+      if (inserted) {
+        if (typeof procesosSyncSession === 'function') {
+          await procesosSyncSession(db, {
+            toolKey: 'inscripcion-vida', sessionId: nextId, modality: 'vida',
+            docId: agreement.documento || '', name, email, title: name, createdAt: Date.now(),
+          });
+        }
+        return ingresoResponse({ id: nextId }, 201);
+      }
       const existing = await db.first('SELECT id FROM life_intake_processes WHERE email_key = ?', email);
       return ingresoResponse({ id: existing.id, existente: true });
     }
@@ -556,5 +574,13 @@ export async function ingresoApi(request, db, settings, authorizedCoach) {
   const updates = await db.batch(statements);
   if (!ingresoCambio(updates.at(-1))) return ingresoConflict();
   const saved = await db.first('SELECT * FROM life_intake_processes WHERE id = ?', id);
+  if (typeof procesosSyncSession === 'function') {
+    await procesosSyncSession(db, {
+      toolKey: agreement ? 'inscripcion-vida' : 'prediagnostico-vida',
+      sessionId: saved.id, modality: 'vida',
+      docId: (agreement ? next.documento : prcParseJson(saved.agreement, {}).documento) || '',
+      name: saved.name, email: saved.email_key, title: saved.name,
+    });
+  }
   return ingresoResponse(await ingresoVista(db, saved, coach));
 }

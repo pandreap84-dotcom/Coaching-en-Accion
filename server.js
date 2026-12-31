@@ -129,6 +129,9 @@ if (!migrationTable('coaching_processes')) await runMigration('0034_procesos_fol
 if (!migrationTable('life_intake_signatures')) await runMigration('0035_life_intake_signature.sql');
 if (!migrationTable('album_suenos_albums')) await runMigration('0036_album_suenos.sql');
 if (!migrationTable('album_suenos_sessions')) await runMigration('0037_album_suenos_sessions.sql');
+if (!storage.prepare('PRAGMA table_info(coaching_teams)').all().some(column => column.name === 'nit')) {
+  await runMigration('0038_coaching_teams_nit.sql');
+}
 storage.exec('PRAGMA foreign_keys = ON;');
 const db = {
   run: (sql, ...args) => storage.prepare(sql).run(...args),
