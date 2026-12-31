@@ -1,0 +1,278 @@
+/* Estilos aislados del panel del coach y del explorador del Álbum de los Sueños.
+   No define reglas globales (body, :root, .topbar, input, textarea) para preservar el tema de /coach. */
+
+.album-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.9rem;
+}
+
+.album-list > li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.9rem;
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--coaching-line, #e7e0d5);
+  border-radius: 16px;
+  background: var(--coaching-surface, #fff);
+}
+
+.album-list-main {
+  flex: 1 1 280px;
+  min-width: 0;
+}
+
+.album-coach-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.album-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  background: var(--coaching-sand, #f4ede0);
+  color: var(--coaching-green, #103e35);
+  padding: 0.18rem 0.55rem;
+  border-radius: 7px;
+  font-weight: 700;
+  display: inline-block;
+}
+
+.album-share {
+  margin-top: 0.65rem;
+  padding: 0.7rem 0.85rem;
+  border-radius: 12px;
+  background: var(--coaching-paper, #faf8f4);
+  border: 1px solid var(--coaching-line, #e7e0d5);
+}
+
+.album-share summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--coaching-green, #103e35);
+}
+
+.album-share-fields {
+  margin-top: 0.65rem;
+  display: grid;
+  gap: 0.55rem;
+}
+
+.album-share-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.album-share-row input {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.album-status {
+  margin: 0.6rem 0 0;
+  font-size: 0.92rem;
+  color: var(--coaching-green, #103e35);
+  font-weight: 600;
+}
+
+.album-status.is-error {
+  color: #8f1d1d;
+}
+
+.album-detail-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.album-year-card {
+  margin-top: 1rem;
+  padding: 1.1rem;
+  border: 1px solid var(--coaching-line, #e7e0d5);
+  border-radius: 16px;
+  background: var(--coaching-paper, #faf8f4);
+}
+
+.album-year-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.album-year-head h3 {
+  margin: 0 0 0.25rem;
+}
+
+.album-mode-section {
+  margin-top: 1rem;
+  padding: 1rem 1.1rem;
+  border-radius: 14px;
+  border: 1px solid var(--coaching-line, #e7e0d5);
+  background: var(--coaching-surface, #fff);
+}
+
+.album-mode-section h4 {
+  margin: 0 0 0.65rem;
+  color: var(--coaching-green, #103e35);
+}
+
+.album-mode-section h5 {
+  margin: 1rem 0 0.45rem;
+  font-size: 0.88rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--coaching-gold-text, #855f29);
+}
+
+.album-cover-preview {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: flex-start;
+}
+
+.album-cover-thumb {
+  width: 148px;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: 10px;
+  border: 1px solid var(--coaching-line, #e7e0d5);
+  background: var(--coaching-paper, #faf8f4);
+}
+
+.album-detail-grid {
+  flex: 1 1 260px;
+  margin: 0;
+  display: grid;
+  grid-template-columns: minmax(110px, 160px) 1fr;
+  gap: 0.4rem 0.85rem;
+}
+
+.album-detail-grid dt {
+  font-weight: 700;
+  color: var(--coaching-muted, #5d6b65);
+  font-size: 0.88rem;
+}
+
+.album-detail-grid dd {
+  margin: 0;
+  color: var(--coaching-ink, #19352e);
+  word-break: break-word;
+}
+
+.album-wheel-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+  gap: 0.45rem;
+}
+
+.album-wheel-summary span {
+  padding: 0.45rem 0.65rem;
+  border-radius: 10px;
+  background: var(--coaching-paper, #faf8f4);
+  border: 1px solid var(--coaching-line, #e7e0d5);
+  font-size: 0.88rem;
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.album-polaroid-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 0.75rem;
+}
+
+.album-polaroid-summary article {
+  padding: 0.75rem;
+  border-radius: 12px;
+  border: 1px solid var(--coaching-line, #e7e0d5);
+  background: var(--coaching-paper, #faf8f4);
+}
+
+.album-polaroid-summary article p {
+  margin: 0.35rem 0 0;
+  font-size: 0.88rem;
+}
+
+.album-polaroid-thumb {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: 8px;
+  margin-bottom: 0.5rem;
+  border: 1px solid var(--coaching-line, #e7e0d5);
+  display: block;
+}
+
+.album-month-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 0.45rem;
+}
+
+.album-month-summary span {
+  padding: 0.5rem 0.65rem;
+  border-radius: 10px;
+  background: var(--coaching-paper, #faf8f4);
+  border: 1px solid var(--coaching-line, #e7e0d5);
+  font-size: 0.86rem;
+}
+
+.album-month-summary span.is-done {
+  background: var(--coaching-mint, #e8f0e9);
+  border-color: rgba(16, 62, 53, 0.25);
+}
+
+.album-explorer-shell {
+  width: 100%;
+  margin: 0;
+}
+
+.album-explorer-heading {
+  padding: 1.25rem 1.4rem;
+  margin-bottom: 1rem;
+  background: linear-gradient(135deg, #f5ead2, #e3f0e5);
+  border: 1px solid var(--coaching-line, #e7e0d5);
+  border-radius: 18px;
+}
+
+.album-explorer-heading h2 {
+  margin: 0.2rem 0 0.4rem;
+  color: var(--coaching-green, #103e35);
+}
+
+.album-explorer-heading p {
+  margin: 0.25rem 0;
+  color: var(--coaching-muted, #5d6b65);
+}
+
+.album-explorer-loading {
+  padding: 1.5rem;
+  text-align: center;
+  color: var(--coaching-muted, #5d6b65);
+}
+
+.album-explorer-frame {
+  display: block;
+  width: 100%;
+  min-height: 780px;
+  height: 85vh;
+  border: 1px solid var(--coaching-line, #e7e0d5);
+  border-radius: 18px;
+  background: #FAF7F2;
+  box-shadow: 0 18px 42px -18px rgba(38, 63, 52, 0.28);
+}

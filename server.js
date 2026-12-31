@@ -127,6 +127,8 @@ if (!migrationTable('logros_sessions')) await runMigration('0032_logros.sql');
 if (!migrationTable('coaching_teams')) await runMigration('0033_teams_and_logros_v120.sql');
 if (!migrationTable('coaching_processes')) await runMigration('0034_procesos_folios.sql');
 if (!migrationTable('life_intake_signatures')) await runMigration('0035_life_intake_signature.sql');
+if (!migrationTable('album_suenos_albums')) await runMigration('0036_album_suenos.sql');
+if (!migrationTable('album_suenos_sessions')) await runMigration('0037_album_suenos_sessions.sql');
 storage.exec('PRAGMA foreign_keys = ON;');
 const db = {
   run: (sql, ...args) => storage.prepare(sql).run(...args),
@@ -185,6 +187,15 @@ types['/vida-metas.css'] = ['vida-metas.css', 'text/css; charset=utf-8'];
 types['/seleccion-disc'] = ['seleccion-disc.html', 'text/html; charset=utf-8'];
 types['/seleccion-disc/'] = types['/seleccion-disc'];
 types['/arbol.css'] = ['arbol.css', 'text/css; charset=utf-8'];
+types['/album-de-los-suenos'] = ['album-suenos.html', 'text/html; charset=utf-8'];
+types['/album-de-los-suenos/'] = types['/album-de-los-suenos'];
+types['/album-suenos.js'] = ['album-suenos.js', 'text/javascript; charset=utf-8'];
+types['/album-suenos-photos.js'] = ['album-suenos-photos.js', 'text/javascript; charset=utf-8'];
+types['/album-suenos-editor.js'] = ['album-suenos-editor.js', 'text/javascript; charset=utf-8'];
+types['/album-suenos-coach.js'] = ['album-suenos-coach.js', 'text/javascript; charset=utf-8'];
+types['/album-suenos-pdf.js'] = ['album-suenos-pdf.js', 'text/javascript; charset=utf-8'];
+types['/album-suenos.css'] = ['album-suenos.css', 'text/css; charset=utf-8'];
+types['/album-suenos-coach.css'] = ['album-suenos-coach.css', 'text/css; charset=utf-8'];
 for (const file of ['coaching-ui', 'procesos-coach', 'vida-ingreso', 'vida-ingreso-entry', 'vida-ingreso-model', 'vida-ingreso-pdf', 'firma-pad', 'explorador', 'rueda-vida', 'vida-panel', 'dafo-vida', 'arbol', 'arbol-model', 'arbol-ilustracion', 'arbol-pdf', 'arbol-coach', 'sesion-ejecutiva', 'comunicacion-ejecutiva', 'sesion-individual', 'reinvencion', 'reinvencion-contenido', 'logros', 'logros-model', 'equipos-coach', 'seleccion', 'vida-metas', 'seleccion-candidato']) {
   types['/' + file + '.js'] = [file + '.js', 'text/javascript; charset=utf-8'];
 }
@@ -204,6 +215,7 @@ createServer(async (incoming, outgoing) => {
     const legacyHome = path === '/' && (url.searchParams.get('sesion') || url.searchParams.has('adn'));
     const catalogPath = path.endsWith('/') ? path.slice(0, -1) : path;
     const teamsActivity = catalogPath === '/coaching-de-equipos' && url.searchParams.has('adn') && !url.searchParams.get('sesion');
+    const albumAppRoute = catalogPath === '/album-de-los-suenos' && url.searchParams.has('codigo');
     let response;
     if (path.startsWith('/api/')) {
       response = await api(request, db, {
@@ -221,7 +233,7 @@ createServer(async (incoming, outgoing) => {
     } else if (searchFiles[path]) {
       const { body, type } = searchFiles[path];
       response = new Response(body, { headers: { 'Content-Type': type } });
-    } else if (catalogPaths.includes(catalogPath) && !teamsActivity) {
+    } else if (catalogPaths.includes(catalogPath) && !teamsActivity && !albumAppRoute) {
       const body = await readSiteHtml('catalogo-modalidad.html', catalogPath);
       response = new Response(body, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
     } else if (types[path] || teamsActivity || toolRoutes.includes(path)) {

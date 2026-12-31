@@ -43,4 +43,17 @@ export const catalogContent = {
       ['Sesión de logros', 'Cierren el proceso revisando sus fortalezas en acción, la evolución de su Rueda de Equipos, sus saboteadores y poderes del sabio, el juego de los Cinco Superpoderes y un acto de gratitud y compromiso.'],
     ],
   },
+  '/album-de-los-suenos': {
+    heading: 'Álbum de los Sueños',
+    title: 'Álbum de los Sueños | Paola Andrea Peña',
+    description: 'Un espacio personal y familiar para plasmar tus sueños del año, evaluar tu Rueda de la Vida y dar pasos concretos.',
+    intro: 'Participa en la sesión anual con el código que te comparta tu coach, personaliza cada hoja de tu álbum y conserva tu recuerdo.',
+    service: '/#contacto',
+    cta: 'Conoce el Álbum de los Sueños',
+    cards: [
+      ['Sesión anual con tu álbum privado', 'Ingresa con el código o enlace de la sesión del año, escribe tu nombre o el de tu familia y queda registrado con tu propio álbum privado.'],
+      ['Un libro interactivo para soñar y reflexionar', 'Incluye portada, Rueda de la Vida en 9 áreas, Carta al Futuro, 9 páginas con fotos del banco o propias y reflexión, Hoja de Viajes con mapamundi interactivo, Raspa y Gana mensual y agradecimientos.'],
+      ['PDF y recuerdo para conservar', 'Guarda tu progreso, vuelve cuando quieras con tu código personal y descarga tu álbum completo en PDF o imprímelo desde tu navegador.'],
+    ],
+  },
 };
