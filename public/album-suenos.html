@@ -495,7 +495,8 @@
 <script type="module" src="/album-suenos.js?v=__ASSET_VERSION__"></script>
 <script id="album-finalize-fallback">
 window.requestAlbumFinalize = window.requestAlbumFinalize || function(){
-  var b=document.getElementById('album-annual-finalize'); if(b){ b.click(); return; }
+  var b=document.getElementById('album-finalize-button') || document.getElementById('album-annual-finalize');
+  if(b){ b.click(); return; }
   alert('No se pudo iniciar el cierre. Recarga la p?gina (Ctrl+F5) e intenta de nuevo.');
 };
 </script>

@@ -337,7 +337,7 @@ init();
 
 
 window.requestAlbumFinalize = () => {
-  const btn = document.getElementById('album-annual-finalize');
+  const btn = document.getElementById('album-finalize-button') || document.getElementById('album-annual-finalize');
   if (btn) { btn.click(); return; }
   window.showToast?.('No se pudo iniciar el cierre. Recarga la p?gina e intenta de nuevo.', true);
 };
