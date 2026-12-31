@@ -194,6 +194,22 @@
                 </div>
               </div>
 
+              <!-- Reflexión guiada del proceso de coaching (Rueda de la Vida) -->
+              <div class="wheel-reflection-card field-card sage" style="margin-top:20px;">
+                <p class="eyebrow" style="margin:0 0 4px;">Reflexión de coaching</p>
+                <h3 class="sub-title" style="margin:0 0 6px; font-size:21px;">¿Qué me está mostrando mi rueda?</h3>
+                <p class="muted" style="margin:0 0 10px;">
+                  La Rueda de la Vida es una foto de tu momento actual, no una etiqueta. Obsérvala con calma y responde en tus palabras:
+                </p>
+                <ul class="wheel-reflection-prompts">
+                  <li><strong>Mirar:</strong> ¿Qué me sorprende o qué llama mi atención al ver la forma de mi rueda?</li>
+                  <li><strong>Punto de palanca:</strong> ¿Qué área, al mejorar aunque sea un poco, arrastraría a las demás?</li>
+                  <li><strong>Acción semilla:</strong> ¿Cuál es un paso pequeño y concreto que puedo dar esta semana?</li>
+                </ul>
+                <label class="field-label" for="wheel-reflection-text" style="margin-top:8px;">Mi reflexión sobre la Rueda de la Vida</label>
+                <textarea id="wheel-reflection-text" rows="5" maxlength="4000" spellcheck="true" lang="es" placeholder="Al mirar mi rueda, me doy cuenta de que..." oninput="updateWheelReflection(this.value)"></textarea>
+              </div>
+
               <div class="save-cta-bar">
                 <button type="button" class="btn-save-hero" data-album-edit-only="1" onclick="saveWithToast('¡Rueda de la Vida guardada con éxito!')">
                   <span>✦</span> Guardar Rueda 2027 <span>✦</span>

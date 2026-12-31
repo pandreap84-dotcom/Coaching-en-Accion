@@ -140,6 +140,14 @@ function renderModeToPdf(writer, mode, modeKey, year, sectionOffset = 0) {
     [76, 34, 38, 32],
     ['left', 'center', 'center', 'center'],
   );
+  if (mode.wheelReflection) {
+    writer.drawCard({
+      title: 'Reflexión de la Rueda de la Vida',
+      badge: 'COACHING',
+      accent: writer.colors.gold,
+      body: mode.wheelReflection,
+    });
+  }
 
   writer.sectionHeader(String(sectionOffset + 3), `Carta al Futuro · ${label}`, `Candado simbólico: abrir el 31 de diciembre de ${year}`);
   writer.drawCard({

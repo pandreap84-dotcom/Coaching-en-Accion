@@ -1882,3 +1882,22 @@ input[type="text"]:focus, textarea:focus {
   transition: opacity 0.2s ease;
 }
 .btn-gold[data-album-keep-enabled="1"]:hover::after { opacity: 1; }
+
+/* Reflexión guiada de la Rueda de la Vida */
+.wheel-reflection-card {
+  border-left: 5px solid var(--page-accent, var(--forest));
+}
+.wheel-reflection-prompts {
+  margin: 0 0 6px;
+  padding-left: 20px;
+}
+.wheel-reflection-prompts li {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--ink);
+  margin-bottom: 6px;
+}
+.wheel-reflection-prompts strong { color: var(--forest); }
+@media print {
+  .wheel-reflection-prompts { font-size: 11px; }
+}
