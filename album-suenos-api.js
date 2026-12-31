@@ -158,6 +158,7 @@ const albumSanitizeMode = (raw, fallbackCurrent, fallbackExpected) => {
     coverPhoto: albumSafePhoto(source.coverPhoto, 120000),
     wheelCurrent: albumSafeWheel(source.wheelCurrent, fallbackCurrent),
     wheelExpected: albumSafeWheel(source.wheelExpected, fallbackExpected),
+    wheelReflection: albumCleanText(source.wheelReflection, 4000),
     colorCurrent: albumSafeColor(source.colorCurrent, '#263F34'),
     colorExpected: albumSafeColor(source.colorExpected, '#B3904F'),
     letter: {

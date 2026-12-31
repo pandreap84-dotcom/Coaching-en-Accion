@@ -287,6 +287,7 @@ function defaultData(mode) {
     coverPhoto: svgToDataUrl(PHOTO_BANK.find(p => p.id === 'soc-hogar').svg),
     wheelCurrent: [8, 7, 7, 8, 6, 7, 7, 7, 8],
     wheelExpected: [10, 9, 9, 10, 9, 9, 9, 9, 10],
+    wheelReflection: '',
     colorCurrent: '#17493B',
     colorExpected: '#C9963B',
     letter: {
@@ -427,6 +428,7 @@ function normalizeModeData(mode, raw) {
     coverPhoto: safeImageUrl(src.coverPhoto) || base.coverPhoto,
     wheelCurrent: wheelCur,
     wheelExpected: wheelExp,
+    wheelReflection: typeof src.wheelReflection === 'string' ? src.wheelReflection.slice(0, 4000) : '',
     colorCurrent: safeHexColor(src.colorCurrent, base.colorCurrent),
     colorExpected: safeHexColor(src.colorExpected, base.colorExpected),
     letter: {
@@ -860,10 +862,19 @@ function renderWheelUI() {
     </div>
   `).join('');
 
+  const reflectionEl = document.getElementById('wheel-reflection-text');
+  if (reflectionEl) reflectionEl.value = appData.wheelReflection || '';
   updateWheelSwatchesUI();
   updateOpportunity();
   drawWheel();
 }
+
+function updateWheelReflection(value) {
+  if (albumSuenosReadOnly) return;
+  appData.wheelReflection = String(value || '').slice(0, 4000);
+  persist();
+}
+window.updateWheelReflection = updateWheelReflection;
 
 function setWheelColor(layer, c) {
   if (albumSuenosReadOnly) return;
