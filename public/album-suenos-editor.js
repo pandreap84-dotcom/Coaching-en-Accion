@@ -630,6 +630,7 @@ function toggleSound() {
   document.getElementById('sound-icon').textContent = soundEnabled ? '🔊' : '🔇';
   document.getElementById('sound-label').textContent = soundEnabled ? 'Sonido: ON' : 'Sonido: OFF';
   if (soundEnabled) playSaveMusic();
+  if (!soundEnabled && typeof stopReflectionMusic === 'function') stopReflectionMusic();
 }
 
 function switchMode(mode) {
@@ -2071,6 +2072,8 @@ function applyAlbumReadOnly() {
     const keep = button.dataset.albumKeepEnabled === '1' || /downloadWheelPNG|window\.print/.test(action);
     button.disabled = isRo && !keep;
   });
+  const fin16 = document.getElementById('btn-finalize-page16');
+  if (fin16) { fin16.style.display = isRo ? 'none' : ''; }
   document.querySelectorAll('[data-album-edit-only="1"]').forEach(el => {
     el.hidden = isRo;
   });
@@ -2202,15 +2205,102 @@ function toggleCandle() {
 
 function openAlbumGuide() {
   const m = document.getElementById('guide-modal');
-  if (m) m.classList.add('show');
+  if (m) m.classList.add('open');
 }
 function closeAlbumGuide() {
   const m = document.getElementById('guide-modal');
-  if (m) m.classList.remove('show');
+  if (m) m.classList.remove('open');
 }
 
 window.updateClosing = updateClosing;
 window.toggleCandle = toggleCandle;
+
+
+// ========== MELODIA DE REFLEXION (vela / cierre) ==========
+let reflectionMusic = { playing:false, timers:[], nodes:[] };
+
+function stopReflectionMusic() {
+  reflectionMusic.playing = false;
+  reflectionMusic.timers.forEach(t => clearTimeout(t));
+  reflectionMusic.timers = [];
+  reflectionMusic.nodes.forEach(n => { try { n.stop?.(); } catch {} try { n.disconnect?.(); } catch {} });
+  reflectionMusic.nodes = [];
+  const btn = document.getElementById('btn-reflection-music');
+  if (btn) btn.textContent = '?? Melod?a de reflexi?n';
+}
+
+function startReflectionMusic() {
+  const ctx = getAudioContext();
+  if (!ctx) {
+    showToast('Activa el sonido (??) para escuchar la melod?a.', true);
+    return;
+  }
+  stopReflectionMusic();
+  reflectionMusic.playing = true;
+  const btn = document.getElementById('btn-reflection-music');
+  if (btn) btn.textContent = '?? Pausar melod?a';
+
+  const master = ctx.createGain();
+  master.gain.value = 0.0001;
+  master.connect(ctx.destination);
+  master.gain.linearRampToValueAtTime(0.12, ctx.currentTime + 1.2);
+  reflectionMusic.nodes.push(master);
+
+  // secuencia suave tipo reflexi?n (pentat?nica mayor)
+  const notes = [392.00, 440.00, 523.25, 587.33, 523.25, 440.00, 392.00, 329.63, 392.00, 523.25, 659.25, 587.33, 523.25, 440.00, 392.00, 523.25];
+  const noteDur = 1.15;
+  const loopLen = notes.length * noteDur;
+
+  function scheduleLoop(startAt) {
+    if (!reflectionMusic.playing) return;
+    notes.forEach((freq, i) => {
+      const t = startAt + i * noteDur;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      const filter = ctx.createBiquadFilter();
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      filter.type = 'lowpass';
+      filter.frequency.value = 1800;
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.linearRampToValueAtTime(0.18, t + 0.18);
+      gain.gain.setValueAtTime(0.16, t + noteDur * 0.72);
+      gain.gain.linearRampToValueAtTime(0.0001, t + noteDur - 0.05);
+      osc.connect(filter); filter.connect(gain); gain.connect(master);
+      osc.start(t);
+      osc.stop(t + noteDur);
+      reflectionMusic.nodes.push(osc, gain, filter);
+
+      // arm?nico suave
+      const osc2 = ctx.createOscillator();
+      const g2 = ctx.createGain();
+      osc2.type = 'sine';
+      osc2.frequency.value = freq * 2;
+      g2.gain.setValueAtTime(0.0001, t);
+      g2.gain.linearRampToValueAtTime(0.03, t + 0.2);
+      g2.gain.linearRampToValueAtTime(0.0001, t + noteDur - 0.05);
+      osc2.connect(g2); g2.connect(master);
+      osc2.start(t); osc2.stop(t + noteDur);
+      reflectionMusic.nodes.push(osc2, g2);
+    });
+    const timer = setTimeout(() => scheduleLoop(ctx.currentTime + 0.05), Math.max(200, (startAt - ctx.currentTime + loopLen - 0.2) * 1000));
+    reflectionMusic.timers.push(timer);
+  }
+
+  scheduleLoop(ctx.currentTime + 0.1);
+}
+
+function toggleReflectionMusic() {
+  if (reflectionMusic.playing) { stopReflectionMusic(); return; }
+  // si el sonido est? apagado, avisa
+  if (!soundEnabled) {
+    showToast('Activa el sonido (??) para escuchar la melod?a de reflexi?n.', true);
+    return;
+  }
+  startReflectionMusic();
+}
+window.toggleReflectionMusic = toggleReflectionMusic;
+
 window.openAlbumGuide = openAlbumGuide;
 window.closeAlbumGuide = closeAlbumGuide;
 

@@ -342,7 +342,10 @@
                     <p id="candle-status" class="candle-status">Vela apagada</p>
                     <p id="candle-date" class="candle-date">Cuando la enciendas, quedara guardada la fecha de este momento de entrega.</p>
 
-                    <button id="btn-light-candle" type="button" class="btn-gold" data-album-keep-enabled="1" onclick="toggleCandle()">🕯️ Encender mi vela</button>
+                    <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center;">
+                      <button id="btn-light-candle" type="button" class="btn-gold" data-album-keep-enabled="1" onclick="toggleCandle()">??? Encender mi vela</button>
+                      <button id="btn-reflection-music" type="button" class="btn-light" data-album-keep-enabled="1" onclick="toggleReflectionMusic()">?? Melod?a de reflexi?n</button>
+                    </div>
 
                     <div class="closing-verse">
                       <p style="margin:0; font-family:var(--serif); font-style:italic; color:var(--forest);">"Escribe la vision, y declarala en tablas, para que corra el que leyere en ella."</p>
@@ -354,7 +357,10 @@
 
               <div class="field-card sand" style="margin-top:14px; display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:space-between;">
                 <p style="margin:0; font-family:var(--serif); color:var(--forest); font-size:16px; flex:1 1 260px;"><strong>Recuerda:</strong> cuando finalices tu album, quedara en modo solo lectura como recuerdo. Conserva tu codigo personal para consultarlo cuando quieras y descarga tu PDF.</p>
-                <button type="button" class="btn-forest" data-album-keep-enabled="1" onclick="window.downloadAlbumPdf?.()">📥 Descargar PDF</button>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                  <button type="button" class="btn-forest" data-album-keep-enabled="1" onclick="window.downloadAlbumPdf?.()">📥 Descargar PDF</button>
+                  <button id="btn-finalize-page16" type="button" class="btn-gold" onclick="window.requestAlbumFinalize?.()">✅ Finalizar álbum</button>
+                </div>
               </div>
             </section>
 
