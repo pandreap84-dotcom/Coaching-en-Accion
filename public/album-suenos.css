@@ -1742,3 +1742,140 @@
   .candle-glow.on{display:block !important}
   #guide-modal{display:none !important}
 }
+
+/* ========== ENRIQUECIMIENTO VISUAL (menos plano, más profundidad) ========== */
+
+/* Fondo con textura de papel y luz envolvente */
+html, body {
+  background-image:
+    radial-gradient(circle at 20% 20%, rgba(232, 201, 126, 0.30), transparent 48%),
+    radial-gradient(circle at 88% 82%, rgba(35, 97, 79, 0.14), transparent 50%),
+    radial-gradient(rgba(155, 110, 34, 0.12) 1px, transparent 1px),
+    linear-gradient(135deg, #F5EFE0 0%, #E8DCC4 42%, #DFCFB6 78%, #D4C5A8 100%);
+  background-size: 100% 100%, 100% 100%, 24px 24px, 100% 100%;
+  background-attachment: fixed;
+}
+
+/* Tarjetas de campo con doble borde y sombra en capas */
+.field-card {
+  position: relative;
+  background: linear-gradient(180deg, #FFFFFF 0%, #F7F3E8 100%);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 16px 18px;
+  margin-top: 16px;
+  box-shadow:
+    0 1px 2px rgba(255,255,255,0.9) inset,
+    0 10px 24px -10px rgba(15, 52, 42, 0.18),
+    0 24px 48px -24px rgba(15, 52, 42, 0.10);
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+.field-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(201, 150, 59, 0.62);
+  box-shadow:
+    0 1px 2px rgba(255,255,255,0.9) inset,
+    0 16px 32px -12px rgba(15, 52, 42, 0.24),
+    0 32px 64px -28px rgba(15, 52, 42, 0.14);
+}
+.field-card.sky { background: linear-gradient(180deg, #FFFFFF 0%, #EAF4FB 100%); }
+.field-card.sage { background: linear-gradient(180deg, #FFFFFF 0%, #E9F3EC 100%); }
+.field-card.terracotta { background: linear-gradient(180deg, #FFFFFF 0%, #FBEEDF 100%); }
+.field-card.sand { background: linear-gradient(180deg, #FFFFFF 0%, #F7EFE0 100%); }
+
+/* Sombra de hoja física bajo cada página del libro */
+.book-page {
+  box-shadow:
+    0 2px 6px rgba(23, 73, 59, 0.08) inset,
+    0 18px 40px -16px rgba(15, 52, 42, 0.30);
+  border-top: 4px solid var(--page-accent);
+}
+
+/* Títulos con relieve sutil */
+.page-title, .sub-title, .book-page h2 {
+  text-shadow: 0 1px 0 rgba(255,255,255,0.7), 0 2px 4px rgba(15, 52, 42, 0.10);
+}
+
+/* Campos de texto con más profundidad */
+input[type="text"], textarea {
+  background: linear-gradient(180deg, #FFFFFF 0%, #F5F1E8 100%);
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  padding: 11px 14px;
+  box-shadow: 0 1px 2px rgba(0,0,0,0.04) inset;
+}
+input[type="text"]:focus, textarea:focus {
+  border-color: var(--gold);
+  box-shadow:
+    0 1px 2px rgba(0,0,0,0.04) inset,
+    0 0 0 4px rgba(179,144,79,0.16);
+  background: #FFFFFF;
+}
+
+/* Fotos estilo polaroid con más dimensión */
+.cover-polaroid {
+  box-shadow: 0 20px 40px -16px rgba(38,63,52,0.30), 0 0 0 1px rgba(255,255,255,0.5) inset;
+  transform: rotate(1.6deg);
+  border-radius: 14px;
+}
+.cover-photo-box {
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: 0 8px 20px -10px rgba(23, 73, 59, 0.18);
+}
+.cover-photo-box img, .cover-photo-box svg {
+  filter: saturate(1.06) contrast(1.03);
+}
+
+/* Rueda de la vida más tridimensional */
+.wheel-card {
+  box-shadow:
+    0 1px 2px rgba(255,255,255,0.8) inset,
+    0 20px 44px -16px rgba(15, 52, 42, 0.28);
+}
+
+/* Botones con más cuerpo */
+.btn-gold {
+  box-shadow: 0 7px 16px -6px rgba(184, 131, 42, 0.40);
+}
+.btn-gold:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 22px -8px rgba(184, 131, 42, 0.52);
+}
+.btn-forest {
+  box-shadow: 0 7px 16px -6px rgba(23, 73, 59, 0.32);
+}
+.btn-forest:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 22px -8px rgba(23, 73, 59, 0.42);
+}
+
+/* Tarjeta del cierre con brillo dorado cuando la vela está encendida */
+.candle-card {
+  box-shadow:
+    0 1px 2px rgba(255,255,255,0.7) inset,
+    0 14px 30px -10px rgba(15, 52, 42, 0.16);
+}
+.candle-body {
+  box-shadow: inset -6px 0 12px rgba(0,0,0,0.06), inset 6px 0 12px rgba(255,255,255,0.7);
+}
+
+/* Guía modal con profundidad */
+.modal-box {
+  box-shadow: 0 24px 60px -20px rgba(15, 52, 42, 0.35);
+}
+
+/* Botón finalizar con acento */
+.btn-gold[data-album-keep-enabled="1"] {
+  position: relative;
+  overflow: hidden;
+}
+.btn-gold[data-album-keep-enabled="1"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(135deg, rgba(255,255,255,0.25), transparent);
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+.btn-gold[data-album-keep-enabled="1"]:hover::after { opacity: 1; }

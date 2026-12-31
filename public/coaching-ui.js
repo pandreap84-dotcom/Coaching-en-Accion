@@ -396,7 +396,7 @@ export function coachingCreatePdfWriter(Pdf, rightSubtitle = 'Coaching en Acció
     y += 2;
   }
 
-  function drawCard({ title = '', badge = '', accent = colors.green, fill = colors.paper, meta = '', lines = [], body = '' }) {
+  function drawCard({ title = '', badge = '', accent = colors.green, fill = colors.paper, meta = '', lines = [], body = '', images = [] }) {
     const padX = 5.5;
     const innerW = contentWidth - padX * 2 - 2.5;
     const textBlocks = [];
@@ -417,7 +417,11 @@ export function coachingCreatePdfWriter(Pdf, rightSubtitle = 'Coaching en Acció
     }
     const headerH = title || badge ? 7 : 0;
     const bodyH = textBlocks.reduce((acc, blk) => acc + blk.lines.length * blk.gap + 1.4, 0);
-    const totalH = Math.max(14, 5.5 + headerH + bodyH + 2.5);
+    // Fotos: 1 fila de miniaturas + pie + aire
+    const imgCols = Math.min(images.length, 4) || 0;
+    const imgTw = imgCols ? Math.min(30, (innerW - (imgCols - 1) * 6) / imgCols) : 0;
+    const imageH = imgCols ? imgTw + 9 : 0;
+    const totalH = Math.max(14, 5.5 + headerH + bodyH + imageH + 2.5);
 
     if (totalH <= bottomLimit - 28) {
       ensure(totalH + 3);
@@ -446,6 +450,20 @@ export function coachingCreatePdfWriter(Pdf, rightSubtitle = 'Coaching en Acció
           cy += blk.gap;
         }
         cy += 1.2;
+      }
+      // Fotos dentro de la tarjeta
+      if (imgCols) {
+        cy += 3;
+        let cx = margin + padX;
+        images.slice(0, 4).forEach((ph, i) => {
+          drawImage(ph.src, { x: cx, y: cy, w: imgTw, h: imgTw });
+          if (ph.caption) {
+            pdf.setFont('helvetica', 'normal').setFontSize(6.4).setTextColor(...colors.muted);
+            const cap = pdf.splitTextToSize(safe(ph.caption), imgTw)[0] || '';
+            pdf.text(cap, cx + imgTw / 2, cy + imgTw + 4.2, { align: 'center' });
+          }
+          cx += imgTw + 6;
+        });
       }
       y += totalH + 3.4;
       return;
@@ -579,6 +597,64 @@ export function coachingCreatePdfWriter(Pdf, rightSubtitle = 'Coaching en Acció
     y += boxH + 4;
   }
 
+  const imageFormat = (src) => {
+    if (typeof src !== 'string') return 'JPEG';
+    const m = src.match(/^data:image\/([^;]+);/i);
+    if (!m) return 'JPEG';
+    const f = m[1].toLowerCase();
+    if (f === 'jpg') return 'JPEG';
+    if (f === 'jpeg') return 'JPEG';
+    if (f === 'png') return 'PNG';
+    if (f === 'webp') return 'WEBP';
+    if (f === 'svg+xml') return 'JPEG';
+    return 'JPEG';
+  };
+
+  // Dibuja una imagen (data-URL o URL remota ya cargada) dentro del PDF.
+  // Devuelve el alto ocupado o 0 si no se pudo dibujar.
+  function drawImage(src, { x, y, w, h, cover = false } = {}) {
+    if (!src) return 0;
+    try {
+      const format = imageFormat(src);
+      // jspdf acepta data-URL directamente. Para remote URLs usa undefined y deja que intente.
+      pdf.addImage(src, format, x, y, w, h);
+      return h;
+    } catch {
+      return 0;
+    }
+  }
+
+  // Dibuja una hilera de fotos con pie de foto, respetando paginación.
+  // photos: [{src, caption}]. Devuelve el alto total usado.
+  function drawPhotos(photos, { x, y, w, thumbW = 34, gap = 6, captionSize = 7 } = {}) {
+    if (!photos || !photos.length) return 0;
+    const cols = Math.floor((w + gap) / (thumbW + gap)) || 1;
+    const usableW = w;
+    const tw = Math.min(thumbW, (usableW - gap * (cols - 1)) / cols);
+    const rows = Math.ceil(photos.length / cols);
+    const capH = captionSize + 2;
+    const totalH = rows * (tw + capH + 4) + 4;
+    ensure(totalH + 6);
+    let cy = y + 3;
+    for (let r = 0; r < rows; r++) {
+      let cx = x;
+      for (let c = 0; c < cols; c++) {
+        const idx = r * cols + c;
+        const ph = photos[idx];
+        if (!ph) break;
+        const drawnH = drawImage(ph.src, { x: cx, y: cy, w: tw, h: tw });
+        if (ph.caption && drawnH) {
+          pdf.setFont('helvetica', 'normal').setFontSize(captionSize).setTextColor(...colors.muted);
+          const capLines = pdf.splitTextToSize(safe(ph.caption), tw);
+          pdf.text(capLines, cx, cy + tw + capH - 1, { align: 'center' });
+        }
+        cx += tw + gap;
+      }
+      cy += tw + capH + 7;
+    }
+    return totalH;
+  }
+
   function finish(footerLabel = 'Paola Andrea Peña · Coaching & Desarrollo Humano') {
     const total = pdf.getNumberOfPages();
     for (let p = 1; p <= total; p++) {
@@ -596,6 +672,8 @@ export function coachingCreatePdfWriter(Pdf, rightSubtitle = 'Coaching en Acció
   return {
     pdf, colors, margin, contentWidth, safe,
     newPage, ensure, coverHeader, sectionHeader, subHeading, paragraph,
-    drawCard, drawTable, drawBars, drawRadarWheel, finish,
+    drawCard, drawTable, drawBars, drawRadarWheel, drawImage, drawPhotos,
+    getY: () => y, advanceY: (space) => { y += space; },
+    finish,
   };
 }

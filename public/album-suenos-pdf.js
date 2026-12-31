@@ -100,6 +100,17 @@ function renderModeToPdf(writer, mode, modeKey, year, sectionOffset = 0) {
     ? `${ALBUM_AREAS[maxIdx]} (${cur[maxIdx]} -> ${exp[maxIdx]}, brecha +${maxGap})`
     : 'Equilibrio alineado';
 
+  // Foto de portada (ancho completo)
+  const coverSrc = albumSafeImageUrl(mode.coverPhoto);
+  if (coverSrc) {
+    const coverW = writer.contentWidth;
+    const coverH = coverW * 0.62;
+    writer.ensure(coverH + 8);
+    const cy = writer.getY();
+    writer.drawImage(coverSrc, { x: writer.margin, y: cy, w: coverW, h: coverH });
+    writer.advanceY(coverH + 7);
+  }
+
   writer.sectionHeader(String(sectionOffset + 1), `Portada y propósito · ${label}`);
   writer.drawCard({
     title: mode.title || `${year}: Álbum de los Sueños`,
@@ -153,6 +164,7 @@ function renderModeToPdf(writer, mode, modeKey, year, sectionOffset = 0) {
         { label: 'Primer paso concreto', value: page.step || '—' },
         { label: 'Responsable / fecha', value: page.owner || '—' },
       ],
+      images: Array.isArray(page.photos) ? page.photos : [],
     });
   });
 
@@ -174,6 +186,7 @@ function renderModeToPdf(writer, mode, modeKey, year, sectionOffset = 0) {
     badge: `${travelDests.length} destino(s) · ${travelPhotos.length} foto(s)`,
     meta: photoCaptions ? `Fotos: ${photoCaptions}` : '',
     body: travelBody,
+    images: travelPhotos,
     lines: [
       { label: 'Reflexión', value: travelPage.reflection || mode.travel?.notes || 'Sin reflexión todavía.' },
       { label: 'Primer paso', value: travelPage.step || '—' },
