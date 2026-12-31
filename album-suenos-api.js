@@ -495,10 +495,42 @@ export async function albumSuenosApi({ request, url, method, db, coach }) {
       return albumReply(albumEntryPublic(found.session, found.entry));
     }
     if (method !== 'PUT') return albumFailure('Operación no disponible.', 405);
-    if (found.entry.finalized_at) {
-      return albumFailure('Este álbum está finalizado y solo se puede consultar.', 409);
-    }
     const body = await request.json().catch(() => ({}));
+    const now = Date.now();
+
+    if (found.entry.finalized_at) {
+      if (body.progressOnly !== true) {
+        return albumFailure('Este álbum está finalizado. Solo puedes continuar con Raspa y Gana y tus Agradecimientos mensuales.', 409);
+      }
+      const existing = albumSanitizeContent(albumJson(found.entry.content));
+      const incoming = albumSanitizeContent(body.content);
+      const merged = {
+        selectedMode: incoming.selectedMode,
+        modes: {
+          familiar: {
+            ...existing.modes.familiar,
+            scratch: incoming.modes.familiar.scratch,
+            months: incoming.modes.familiar.months,
+          },
+          personal: {
+            ...existing.modes.personal,
+            scratch: incoming.modes.personal.scratch,
+            months: incoming.modes.personal.months,
+          },
+        },
+      };
+      let serializedMerged;
+      try { serializedMerged = JSON.stringify(merged); } catch { return albumFailure('El contenido del álbum no es válido.'); }
+      if (serializedMerged.length > 850000) return albumFailure('El álbum supera el tamaño máximo permitido.', 413);
+      await db.run(
+        'UPDATE album_suenos_entries SET content = ?, updated_at = ? WHERE id = ?',
+        serializedMerged, now, found.entry.id,
+      );
+      await db.run('UPDATE album_suenos_sessions SET updated_at = ? WHERE id = ?', now, found.session.id);
+      const saved = await db.first('SELECT * FROM album_suenos_entries WHERE id = ?', found.entry.id);
+      return albumReply({ saved: true, progressOnly: true, album: albumEntryPublic(found.session, saved) });
+    }
+
     const content = albumSanitizeContent(body.content);
     const activeMode = content.modes[content.selectedMode] || content.modes.familiar;
     const candidateName = albumText(body.participantName || activeMode.ownerName || found.entry.participant_name, 120, true)
@@ -508,7 +540,6 @@ export async function albumSuenosApi({ request, url, method, db, coach }) {
     try { serialized = JSON.stringify(content); } catch { return albumFailure('El contenido del álbum no es válido.'); }
     if (serialized.length > 850000) return albumFailure('El álbum supera el tamaño máximo permitido. Prueba con fotos más livianas.', 413);
 
-    const now = Date.now();
     const finalize = body.finalize === true;
     const updated = await db.run(
       `UPDATE album_suenos_entries
@@ -517,7 +548,7 @@ export async function albumSuenosApi({ request, url, method, db, coach }) {
       candidateName, serialized, now, finalize ? now : null, found.entry.id,
     );
     if (!Number(updated.meta?.changes ?? updated.changes)) {
-      return albumFailure('Este álbum está finalizado y solo se puede consultar.', 409);
+      return albumFailure('Este álbum está finalizado. Solo puedes continuar con Raspa y Gana y tus Agradecimientos mensuales.', 409);
     }
     await db.run('UPDATE album_suenos_sessions SET updated_at = ? WHERE id = ?', now, found.session.id);
     const saved = await db.first('SELECT * FROM album_suenos_entries WHERE id = ?', found.entry.id);

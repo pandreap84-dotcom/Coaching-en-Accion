@@ -216,14 +216,20 @@ function renderModeToPdf(writer, mode, modeKey, year, sectionOffset = 0) {
   const closing = mode.closing && typeof mode.closing === 'object' ? mode.closing : {};
   const lit = Number(closing.candleLitAt);
   const litText = Number.isFinite(lit) && lit > 0
-    ? new Date(lit).toLocaleString('es-CO', { dateStyle: 'long', timeStyle: 'short' })
+    ? formatDateTime(lit)
     : 'Sin encender';
-  writer.drawDetailCards([
-    { title: 'Mi palabra del año', badge: closing.word ? 'Definida' : 'Pendiente', body: closing.word || '—', meta: [] },
-    { title: 'Mi oración', badge: 'Cierre', body: closing.prayer || '—', meta: [] },
-    { title: 'Mi agradecimiento final', badge: 'Gratitud', body: closing.gratitude || '—', meta: [] },
-    { title: 'Vela simbólica', badge: litText !== 'Sin encender' ? 'Encendida' : 'Pendiente', body: litText !== 'Sin encender' ? ('Momento de entrega: ' + litText) : 'Aún no se ha encendido la vela.', meta: [{ label: 'Signo', value: 'Entrega de los sueños a Dios' }] },
-  ]);
+  writer.drawCard({
+    title: closing.word ? `Palabra del año: ${closing.word}` : 'Cierre con fe y gratitud',
+    badge: litText !== 'Sin encender' ? 'VELA ENCENDIDA' : 'CIERRE',
+    accent: litText !== 'Sin encender' ? writer.colors.gold : writer.colors.green,
+    meta: litText !== 'Sin encender' ? `Momento de entrega: ${litText}` : 'Vela simbólica aún sin encender',
+    lines: [
+      { label: 'Mi palabra para este año', value: closing.word || '—' },
+      { label: 'Mi oración', value: closing.prayer || 'Sin oración escrita todavía.' },
+      { label: 'Mi agradecimiento final', value: closing.gratitude || '—' },
+      { label: 'Vela simbólica', value: litText !== 'Sin encender' ? `Encendida el ${litText}` : 'Pendiente por encender' },
+    ],
+  });
 }
 
 export async function downloadAlbumSuenosPdf({
@@ -254,7 +260,7 @@ export async function downloadAlbumSuenosPdf({
   const metaPairs = [
     ['Familia / Persona', displayOwner],
     ['Año del álbum', String(yr)],
-    ['Estado', isDemo ? 'Demostración · Datos de ejemplo' : (finalizedAt ? 'Finalizado (solo lectura)' : 'En curso')],
+    ['Estado', isDemo ? 'Demostración · Datos de ejemplo' : (finalizedAt ? 'Finalizado (Raspa y Gana y Agradecimientos activos)' : 'En curso')],
     ['Código personal', yearCode ? albumCodeFormat(yearCode) : 'Disponible al guardar'],
   ];
   if (updatedAt) metaPairs.push(['Última actualización', formatDateTime(updatedAt)]);
@@ -284,7 +290,7 @@ export async function downloadAlbumSuenosPdf({
   if (includeBothModes) {
     renderModeToPdf(writer, modes.familiar || {}, 'familiar', yr, 0);
     writer.newPage();
-    renderModeToPdf(writer, modes.personal || {}, 'personal', yr, 7);
+    renderModeToPdf(writer, modes.personal || {}, 'personal', yr, 8);
   } else {
     renderModeToPdf(writer, activeMode, activeKey, yr, 0);
   }
@@ -305,7 +311,6 @@ export async function downloadAlbumSuenosPdf({
     const a = document.createElement('a');
     a.href = url;
     a.download = fileName;
-    a.target = '_blank';
     a.rel = 'noopener';
     document.body.appendChild(a);
     a.click();

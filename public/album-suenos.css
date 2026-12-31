@@ -1734,7 +1734,7 @@
 .guide-card ul{margin:6px 0 0 18px;padding:0}
 .guide-verse{margin-top:8px;font-size:12px !important;color:var(--forest-mid) !important;font-style:italic}
 
-/* Impresi?n: asegurar im?genes visibles */
+/* Impresión: asegurar imágenes visibles */
 @media print{
   img{max-width:100% !important;height:auto !important;print-color-adjust:exact;-webkit-print-color-adjust:exact}
   .candle-flame.off{display:none !important}

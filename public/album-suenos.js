@@ -81,7 +81,7 @@ function renderPersonalCodeBanner() {
   banner.innerHTML =
     '<span>' +
       (isFinal
-        ? '<strong>🔒 Álbum ' + esc(state.year) + ' finalizado (solo lectura).</strong> Conserva tu código para consultarlo cuando quieras: '
+        ? '<strong>🔒 Álbum ' + esc(state.year) + ' finalizado.</strong> Tu Carta y tus sueños quedaron protegidos; puedes seguir con tu Raspa y Gana y guardar tus Agradecimientos mes a mes. Código personal: '
         : '<strong>✦ Tu álbum ' + esc(state.year) + ' quedó registrado</strong>' +
           (state.participantName ? ' a nombre de <strong>' + esc(state.participantName) + '</strong>' : '') +
           '. Guarda tu código personal para retomarlo desde cualquier dispositivo: ') +
@@ -110,6 +110,64 @@ function renderPersonalCodeBanner() {
   });
 }
 
+let finalizingInFlight = false;
+
+async function handleFinalizeAlbum() {
+  if (finalizingInFlight) return;
+  if (state.finalizedAt) {
+    window.showToast?.('Tu álbum ya está finalizado. Puedes seguir con Raspa y Gana y tus Agradecimientos mes a mes.');
+    return;
+  }
+  const current = window.__ALBUM_SUENOS__?.content || state.content || {};
+  const name = resolveOwnerName(current);
+  if (!name) {
+    window.goToPage?.(1);
+    document.getElementById('owner-name-input')?.focus();
+    window.showToast?.('Escribe primero el nombre de tu familia o tu nombre en la Portada.', true);
+    return;
+  }
+  const ok = confirm(
+    'Al finalizar tu álbum del año ' + state.year +
+    ', tu portada, tu Carta al Futuro y tus sueños quedarán protegidos como recuerdo.\n\n' +
+    'Podrás seguir abriendo tu Raspa y Gana y escribir y guardar tus Agradecimientos mes a mes durante todo el año.\n\n' +
+    '¿Deseas finalizar tu álbum ahora?'
+  );
+  if (!ok) return;
+
+  finalizingInFlight = true;
+  const topBtn = document.getElementById('album-finalize-button');
+  const page16Btn = document.getElementById('btn-finalize-page16');
+  if (topBtn) topBtn.disabled = true;
+  if (page16Btn) page16Btn.disabled = true;
+  setSaveStatus('Finalizando álbum…');
+  try {
+    await window.__ALBUM_SUENOS_FINALIZE?.();
+    topBtn?.remove();
+    if (page16Btn) page16Btn.style.display = 'none';
+    document.getElementById('album-resume-btn')?.remove();
+    setSaveStatus('Finalizado · Avance mensual activo');
+    renderPersonalCodeBanner();
+    window.__ALBUM_SUENOS_SET_READONLY?.(true);
+    const formatted = state.entryCode ? albumCodeFormat(state.entryCode) : '';
+    window.showToast?.(
+      formatted ? '¡Álbum finalizado! Código: ' + formatted : '¡Álbum finalizado con éxito!',
+      {
+        variant: 'letter',
+        sound: 'letter',
+        sub: 'Tu Carta y tus sueños quedaron protegidos. Raspa y Gana y Agradecimientos siguen activos todo el año.',
+      },
+    );
+  } catch (error) {
+    if (topBtn) topBtn.disabled = false;
+    if (page16Btn) page16Btn.disabled = false;
+    setSaveStatus('Error al finalizar', true);
+    window.showToast?.(error?.message || 'No pudimos finalizar el álbum.', true);
+  } finally {
+    finalizingInFlight = false;
+  }
+}
+window.requestAlbumFinalize = handleFinalizeAlbum;
+
 function addAlbumControls() {
   const controls = document.querySelector('.topbar-controls');
   if (!controls) return;
@@ -124,7 +182,7 @@ function addAlbumControls() {
   status.id = 'album-api-status';
   status.className = 'album-api-status';
   status.textContent = readOnly
-    ? 'Solo lectura'
+    ? 'Finalizado · Avance mensual activo'
     : (state.entryCode ? 'Guardado automático activo' : 'Escribe tu nombre y guarda tu álbum');
   controls.prepend(status);
 
@@ -149,34 +207,7 @@ function addAlbumControls() {
     finalize.id = 'album-finalize-button';
     finalize.type = 'button';
     finalize.textContent = '🔒 Finalizar álbum ' + state.year;
-    finalize.addEventListener('click', async () => {
-      const current = window.__ALBUM_SUENOS__?.content || state.content || {};
-      const activeMode = current.modes?.[current.selectedMode || 'familiar'] || {};
-      const name = (activeMode.ownerName || state.participantName || '').trim();
-      if (!name) {
-        window.goToPage?.(1);
-        document.getElementById('owner-name-input')?.focus();
-        window.showToast?.('Escribe primero el nombre de tu familia o tu nombre en la Portada.', true);
-        return;
-      }
-      if (!confirm('Al finalizar tu álbum del año ' + state.year + ', quedará guardado en modo solo lectura como recuerdo y conservarás tu código personal para consultarlo cuando quieras. ¿Deseas finalizarlo?')) return;
-      finalize.disabled = true;
-      setSaveStatus('Finalizando álbum…');
-      try {
-        await window.__ALBUM_SUENOS_FINALIZE?.();
-        finalize.remove();
-        document.getElementById('album-resume-btn')?.remove();
-        setSaveStatus('Solo lectura');
-        renderPersonalCodeBanner();
-        window.__ALBUM_SUENOS_SET_READONLY?.(true);
-        const formatted = state.entryCode ? albumCodeFormat(state.entryCode) : '';
-        window.showToast?.(formatted ? 'Álbum finalizado · Código: ' + formatted : 'Álbum finalizado en modo solo lectura');
-      } catch (error) {
-        finalize.disabled = false;
-        setSaveStatus('Error al finalizar', true);
-        window.showToast?.(error.message || 'No pudimos finalizar el álbum.', true);
-      }
-    });
+    finalize.addEventListener('click', () => { handleFinalizeAlbum(); });
     controls.prepend(finalize);
   }
 
@@ -207,8 +238,9 @@ function installEditor() {
   let latestContent = state.content || {};
   let saveQueue = Promise.resolve();
 
-  async function sendSave(content, { finalize = false, explicit = false } = {}) {
+  async function sendSave(content, { finalize = false, explicit = false, progressOnly = false } = {}) {
     latestContent = content;
+    const isFinalProgress = Boolean(state.finalizedAt) || Boolean(progressOnly);
     const ownerName = resolveOwnerName(latestContent);
     if (!state.entryCode && !ownerName) {
       if (explicit) {
@@ -220,7 +252,7 @@ function installEditor() {
       return { skipped: true };
     }
 
-    setSaveStatus(finalize ? 'Finalizando…' : 'Guardando…');
+    setSaveStatus(finalize ? 'Finalizando…' : (isFinalProgress ? 'Guardando avance mensual…' : 'Guardando…'));
     const isRegistering = !state.entryCode;
     const url = isRegistering
       ? '/api/album-suenos?codigo=' + encodeURIComponent(state.sessionCode || initialCode)
@@ -236,7 +268,7 @@ function installEditor() {
       body: JSON.stringify({
         participantName: ownerName,
         content: latestContent,
-        ...(finalize ? { finalize: true } : {}),
+        ...(isFinalProgress ? { progressOnly: true } : (finalize ? { finalize: true } : {})),
       }),
     });
     const data = await response.json().catch(() => ({}));
@@ -255,13 +287,17 @@ function installEditor() {
       state.finalizedAt = data.album.finalizedAt || null;
       state.updatedAt = data.album.updatedAt || Date.now();
     }
-    setSaveStatus(state.finalizedAt ? 'Solo lectura' : 'Guardado');
+    setSaveStatus(state.finalizedAt ? 'Finalizado · Avance mensual guardado' : 'Guardado');
     renderPersonalCodeBanner();
     return data;
   }
 
   window.__ALBUM_SUENOS_SAVE = (content, opts = {}) => {
-    const task = saveQueue.catch(() => {}).then(() => sendSave(content, { finalize: false, explicit: Boolean(opts.explicit) }));
+    const task = saveQueue.catch(() => {}).then(() => sendSave(content, {
+      finalize: false,
+      explicit: Boolean(opts.explicit),
+      progressOnly: Boolean(opts.progressOnly) || Boolean(state.finalizedAt),
+    }));
     saveQueue = task;
     return task.catch(error => {
       setSaveStatus('Error al guardar', true);
@@ -288,13 +324,13 @@ function installEditor() {
         content: current,
         modeKey: current.selectedMode || 'familiar',
       });
-      window.showToast?.('PDF descargado con éxito');
+      window.showToast?.('PDF descargado con éxito', { variant: 'save', sound: 'save', sub: 'Revisa tu carpeta de descargas' });
     } catch (error) {
       window.showToast?.(error?.message || 'No pudimos generar el PDF.', true);
     }
   };
 
-  const version = document.querySelector('link[href*="album-suenos.css"]')?.href.split('v=')[1] || '137';
+  const version = document.querySelector('link[href*="album-suenos.css"]')?.href.split('v=')[1] || '143';
   const script = document.createElement('script');
   script.src = '/album-suenos-editor.js?v=' + encodeURIComponent(version);
   script.onload = () => window.albumSuenosEditorReady();
@@ -334,10 +370,3 @@ async function init() {
   }
 }
 init();
-
-
-window.requestAlbumFinalize = () => {
-  const btn = document.getElementById('album-finalize-button') || document.getElementById('album-annual-finalize');
-  if (btn) { btn.click(); return; }
-  window.showToast?.('No se pudo iniciar el cierre. Recarga la p?gina e intenta de nuevo.', true);
-};

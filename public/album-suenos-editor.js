@@ -588,14 +588,21 @@ function showToast(msg, options = false) {
 }
 window.showToast = showToast;
 
-function persist({ immediate = false, successMsg = '', toastOptions = null } = {}) {
-  if (albumSuenosReadOnly || !albumSuenosContent) return Promise.resolve(false);
+function persist({ immediate = false, successMsg = '', toastOptions = null, allowWhenFinalized = false } = {}) {
+  if ((albumSuenosReadOnly && !allowWhenFinalized) || !albumSuenosContent) return Promise.resolve(false);
+  const progressOnly = Boolean(albumSuenosReadOnly && allowWhenFinalized);
   albumSuenosContent.modes[currentMode] = appData;
   albumSuenosContent.selectedMode = currentMode;
   if (window.__ALBUM_SUENOS__) window.__ALBUM_SUENOS__.content = albumSuenosContent;
   clearTimeout(window._albumSaveTimer);
 
-  const opts = toastOptions || { variant: 'save', sound: 'save', sub: isDemoMode ? 'Vista de prueba en memoria' : 'Tus cambios están seguros en tu Álbum' };
+  const opts = toastOptions || {
+    variant: 'save',
+    sound: 'save',
+    sub: isDemoMode
+      ? 'Vista de prueba en memoria'
+      : (progressOnly ? 'Tu avance mensual quedó guardado en tu Álbum' : 'Tus cambios están seguros en tu Álbum'),
+  };
 
   if (isDemoMode) {
     if (immediate && successMsg) showToast(successMsg, opts);
@@ -605,7 +612,7 @@ function persist({ immediate = false, successMsg = '', toastOptions = null } = {
   const runSave = async explicit => {
     if (typeof window.__ALBUM_SUENOS_SAVE !== 'function') return true;
     try {
-      const res = await window.__ALBUM_SUENOS_SAVE(albumSuenosContent, { explicit });
+      const res = await window.__ALBUM_SUENOS_SAVE(albumSuenosContent, { explicit, progressOnly });
       if (res?.skipped) return false;
       if (successMsg) showToast(successMsg, opts);
       return true;
@@ -1012,14 +1019,16 @@ function renderPage3() {
   signEl.readOnly = albumSuenosReadOnly;
   document.getElementById('envelope-wrap').classList.toggle('open', envelopeOpen);
   document.getElementById('letter-panel').style.display = envelopeOpen ? 'block' : 'none';
-  document.getElementById('envelope-status').textContent = envelopeOpen
-    ? 'Carta abierta (toca para cerrar)'
-    : (appData.letter.sealed ? `Carta sellada · Abrir el 31 dic ${albumYear}` : 'Toca el sello dorado para abrir la carta');
+  document.getElementById('envelope-status').textContent = albumSuenosReadOnly
+    ? (envelopeOpen ? '🔒 Carta protegida (solo lectura · no editable)' : `🔒 Carta protegida · Álbum finalizado (no editable)`)
+    : (envelopeOpen
+      ? 'Carta abierta (toca para cerrar)'
+      : (appData.letter.sealed ? `Carta sellada · Abrir el 31 dic ${albumYear}` : 'Toca el sello dorado para abrir la carta'));
   const toggleBtn = document.getElementById('btn-toggle-letter');
   if (toggleBtn) {
     toggleBtn.textContent = envelopeOpen
       ? '✉️ Cerrar sobre'
-      : (albumSuenosReadOnly ? '✉️ Abrir carta para leer' : '✉️ Abrir carta para escribir');
+      : (albumSuenosReadOnly ? '✉️ Ver carta (solo lectura)' : '✉️ Abrir carta para escribir');
   }
 }
 function toggleEnvelope() {
@@ -1935,8 +1944,7 @@ function drawScratchCanvas(monthIdx, alreadyRevealed) {
       if (pct >= 45 && !appData.scratch.revealed[monthIdx]) {
         appData.scratch.revealed[monthIdx] = true;
         renderScratchPage();
-        persist();
-        showToast(`¡Descubriste el reto de ${MONTHS[monthIdx]}!`);
+        persist({ immediate: true, successMsg: `¡Descubriste el reto de ${MONTHS[monthIdx]}!`, allowWhenFinalized: true });
       }
     } catch {}
   };
@@ -1954,11 +1962,10 @@ function selectScratchMonth(idx) {
   appData.scratch.activeMonth = Math.max(0, Math.min(11, Number(idx) || 0));
   playPaperSound();
   renderScratchPage();
-  persist();
+  persist({ allowWhenFinalized: true });
 }
 
 function shuffleScratchDeck() {
-  if (albumSuenosReadOnly) return;
   const order = [...appData.scratch.order];
   // Baraja los retos de los meses aún cubiertos (o todos si ya todos fueron descubiertos)
   const unrevealedSlots = [];
@@ -1978,7 +1985,7 @@ function shuffleScratchDeck() {
   appData.scratch.order = order;
   playPaperSound();
   renderScratchPage(true);
-  persist();
+  persist({ allowWhenFinalized: true });
   showToast('🔀 ¡Tarjetas barajadas al azar!');
 }
 
@@ -1992,7 +1999,7 @@ function openRandomScratchMonth() {
   appData.scratch.activeMonth = picked;
   playPaperSound();
   renderScratchPage(true);
-  persist();
+  persist({ allowWhenFinalized: true });
   showToast(`🎲 Salió al azar: ${MONTHS[picked]}. ¡Raspa o revela tu reto!`);
 }
 
@@ -2001,25 +2008,23 @@ function revealActiveScratch() {
   appData.scratch.revealed[idx] = true;
   playPaperSound();
   renderScratchPage();
-  persist();
-  showToast(`✦ Reto de ${MONTHS[idx]} descubierto`);
+  persist({ immediate: true, successMsg: `✦ Reto de ${MONTHS[idx]} descubierto`, allowWhenFinalized: true });
 }
 
 function coverActiveScratch() {
-  if (albumSuenosReadOnly) return;
   const idx = appData.scratch.activeMonth || 0;
   appData.scratch.revealed[idx] = false;
   renderScratchPage();
-  persist();
+  persist({ allowWhenFinalized: true });
 }
 
-// ========== PÁGINA 15: AGRADECIMIENTOS ==========
+// ========== PÁGINA 15: AGRADECIMIENTOS (EDITABLE Y GUARDABLE TODO EL AÑO) ==========
 function renderMonths() {
   document.getElementById('months-grid').innerHTML = MONTHS.map((m, i) => {
     const item = appData.months[i] || { text: '', done: false };
     const preview = item.text
       ? htmlEsc(item.text)
-      : (albumSuenosReadOnly ? 'Sin registro' : 'Toca para escribir...');
+      : 'Toca para escribir...';
     return `
       <button type="button" class="month-tile ${item.done ? 'completed' : ''}" data-album-keep-enabled="1" onclick="openMonthModal(${i})">
         <div style="font-family:var(--serif); font-size:20px; font-weight:700;">${m}</div>
@@ -2038,23 +2043,23 @@ function openMonthModal(idx) {
   document.getElementById('month-modal-title').textContent = `${MONTHS[idx]} ${albumYear}`;
   const textarea = document.getElementById('month-modal-text');
   textarea.value = item.text || '';
-  textarea.readOnly = albumSuenosReadOnly;
-  textarea.placeholder = albumSuenosReadOnly ? 'Sin registro en este mes.' : 'Escribe lo que agradeces en este mes...';
+  textarea.readOnly = false;
+  textarea.placeholder = 'Escribe lo que agradeces en este mes...';
   const saveBtn = document.getElementById('month-modal-save');
   const cancelBtn = document.getElementById('month-modal-cancel');
-  if (saveBtn) saveBtn.hidden = albumSuenosReadOnly;
-  if (cancelBtn) cancelBtn.textContent = albumSuenosReadOnly ? 'Cerrar' : 'Cancelar';
+  if (saveBtn) saveBtn.hidden = false;
+  if (cancelBtn) cancelBtn.textContent = 'Cancelar';
   document.getElementById('month-modal').classList.add('open');
-  if (!albumSuenosReadOnly) setTimeout(() => textarea.focus(), 40);
+  setTimeout(() => textarea.focus(), 40);
 }
 function closeMonthModal() { document.getElementById('month-modal').classList.remove('open'); }
 function saveMonthEntry() {
-  if (albumSuenosReadOnly || editingMonthIdx === null) return;
+  if (editingMonthIdx === null) return;
   const txt = document.getElementById('month-modal-text').value.trim();
   appData.months[editingMonthIdx] = { text: txt, done: Boolean(txt) };
   renderMonths();
   closeMonthModal();
-  persist({ immediate: true, successMsg: '¡Agradecimiento guardado!' });
+  persist({ immediate: true, successMsg: '¡Agradecimiento guardado!', allowWhenFinalized: true });
 }
 
 function applyAlbumReadOnly() {
@@ -2069,7 +2074,7 @@ function applyAlbumReadOnly() {
   });
   document.querySelectorAll('.book-page button').forEach(button => {
     const action = button.getAttribute('onclick') || '';
-    const keep = button.dataset.albumKeepEnabled === '1' || /downloadWheelPNG|window\.print/.test(action);
+    const keep = button.dataset.albumKeepEnabled === '1' || /downloadWheelPNG|window\.print|downloadAlbumPdf|toggleReflectionMusic/.test(action);
     button.disabled = isRo && !keep;
   });
   const fin16 = document.getElementById('btn-finalize-page16');
@@ -2117,12 +2122,17 @@ function renderAll() {
 
 window.__ALBUM_SUENOS_SET_READONLY = function (value) {
   albumSuenosReadOnly = Boolean(value);
+  if (albumSuenosReadOnly) envelopeOpen = false;
   renderAll();
 };
 
 window.__ALBUM_SUENOS_RESET_DEMO = function (seedContent) {
+  albumSuenosReadOnly = false;
   albumSuenosContent = normalizeAlbumContent(seedContent);
-  if (window.__ALBUM_SUENOS__) window.__ALBUM_SUENOS__.content = albumSuenosContent;
+  if (window.__ALBUM_SUENOS__) {
+    window.__ALBUM_SUENOS__.content = albumSuenosContent;
+    window.__ALBUM_SUENOS__.readOnly = false;
+  }
   currentMode = albumSuenosContent.selectedMode;
   appData = ensureClosing(albumSuenosContent.modes[currentMode]);
   envelopeOpen = false;
@@ -2146,7 +2156,7 @@ window.albumSuenosEditorReady = function () {
 };
 
 
-// ========== PAGINA 16: CIERRE, ORACION Y VELA ==========
+// ========== PÁGINA 16: CIERRE, ORACIÓN Y VELA ==========
 function renderPage16() {
   ensureClosing(appData);
   const c = appData.closing;
@@ -2160,6 +2170,7 @@ function renderPage16() {
 }
 
 function updateClosing(field, value) {
+  if (albumSuenosReadOnly) return;
   ensureClosing(appData);
   if (['word','prayer','gratitude'].includes(field)) {
     appData.closing[field] = String(value || '').slice(0, field === 'word' ? 200 : field === 'prayer' ? 4000 : 2000);
@@ -2196,11 +2207,13 @@ function toggleCandle() {
     showToast('Tu vela ya está encendida. La fecha de entrega se conserva.');
     return;
   }
+  if (albumSuenosReadOnly) {
+    showToast('El álbum ya está finalizado. Puedes continuar con Raspa y Gana y Agradecimientos.', true);
+    return;
+  }
   appData.closing.candleLitAt = Date.now();
   syncCandleUI();
-  persist();
-  playSaveMusic();
-  showToast('Vela encendida. Tu momento de entrega quedó guardado.');
+  persist({ immediate: true, successMsg: '🕯️ Vela encendida. Tu momento de entrega quedó guardado.' });
 }
 
 function openAlbumGuide() {
@@ -2216,7 +2229,7 @@ window.updateClosing = updateClosing;
 window.toggleCandle = toggleCandle;
 
 
-// ========== MELODIA DE REFLEXION (vela / cierre) ==========
+// ========== MELODÍA DE REFLEXIÓN (vela / cierre) ==========
 let reflectionMusic = { playing:false, timers:[], nodes:[] };
 
 function stopReflectionMusic() {
@@ -2226,19 +2239,19 @@ function stopReflectionMusic() {
   reflectionMusic.nodes.forEach(n => { try { n.stop?.(); } catch {} try { n.disconnect?.(); } catch {} });
   reflectionMusic.nodes = [];
   const btn = document.getElementById('btn-reflection-music');
-  if (btn) btn.textContent = '?? Melod?a de reflexi?n';
+  if (btn) btn.textContent = '🎵 Melodía de reflexión';
 }
 
 function startReflectionMusic() {
   const ctx = getAudioContext();
   if (!ctx) {
-    showToast('Activa el sonido (??) para escuchar la melod?a.', true);
+    showToast('Activa el sonido (🔊) para escuchar la melodía.', true);
     return;
   }
   stopReflectionMusic();
   reflectionMusic.playing = true;
   const btn = document.getElementById('btn-reflection-music');
-  if (btn) btn.textContent = '?? Pausar melod?a';
+  if (btn) btn.textContent = '⏸️ Pausar melodía';
 
   const master = ctx.createGain();
   master.gain.value = 0.0001;
@@ -2246,7 +2259,7 @@ function startReflectionMusic() {
   master.gain.linearRampToValueAtTime(0.12, ctx.currentTime + 1.2);
   reflectionMusic.nodes.push(master);
 
-  // secuencia suave tipo reflexi?n (pentat?nica mayor)
+  // secuencia suave tipo reflexión (pentatónica mayor)
   const notes = [392.00, 440.00, 523.25, 587.33, 523.25, 440.00, 392.00, 329.63, 392.00, 523.25, 659.25, 587.33, 523.25, 440.00, 392.00, 523.25];
   const noteDur = 1.15;
   const loopLen = notes.length * noteDur;
@@ -2271,7 +2284,7 @@ function startReflectionMusic() {
       osc.stop(t + noteDur);
       reflectionMusic.nodes.push(osc, gain, filter);
 
-      // arm?nico suave
+      // armónico suave
       const osc2 = ctx.createOscillator();
       const g2 = ctx.createGain();
       osc2.type = 'sine';
@@ -2292,9 +2305,9 @@ function startReflectionMusic() {
 
 function toggleReflectionMusic() {
   if (reflectionMusic.playing) { stopReflectionMusic(); return; }
-  // si el sonido est? apagado, avisa
+  // si el sonido está apagado, avisa
   if (!soundEnabled) {
-    showToast('Activa el sonido (??) para escuchar la melod?a de reflexi?n.', true);
+    showToast('Activa el sonido (🔊) para escuchar la melodía de reflexión.', true);
     return;
   }
   startReflectionMusic();

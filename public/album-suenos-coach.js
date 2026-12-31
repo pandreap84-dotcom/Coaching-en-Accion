@@ -167,6 +167,18 @@ function modeSection(mode, label, modeKey, year) {
           (item.done ? ' · ✦' : '') + '</span>';
       }).join('') +
     '</div>' +
+    (() => {
+      const closing = mode.closing && typeof mode.closing === 'object' ? mode.closing : {};
+      const lit = Number(closing.candleLitAt);
+      const litLabel = Number.isFinite(lit) && lit > 0 ? 'Encendida (' + formatDate(lit) + ')' : 'Sin encender';
+      return '<h5>16. Cierre: palabra, oración y vela</h5>' +
+        '<dl class="album-detail-grid">' +
+          '<dt>Palabra del año</dt><dd>' + text(closing.word) + '</dd>' +
+          '<dt>Oración</dt><dd>' + text(closing.prayer) + '</dd>' +
+          '<dt>Agradecimiento final</dt><dd>' + text(closing.gratitude) + '</dd>' +
+          '<dt>Vela simbólica</dt><dd>' + esc(litLabel) + '</dd>' +
+        '</dl>';
+    })() +
   '</section>';
 }
 
@@ -549,8 +561,15 @@ export async function exploreAlbum(root) {
         'window.__ALBUM_SUENOS__={content:' + json + ',year:2027,readOnly:false,isDemo:true,participantName:"Familia de ejemplo"};' +
         'window.__ALBUM_SUENOS_SAVE=()=>Promise.resolve({saved:true});' +
         'window.__ALBUM_SUENOS_FINALIZE=()=>Promise.resolve({saved:true});' +
+        'window.requestAlbumFinalize=()=>{' +
+          'if(window.__ALBUM_SUENOS__?.readOnly){window.showToast?.("El álbum de prueba ya está finalizado. Puedes probar Raspa y Gana y Agradecimientos.");return;}' +
+          'if(!confirm("Vista de prueba: al finalizar el álbum, la Carta y las páginas de sueños quedan protegidas, mientras Raspa y Gana y Agradecimientos mes a mes siguen activos. ¿Deseas probarlo ahora?"))return;' +
+          'window.__ALBUM_SUENOS__.readOnly=true;' +
+          'window.__ALBUM_SUENOS_SET_READONLY?.(true);' +
+          'window.showToast?.("¡Álbum de prueba finalizado!",{variant:"letter",sound:"letter",sub:"Carta bloqueada · Raspa y Gana y Agradecimientos siguen activos. Usa Reiniciar ejemplo para volver a editar todo."});' +
+        '};' +
         'window.downloadAlbumPdf=async()=>{' +
-          'try{await window.parent.__ALBUM_EXPLORER_PDF__?.({year:2027,content:window.__ALBUM_SUENOS__?.content});window.showToast?.("PDF de demostración descargado");}' +
+          'try{await window.parent.__ALBUM_EXPLORER_PDF__?.({year:2027,content:window.__ALBUM_SUENOS__?.content});window.showToast?.("PDF de demostración descargado",{variant:"save",sound:"save"});}' +
           'catch(err){window.showToast?.(err?.message||"No pudimos generar el PDF.",true);}' +
         '};' +
       '<\/script>' +
