@@ -36,6 +36,7 @@
           <span id="sound-label">Sonido: ON</span>
         </button>
         <button class="icon-btn" type="button" onclick="window.print()">🖨️ Imprimir / PDF</button>
+        <button class="icon-btn" type="button" onclick="window.openAlbumGuide?.()">?? Gu?a</button>
         <button class="icon-btn" type="button" onclick="window.downloadAlbumPdf?.()">📄 Descargar PDF</button>
       </div>
     </div>
@@ -56,7 +57,8 @@
       <button type="button" class="nav-pill" data-page="13" onclick="goToPage(13)">13. Hoja de Viajes</button>
       <button type="button" class="nav-pill" data-page="14" onclick="goToPage(14)">14. Raspa y Gana</button>
       <button type="button" class="nav-pill" data-page="15" onclick="goToPage(15)">15. Agradecimientos</button>
-      <span id="top-page-indicator" class="nav-indicator">Hoja 1 / 15</span>
+      <button type="button" class="nav-pill" data-page="16" onclick="goToPage(16)">16. Cierre y Vela</button>
+      <span id="top-page-indicator" class="nav-indicator">Hoja 1 / 16</span>
     </nav>
   </header>
 
@@ -288,6 +290,73 @@
 
               <div id="months-grid" class="months-grid"></div>
             </section>
+            <!-- ========== PAGINA 16: CIERRE, ORACION Y VELA ========== -->
+            <section id="page-16" class="book-page" data-theme="cierre">
+              <div style="display:flex; flex-wrap:wrap; align-items:flex-end; justify-content:space-between; gap:12px; margin-bottom:10px;">
+                <div>
+                  <p class="eyebrow">Cierre con fe y gratitud</p>
+                  <h2 class="page-title" style="margin-bottom:4px;">Mi palabra, mi oracion y mi vela</h2>
+                  <p class="muted" style="margin:0;">Cierra tu album con una palabra, una oracion y un gesto simbolico ante Dios.</p>
+                </div>
+                <button type="button" class="btn-gold" data-album-keep-enabled="1" onclick="window.downloadAlbumPdf?.()">📥 Descargar mi album en PDF</button>
+              </div>
+
+              <div class="closing-spread">
+                <div>
+                  <div class="field-card card-white">
+                    <label class="field-label" for="closing-word">Mi palabra para este año</label>
+                    <p class="muted" style="margin:0 0 8px;">Escribe una palabra o frase corta que resuma tu año (tu "palabra rema").</p>
+                    <input id="closing-word" type="text" maxlength="200" placeholder="Ej. Confianza, Crecimiento, Conquista..." oninput="updateClosing('word', this.value)" />
+                  </div>
+
+                  <div class="field-card sage">
+                    <label class="field-label" for="closing-prayer">Mi oracion</label>
+                    <p class="muted" style="margin:0 0 8px;">Escribe tu oracion o declaracion de fe para este album.</p>
+                    <textarea id="closing-prayer" rows="6" placeholder="Señor, pongo en tus manos estos sueños..." oninput="updateClosing('prayer', this.value)"></textarea>
+                  </div>
+
+                  <div class="field-card sky">
+                    <label class="field-label" for="closing-gratitude">Mi agradecimiento final</label>
+                    <textarea id="closing-gratitude" rows="3" placeholder="Gracias por..." oninput="updateClosing('gratitude', this.value)"></textarea>
+                  </div>
+                </div>
+
+                <div class="candle-panel">
+                  <div class="candle-card">
+                    <p class="eyebrow" style="margin:0 0 6px; text-align:center;">Señal simbolica</p>
+                    <h3 class="sub-title" style="text-align:center; margin:0 0 8px;">Enciende tu vela</h3>
+                    <p class="muted" style="text-align:center; margin:0 0 12px;">Al encenderla, entregas tus sueños a Dios como un gesto de fe y gratitud.</p>
+
+                    <div class="candle-visual" aria-hidden="true">
+                      <div id="candle-flame" class="candle-flame off">
+                        <span class="flame-inner"></span>
+                      </div>
+                      <div class="candle-wick"></div>
+                      <div class="candle-body">
+                        <div class="candle-drip"></div>
+                      </div>
+                      <div class="candle-holder"></div>
+                      <div class="candle-glow" id="candle-glow"></div>
+                    </div>
+
+                    <p id="candle-status" class="candle-status">Vela apagada</p>
+                    <p id="candle-date" class="candle-date">Cuando la enciendas, quedara guardada la fecha de este momento de entrega.</p>
+
+                    <button id="btn-light-candle" type="button" class="btn-gold" data-album-keep-enabled="1" onclick="toggleCandle()">🕯️ Encender mi vela</button>
+
+                    <div class="closing-verse">
+                      <p style="margin:0; font-family:var(--serif); font-style:italic; color:var(--forest);">"Escribe la vision, y declarala en tablas, para que corra el que leyere en ella."</p>
+                      <p style="margin:6px 0 0; font-size:12px; font-weight:700; color:var(--forest-mid);">Habacuc 2:2</p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="field-card sand" style="margin-top:14px; display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:space-between;">
+                <p style="margin:0; font-family:var(--serif); color:var(--forest); font-size:16px; flex:1 1 260px;"><strong>Recuerda:</strong> cuando finalices tu album, quedara en modo solo lectura como recuerdo. Conserva tu codigo personal para consultarlo cuando quieras y descarga tu PDF.</p>
+                <button type="button" class="btn-forest" data-album-keep-enabled="1" onclick="window.downloadAlbumPdf?.()">📥 Descargar PDF</button>
+              </div>
+            </section>
 
           </div>
 
@@ -302,7 +371,7 @@
           <!-- Barra inferior del libro -->
           <div class="book-footer">
             <button id="btn-prev" type="button" class="btn-forest" onclick="prevPage()">← Hoja anterior</button>
-            <span id="footer-indicator" style="font-family:var(--serif); font-style:italic; font-weight:700; color:var(--forest); font-size:17px;">Hoja 1 de 15</span>
+            <span id="footer-indicator" style="font-family:var(--serif); font-style:italic; font-weight:700; color:var(--forest); font-size:17px;">Hoja 1 de 16</span>
             <button id="btn-next" type="button" class="btn-forest" onclick="nextPage()">Siguiente hoja →</button>
           </div>
         </div>
@@ -330,6 +399,67 @@
       <div id="photo-bank-grid" class="bank-grid"></div>
     </div>
   </div>
+  <!-- ========== MODAL GUIA DEL LIBRO DE SUEÑOS ========== -->
+  <div id="guide-modal" class="modal-backdrop" onclick="if(event.target===this) closeAlbumGuide()">
+    <div class="modal-box" style="max-width:860px;">
+      <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; margin-bottom:10px;">
+        <div>
+          <p class="eyebrow" style="margin:0;">Guia personal</p>
+          <h3 class="sub-title" style="margin:0;">Como hacer tu Libro de Sueños</h3>
+          <p class="muted" style="margin:6px 0 0;">Leela a tu ritmo. Es una ayuda; lo que ya escribiste en tu album no cambia.</p>
+        </div>
+        <button type="button" class="btn-light" onclick="closeAlbumGuide()">Cerrar</button>
+      </div>
+      <div class="guide-grid">
+        <div class="guide-card">
+          <h4>1. Busca a Dios primero</h4>
+          <p>Antes de escribir, ora. Pide al Espiritu Santo direccion y escribe lo que venga a tu corazon.</p>
+          <p class="guide-verse">"Deléitate asimismo en Jehová, y él te concederá las peticiones de tu corazón." (Salmo 37:4)</p>
+        </div>
+        <div class="guide-card">
+          <h4>2. Sal, mira y cuenta (Abraham)</h4>
+          <p><strong>Sal</strong> de la rutina. <strong>Mira</strong> con fe (no desde el miedo). <strong>Cuenta</strong> y sueña en grande, con proposito.</p>
+          <p class="guide-verse">Genesis 15:5-6</p>
+        </div>
+        <div class="guide-card">
+          <h4>3. Lenguaje de fe y conquista</h4>
+          <p>Declara con confianza lo que estas construyendo con Dios. Cambia "ojalá" por "voy a dar pasos con fe".</p>
+          <p class="guide-verse">"Llama las cosas que no son, como si fuesen." (Romanos 4:17)</p>
+        </div>
+        <div class="guide-card">
+          <h4>4. Las 5 areas</h4>
+          <ul>
+            <li><strong>Dios:</strong> oracion, Biblia, comunion.</li>
+            <li><strong>Mi vida:</strong> salud, mente, corazon, habitos.</li>
+            <li><strong>Mi familia:</strong> unidad, restauracion, tiempo juntos.</li>
+            <li><strong>Mi llamado:</strong> dones, servicio, proposito.</li>
+            <li><strong>Emprendimiento/estudios:</strong> trabajo, metas, finanzas.</li>
+          </ul>
+        </div>
+        <div class="guide-card">
+          <h4>5. 7 claves para avanzar</h4>
+          <ul>
+            <li>Enfrenta tus miedos en oracion.</li>
+            <li>Cambia habitos y rutinas.</li>
+            <li>Aprende algo nuevo.</li>
+            <li>Renueva tu mente con la Palabra.</li>
+            <li>Ponte metas claras.</li>
+            <li>Deja la pereza y el posponer.</li>
+            <li>Activa tus talentos.</li>
+          </ul>
+        </div>
+        <div class="guide-card">
+          <h4>6. Cierra con entrega</h4>
+          <p>Escribe tu palabra, ora, agradece y enciende la vela como señal simbolica de entregar tus sueños a Dios.</p>
+          <p class="guide-verse">"Mas buscad primeramente el reino de Dios..." (Mateo 6:33)</p>
+        </div>
+      </div>
+      <div style="margin-top:14px; display:flex; justify-content:flex-end;">
+        <button type="button" class="btn-gold" onclick="closeAlbumGuide()">Listo</button>
+      </div>
+    </div>
+  </div>
+
 
   <!-- ========== MODAL EDITOR DE MES (AGRADECIMIENTOS) ========== -->
   <div id="month-modal" class="modal-backdrop" onclick="if(event.target===this) closeMonthModal()">

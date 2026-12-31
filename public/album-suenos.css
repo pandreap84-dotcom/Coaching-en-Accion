@@ -1702,3 +1702,43 @@
     }
 
 
+
+
+/* ===== PAGINA 16: CIERRE Y VELA ===== */
+.closing-spread{display:grid;grid-template-columns:1.1fr .9fr;gap:18px;align-items:stretch}
+@media (max-width:900px){.closing-spread{grid-template-columns:1fr}}
+.candle-panel{display:flex}
+.candle-card{background:linear-gradient(180deg,#FBF7EF 0%,#F3EBDD 100%);border:1px solid rgba(169,128,52,.25);border-radius:18px;padding:18px 16px;width:100%;box-shadow:0 10px 28px rgba(26,25,22,.06)}
+.candle-visual{position:relative;height:220px;display:flex;align-items:flex-end;justify-content:center;margin:8px 0 10px}
+.candle-holder{position:absolute;bottom:8px;width:150px;height:22px;background:linear-gradient(180deg,#D8B46A,#A97D2F);border-radius:0 0 14px 14px;box-shadow:0 6px 10px rgba(0,0,0,.12)}
+.candle-holder:before{content:"";position:absolute;top:-10px;left:10px;right:10px;height:16px;background:linear-gradient(180deg,#F2DCA8,#C9963B);border-radius:20px}
+.candle-body{position:absolute;bottom:28px;width:74px;height:118px;background:linear-gradient(180deg,#FFFDF8 0%,#F3E6C8 55%,#E8D39C 100%);border-radius:10px 10px 6px 6px;box-shadow:inset -8px 0 10px rgba(0,0,0,.05), inset 8px 0 10px rgba(255,255,255,.7)}
+.candle-drip{position:absolute;top:10px;left:8px;width:12px;height:28px;background:#FFF8EA;border-radius:0 0 10px 10px;opacity:.9}
+.candle-wick{position:absolute;bottom:146px;width:4px;height:14px;background:#3B2E1A;border-radius:2px;z-index:2}
+.candle-flame{position:absolute;bottom:156px;width:30px;height:46px;background:radial-gradient(ellipse at 50% 70%, #FFF7C2 0%, #FFD978 35%, #F39A2D 70%, rgba(243,154,45,0) 72%);border-radius:50% 50% 50% 50% / 60% 60% 40% 40%;transform-origin:50% 100%;filter:drop-shadow(0 0 10px rgba(255,190,80,.9));animation:flicker 1.1s infinite ease-in-out;z-index:3}
+.candle-flame .flame-inner{position:absolute;left:8px;top:12px;width:14px;height:24px;background:radial-gradient(ellipse at 50% 70%, #FFFDEB 0%, #FFE68A 60%, rgba(255,230,138,0) 72%);border-radius:50%}
+.candle-flame.off{opacity:0;animation:none;transform:scale(.2)}
+.candle-glow{position:absolute;bottom:120px;width:160px;height:120px;background:radial-gradient(circle, rgba(255,214,120,.55) 0%, rgba(255,214,120,.15) 45%, rgba(255,214,120,0) 72%);border-radius:50%;opacity:0;transition:opacity .4s ease;pointer-events:none}
+.candle-glow.on{opacity:1}
+@keyframes flicker{0%{transform:scale(1) rotate(-2deg)}25%{transform:scale(1.03,.96) rotate(2deg)}50%{transform:scale(.96,1.04) rotate(-1deg)}75%{transform:scale(1.02,.98) rotate(1deg)}100%{transform:scale(1) rotate(-2deg)}}
+.candle-status{font-family:var(--serif);font-size:20px;font-weight:700;color:var(--forest);text-align:center;margin:6px 0 4px}
+.candle-date{text-align:center;color:var(--muted);font-size:13px;margin:0 0 12px;min-height:20px}
+.closing-verse{margin-top:14px;padding:12px 14px;background:#FFFDF8;border:1px solid rgba(169,128,52,.2);border-radius:12px;text-align:center}
+
+/* Guia modal */
+.guide-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:10px}
+@media (max-width:800px){.guide-grid{grid-template-columns:1fr}}
+.guide-card{background:#FBF7EF;border:1px solid rgba(23,73,59,.12);border-radius:14px;padding:14px}
+.guide-card h4{margin:0 0 6px;color:var(--forest);font-family:var(--serif);font-size:18px}
+.guide-card p,.guide-card li{color:var(--text);font-size:14px;line-height:1.5}
+.guide-card ul{margin:6px 0 0 18px;padding:0}
+.guide-verse{margin-top:8px;font-size:12px !important;color:var(--forest-mid) !important;font-style:italic}
+
+/* Impresi?n: asegurar im?genes visibles */
+@media print{
+  img{max-width:100% !important;height:auto !important;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+  .candle-flame.off{display:none !important}
+  .candle-glow{display:none !important}
+  .candle-glow.on{display:block !important}
+  #guide-modal{display:none !important}
+}

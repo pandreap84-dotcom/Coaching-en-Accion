@@ -1,4 +1,4 @@
-const TOTAL_PAGES = 15;
+const TOTAL_PAGES = 16;
 const AREAS = [
   'Espiritualidad',
   'Personal',
@@ -299,10 +299,22 @@ function defaultData(mode) {
     scratch: defaultScratch(),
     travel: { picks: [], notes: '' },
     months: MONTHS.map(() => ({ text: '', done: false })),
+    closing: { word: '', prayer: '', gratitude: '', candleLitAt: null },
   };
 }
 
-let appData = defaultData(currentMode);
+function ensureClosing(data){
+  if(!data || typeof data !== 'object') return data;
+  if(!data.closing || typeof data.closing !== 'object') data.closing = { word:'', prayer:'', gratitude:'', candleLitAt:null };
+  const c0 = data.closing;
+  c0.word = typeof c0.word === 'string' ? c0.word : '';
+  c0.prayer = typeof c0.prayer === 'string' ? c0.prayer : '';
+  c0.gratitude = typeof c0.gratitude === 'string' ? c0.gratitude : '';
+  const t = Number(c0.candleLitAt);
+  c0.candleLitAt = Number.isFinite(t) && t > 0 ? Math.floor(t) : null;
+  return data;
+}
+let appData = ensureClosing(defaultData(currentMode));
 let albumSuenosContent = null;
 let albumSuenosReadOnly = false;
 
@@ -430,6 +442,16 @@ function normalizeModeData(mode, raw) {
       notes: typeof travelSrc.notes === 'string' ? travelSrc.notes : '',
     },
     months,
+    closing: (() => {
+      const cs = src.closing && typeof src.closing === 'object' ? src.closing : {};
+      const t = Number(cs.candleLitAt);
+      return {
+        word: typeof cs.word === 'string' ? cs.word.slice(0,200) : '',
+        prayer: typeof cs.prayer === 'string' ? cs.prayer.slice(0,4000) : '',
+        gratitude: typeof cs.gratitude === 'string' ? cs.gratitude.slice(0,2000) : '',
+        candleLitAt: Number.isFinite(t) && t > 0 ? Math.floor(t) : null,
+      };
+    })(),
   };
 }
 
@@ -617,6 +639,7 @@ function switchMode(mode) {
   appData = albumSuenosContent?.modes[currentMode] || defaultData(currentMode);
   envelopeOpen = false;
   if (!albumSuenosReadOnly) persist();
+    appData = ensureClosing(appData);
   renderAll();
   showToast(currentMode === 'personal' ? 'Modo Personal activo' : 'Modo Familiar activo', { sub: 'Explora y personaliza tus sueños' });
 }
@@ -2084,6 +2107,7 @@ function renderAll() {
   renderTravelPage();
   renderScratchPage();
   renderMonths();
+  renderPage16();
   applyAlbumReadOnly();
   goToPage(currentPage, 'next');
 }
@@ -2097,7 +2121,7 @@ window.__ALBUM_SUENOS_RESET_DEMO = function (seedContent) {
   albumSuenosContent = normalizeAlbumContent(seedContent);
   if (window.__ALBUM_SUENOS__) window.__ALBUM_SUENOS__.content = albumSuenosContent;
   currentMode = albumSuenosContent.selectedMode;
-  appData = albumSuenosContent.modes[currentMode];
+  appData = ensureClosing(albumSuenosContent.modes[currentMode]);
   envelopeOpen = false;
   currentPage = 1;
   renderAll();
@@ -2117,3 +2141,83 @@ window.albumSuenosEditorReady = function () {
   applyAlbumYearLabels();
   renderAll();
 };
+
+
+// ========== PAGINA 16: CIERRE, ORACION Y VELA ==========
+function renderPage16() {
+  ensureClosing(appData);
+  const c = appData.closing;
+  const word = document.getElementById('closing-word');
+  const prayer = document.getElementById('closing-prayer');
+  const gratitude = document.getElementById('closing-gratitude');
+  if (word) word.value = c.word || '';
+  if (prayer) prayer.value = c.prayer || '';
+  if (gratitude) gratitude.value = c.gratitude || '';
+  syncCandleUI();
+}
+
+function updateClosing(field, value) {
+  ensureClosing(appData);
+  if (['word','prayer','gratitude'].includes(field)) {
+    appData.closing[field] = String(value || '').slice(0, field === 'word' ? 200 : field === 'prayer' ? 4000 : 2000);
+    scheduleSave();
+  }
+}
+
+function syncCandleUI() {
+  ensureClosing(appData);
+  const lit = Boolean(appData.closing.candleLitAt);
+  const flame = document.getElementById('candle-flame');
+  const glow = document.getElementById('candle-glow');
+  const status = document.getElementById('candle-status');
+  const dateEl = document.getElementById('candle-date');
+  const btn = document.getElementById('btn-light-candle');
+  if (flame) flame.classList.toggle('off', !lit);
+  if (glow) glow.classList.toggle('on', lit);
+  if (status) status.textContent = lit ? 'Vela encendida — entrega hecha' : 'Vela apagada';
+  if (dateEl) {
+    if (lit) {
+      const d = new Date(appData.closing.candleLitAt);
+      const fmt = d.toLocaleString('es-CO', { dateStyle: 'long', timeStyle: 'short' });
+      dateEl.textContent = 'Momento de entrega: ' + fmt;
+    } else {
+      dateEl.textContent = 'Cuando la enciendas, quedará guardada la fecha de este momento de entrega.';
+    }
+  }
+  if (btn) btn.textContent = lit ? '🕯️ Vela encendida' : '🕯️ Encender mi vela';
+}
+
+function toggleCandle() {
+  ensureClosing(appData);
+  if (appData.closing.candleLitAt) {
+    showToast('Tu vela ya está encendida. La fecha de entrega se conserva.');
+    return;
+  }
+  appData.closing.candleLitAt = Date.now();
+  syncCandleUI();
+  scheduleSave();
+  playSavedSound();
+  showToast('Vela encendida. Tu momento de entrega quedó guardado.');
+}
+
+function openAlbumGuide() {
+  const m = document.getElementById('guide-modal');
+  if (m) m.classList.add('show');
+}
+function closeAlbumGuide() {
+  const m = document.getElementById('guide-modal');
+  if (m) m.classList.remove('show');
+}
+
+window.updateClosing = updateClosing;
+window.toggleCandle = toggleCandle;
+window.openAlbumGuide = openAlbumGuide;
+window.closeAlbumGuide = closeAlbumGuide;
+
+// Fix impresión: asegurar que imágenes carguen antes de imprimir
+window.addEventListener('beforeprint', () => {
+  document.querySelectorAll('img[loading="lazy"]').forEach(img => { img.loading = 'eager'; });
+  document.querySelectorAll('img').forEach(img => {
+    try { if (img.decode) img.decode().catch(() => {}); } catch {}
+  });
+});

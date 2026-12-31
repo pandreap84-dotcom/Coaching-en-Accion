@@ -211,6 +211,19 @@ function renderModeToPdf(writer, mode, modeKey, year, sectionOffset = 0) {
     [32, 118, 30],
     ['left', 'left', 'center'],
   );
+
+  writer.sectionHeader(String(sectionOffset + 8), `Cierre: palabra, oración y vela · ${label}`);
+  const closing = mode.closing && typeof mode.closing === 'object' ? mode.closing : {};
+  const lit = Number(closing.candleLitAt);
+  const litText = Number.isFinite(lit) && lit > 0
+    ? new Date(lit).toLocaleString('es-CO', { dateStyle: 'long', timeStyle: 'short' })
+    : 'Sin encender';
+  writer.drawDetailCards([
+    { title: 'Mi palabra del año', badge: closing.word ? 'Definida' : 'Pendiente', body: closing.word || '—', meta: [] },
+    { title: 'Mi oración', badge: 'Cierre', body: closing.prayer || '—', meta: [] },
+    { title: 'Mi agradecimiento final', badge: 'Gratitud', body: closing.gratitude || '—', meta: [] },
+    { title: 'Vela simbólica', badge: litText !== 'Sin encender' ? 'Encendida' : 'Pendiente', body: litText !== 'Sin encender' ? ('Momento de entrega: ' + litText) : 'Aún no se ha encendido la vela.', meta: [{ label: 'Signo', value: 'Entrega de los sueños a Dios' }] },
+  ]);
 }
 
 export async function downloadAlbumSuenosPdf({

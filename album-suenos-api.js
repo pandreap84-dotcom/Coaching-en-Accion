@@ -177,6 +177,16 @@ const albumSanitizeMode = (raw, fallbackCurrent, fallbackExpected) => {
       const text = albumCleanText(item.text, 1500);
       return { text, done: Boolean(item.done && text.trim()) };
     }),
+    closing: (() => {
+      const cs = source.closing && typeof source.closing === 'object' && !Array.isArray(source.closing) ? source.closing : {};
+      const candleLitAt = Number(cs.candleLitAt);
+      return {
+        word: albumCleanText(cs.word, 200),
+        prayer: albumCleanText(cs.prayer, 4000),
+        gratitude: albumCleanText(cs.gratitude, 2000),
+        candleLitAt: Number.isFinite(candleLitAt) && candleLitAt > 0 ? Math.floor(candleLitAt) : null,
+      };
+    })(),
   };
 };
 
